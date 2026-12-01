@@ -148,6 +148,9 @@ project, build output, exact commit, and READY deployment before promotion.
 Call it after the caller's existing production checks and secret sync, with a
 reviewed public build-variable list. Promotion is opt-in. The build job uses the
 caller's Production environment and receives no Infisical reader permissions.
+The runner defaults to Node.js 24. For a Vercel project configured for Node.js
+26, pass `node_version: '26'`. Delivery checks the requested major against
+the project's current setting before reading build configuration.
 
 Infisical requires the approved caller IDs, owner ID, main branch, Production
 environment and **this reusable workflow at its pinned SHA**. App jobs cannot
