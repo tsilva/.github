@@ -1,0 +1,61 @@
+name: Set up Node and pnpm
+description: Install the declared pnpm version and frozen dependencies with lifecycle scripts disabled.
+inputs:
+  node-version:
+    description: Node.js release with bundled Corepack
+    default: "22"
+  working-directory:
+    description: Directory containing package.json and pnpm-lock.yaml
+    default: .
+  workspace-filters:
+    description: Optional newline-delimited pnpm workspace filters
+    default: ""
+  cache-dependency-path:
+    description: Lockfile path for caching the pnpm store, relative to the repository root
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: false
+
+    - name: Set up pnpm from package.json
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        corepack enable pnpm
+        corepack install
+
+    - name: Locate pnpm store
+      if: inputs.cache-dependency-path != ''
+      id: pnpm-store
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        store_path="$(pnpm store path --silent)"
+        architecture="$(node -p 'process.arch')"
+        printf 'path=%s\narchitecture=%s\n' "$store_path" "$architecture" >> "$GITHUB_OUTPUT"
+
+    - name: Cache pnpm store
+      if: inputs.cache-dependency-path != ''
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: node-cache-${{ runner.os }}-${{ steps.pnpm-store.outputs.architecture }}-pnpm-${{ hashFiles(inputs.cache-dependency-path) }}
+
+    - name: Install from lockfile
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PNPM_WORKSPACE_FILTERS: ${{ inputs.workspace-filters }}
+      run: |
+        install_args=(--frozen-lockfile --ignore-scripts)
+        while IFS= read -r filter; do
+          if [[ -n "$filter" ]]; then
+            install_args+=(--filter "$filter")
+          fi
+        done <<< "$PNPM_WORKSPACE_FILTERS"
+        pnpm install "${install_args[@]}"

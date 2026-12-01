@@ -1,5 +1,13 @@
 # Shared workflow caller guide
 
+For a CI job that supplies its own checks, call
+`tsilva/.github/.github/actions/setup-node-pnpm@<reviewed-sha>` as a step after
+checking out the repository. It installs the declared pnpm version and uses the
+committed lockfile with lifecycle scripts disabled. The reusable workflow also
+uses this setup. Set `cache-dependency-path` to the lockfile path relative to the
+repository root to enable the optional pnpm store cache. Repositories requiring
+full commit SHAs must pin the step action to a reviewed commit.
+
 ## Python and uv setup
 
 Use the [setup-python-uv composite action](../.github/actions/setup-python-uv/action.yml)

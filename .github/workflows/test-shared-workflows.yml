@@ -66,6 +66,7 @@ jobs:
       node-version: "22"
       working-directory: .github/fixtures/node-pnpm
       workspace-filters: shared-node-ci-fixture
+      cache-dependency-path: .github/fixtures/node-pnpm/pnpm-lock.yaml
       timeout-minutes: 5
 
   dependency-review:

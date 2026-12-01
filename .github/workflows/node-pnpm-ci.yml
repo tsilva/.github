@@ -15,6 +15,10 @@ on:
         description: Optional list of pnpm workspace filters, one per line
         type: string
         default: ""
+      cache-dependency-path:
+        description: Optional repository-relative lockfile path for caching the pnpm store
+        type: string
+        default: ""
       timeout-minutes:
         type: number
         default: 30
@@ -33,32 +37,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Set up Node and pnpm
+        uses: $/.github/actions/setup-node-pnpm
         with:
           node-version: ${{ inputs.node-version }}
-          package-manager-cache: false
-
-      - name: Set up pnpm from package.json
-        shell: bash
-        working-directory: ${{ inputs.working-directory }}
-        run: |
-          corepack enable pnpm
-          corepack install
-
-      - name: Install from lockfile
-        shell: bash
-        working-directory: ${{ inputs.working-directory }}
-        env:
-          PNPM_WORKSPACE_FILTERS: ${{ inputs.workspace-filters }}
-        run: |
-          install_args=(--frozen-lockfile --ignore-scripts)
-          while IFS= read -r filter; do
-            if [[ -n "$filter" ]]; then
-              install_args+=(--filter "$filter")
-            fi
-          done <<< "$PNPM_WORKSPACE_FILTERS"
-          pnpm install "${install_args[@]}"
+          working-directory: ${{ inputs.working-directory }}
+          workspace-filters: ${{ inputs.workspace-filters }}
+          cache-dependency-path: ${{ inputs.cache-dependency-path }}
 
       - name: Run repository checks
         uses: ./.github/actions/node-pnpm-checks
