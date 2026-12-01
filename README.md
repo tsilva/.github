@@ -44,6 +44,7 @@ Set `publish_to_pypi: false` under `with` for a GitHub-only release. Pin a
 reviewed commit SHA when you need a reproducible caller.
 
 - [Lighthouse audits](docs/caller-guide.md#lighthouse-ci)
+- [Python and uv setup](docs/caller-guide.md#python-and-uv-setup)
 - [Node and pnpm CI](docs/caller-guide.md#node-and-pnpm-ci)
 - [Dependency review and secret scanning](docs/caller-guide.md#dependency-review-and-secret-scanning)
 - [Trusted production delivery](docs/caller-guide.md#trusted-production-delivery)
