@@ -451,6 +451,11 @@
     "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
     "infisicalProjectId": "e7b4ba2e-2663-4b69-9975-0b5b7df0e52f",
     "secretNames": [
+      "PUBLIC_R2_ORIGIN",
+      "R2_ENDPOINT",
+      "R2_BUCKET_NAME",
+      "R2_ACCESS_KEY_ID",
+      "R2_SECRET_ACCESS_KEY",
       "SOURCE_ARCHIVE_R2_ENDPOINT",
       "SOURCE_ARCHIVE_R2_BUCKET_NAME",
       "SOURCE_ARCHIVE_R2_ACCESS_KEY_ID",
@@ -459,6 +464,9 @@
       "YOMIRU_OPENROUTER_CHAT_MODEL"
     ],
     "configNames": [
+      "PUBLIC_R2_ORIGIN",
+      "R2_ENDPOINT",
+      "R2_BUCKET_NAME",
       "SOURCE_ARCHIVE_R2_ENDPOINT",
       "SOURCE_ARCHIVE_R2_BUCKET_NAME",
       "YOMIRU_OPENROUTER_CHAT_MODEL"
