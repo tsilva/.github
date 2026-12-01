@@ -18,6 +18,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test secret scanning scope and report redaction
+        run: python3 .github/scripts/test_secret_scanning.py
+
       - name: Run actionlint 1.7.12
         shell: bash
         run: |
