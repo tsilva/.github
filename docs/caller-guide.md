@@ -62,6 +62,9 @@ Call `dependency-review.yml@main` as a job from CI triggered by `pull_request`,
 and fails on newly introduced high or critical advisories in runtime,
 development, or unclassified dependencies.
 
+Pass `timeout-minutes` if the caller needs a shorter limit than the default of
+360 minutes.
+
 ```yaml
 jobs:
   review-dependencies:
