@@ -135,11 +135,12 @@ public configuration uses Production Config variables. Require Separate Values
 remains enabled; Preview and Development are never overwritten. The relay's own
 credentials must be in a separate vault inaccessible to the application reader.
 
-Yomiru syncs its source archive and Practice chat settings from its dedicated
-Production vault. The bucket name, endpoint and `YOMIRU_OPENROUTER_CHAT_MODEL`
-are Config variables. The archive access key ID, archive secret access key and
-`OPENROUTER_API_KEY` are Secret variables. Its deployment uses the existing
-Yomiru release route after successful synchronization.
+Yomiru syncs its published subtitle storage, private source archive, and
+Practice chat settings from Production `/` in `yomiru-production`. The two R2
+buckets use separate bucket-scoped credentials. The bucket names, endpoints,
+`PUBLIC_R2_ORIGIN`, and `YOMIRU_OPENROUTER_CHAT_MODEL` are Config variables. The
+two credential pairs and `OPENROUTER_API_KEY` are Production Secrets. Yomiru’s
+existing release route uses the synchronized Production environment.
 
 Reshoot's allowlist includes its Production `NEON_REALTIME_URL` as public
 configuration and `NEON_REALTIME_SECRET` as a private Secret. These values come
