@@ -19,8 +19,7 @@ production delivery.
 | `node-pnpm-ci.yml` | Set up Node and pnpm, install from the lockfile, and run the caller's checks |
 | `dependency-review.yml` | Check introduced dependencies for high or critical vulnerabilities |
 | `secret-scanning.yml` | Scan added commits or checked-out files for committed secrets |
-| `release.yml` | Compose testing with a GitHub release or PyPI publication |
-| `publish-pypi.yml` | Build, release, and publish through PyPI trusted publishing |
+| `release.yml` | Compose testing with a GitHub release |
 | `create-release.yml` | Create a GitHub release without publishing a Python package |
 | `sync-description.yml` | Validate the marked README tagline and sync the repository description |
 | `production-delivery.yml` | Sync the approved caller’s Production secrets and deploy its exact CI-passing commit |
@@ -31,18 +30,19 @@ The composite `check-version` action reads a static or Hatch-managed project ver
 
 ## Usage
 
-For example, add a release job to your caller workflow:
+Add a dependency review job to an existing PR workflow.
 
 ```yaml
 jobs:
-  release:
-    uses: tsilva/.github/.github/workflows/release.yml@main
-    secrets: inherit
+  review-dependencies:
+    uses: tsilva/.github/.github/workflows/dependency-review.yml@main
 ```
 
-Set `publish_to_pypi: false` under `with` for a GitHub-only release. Pin a
-reviewed commit SHA when you need a reproducible caller.
+Grant `contents: read` in the caller. Use protected `@main` for routine CI and
+a reviewed commit SHA for privileged workflows such as Production delivery.
+Keep the PyPI Trusted Publishing job in the package's own release workflow.
 
+- [Maintaining shared workflows and pins](docs/workflow-maintenance.md)
 - [Lighthouse audits](docs/caller-guide.md#lighthouse-ci)
 - [Python and uv setup](docs/caller-guide.md#python-and-uv-setup)
 - [Node and pnpm CI](docs/caller-guide.md#node-and-pnpm-ci)
