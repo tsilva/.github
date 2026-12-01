@@ -9,6 +9,10 @@ on:
       project_name:
         type: string
         required: true
+      node_version:
+        description: Node.js major matching the Vercel project (24 or 26)
+        type: string
+        default: '24'
       root_directory:
         type: string
         default: ''
@@ -44,6 +48,7 @@ env:
   VERCEL_PROJECT_ID: ${{ inputs.project_id }}
   VERCEL_PROJECT_NAME: ${{ inputs.project_name }}
   APP_ROOT: ${{ inputs.root_directory || '.' }}
+  NODE_MAJOR: ${{ inputs.node_version }}
   PRODUCTION_DOMAINS: ${{ inputs.production_domains }}
 
 jobs:
@@ -57,9 +62,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Validate the requested Node.js major
+        run: |
+          case "$NODE_MAJOR" in
+            24|26) ;;
+            *) echo 'The prebuilt workflow supports Node.js 24 and 26' >&2; exit 1 ;;
+          esac
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6.3.0
         with:
-          node-version: 24
+          node-version: ${{ env.NODE_MAJOR }}
           package-manager-cache: false
 
       - name: Install the pinned Vercel CLI
@@ -83,8 +95,8 @@ jobs:
           mkdir -p "$APP_ROOT/.vercel"
           vercel api "/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID" |
             jq -e --arg id "$VERCEL_PROJECT_ID" --arg team "$VERCEL_ORG_ID" --arg name "$VERCEL_PROJECT_NAME" \
-              --arg root "$APP_ROOT" --arg repo "$GITHUB_REPOSITORY" '
-                select(.id == $id and .accountId == $team and .name == $name and .nodeVersion == "24.x"
+              --arg root "$APP_ROOT" --arg repo "$GITHUB_REPOSITORY" --arg node "$NODE_MAJOR.x" '
+                select(.id == $id and .accountId == $team and .name == $name and .nodeVersion == $node
                   and (.rootDirectory // ".") == $root and (.link.org + "/" + .link.repo) == $repo)
                 | {projectId: .id, orgId: .accountId, projectName: .name,
                    settings: {framework, nodeVersion, buildCommand, installCommand, outputDirectory,
@@ -190,8 +202,16 @@ jobs:
           cd "$APP_ROOT"
           if [[ -f pnpm-lock.yaml ]]; then
             package_manager=$(jq -er '.packageManager | select(test("^pnpm@[0-9]+\\.[0-9]+\\.[0-9]+$"))' package.json)
-            corepack enable
-            corepack prepare "$package_manager" --activate
+            if [[ "$NODE_MAJOR" == 26 ]]; then
+              # Node.js 26 no longer bundles Corepack.
+              pnpm_dir="$RUNNER_TEMP/pnpm"
+              npm install --prefix "$pnpm_dir" --no-save --ignore-scripts --min-release-age=7 "$package_manager"
+              export PATH="$pnpm_dir/node_modules/.bin:$PATH"
+              echo "$pnpm_dir/node_modules/.bin" >> "$GITHUB_PATH"
+            else
+              corepack enable
+              corepack prepare "$package_manager" --activate
+            fi
             pnpm install --frozen-lockfile --ignore-scripts
           elif [[ -f package-lock.json ]]; then
             npm ci --ignore-scripts --min-release-age=7
