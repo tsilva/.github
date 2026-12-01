@@ -28,8 +28,11 @@ jobs:
           echo "94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a  $RUNNER_TEMP/gh-actions-lock" | sha256sum --check
           chmod u+x "$RUNNER_TEMP/gh-actions-lock"
 
-      - name: Verify the shared secret-scanning dependency lock
+      - name: Verify shared workflow dependency locks
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: '"$RUNNER_TEMP/gh-actions-lock" --verify --no-interactive .github/workflows/secret-scanning.yml'
+        run: |
+          "$RUNNER_TEMP/gh-actions-lock" --verify --no-interactive \
+            .github/workflows/secret-scanning.yml \
+            .github/workflows/dependency-review.yml

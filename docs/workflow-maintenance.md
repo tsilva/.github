@@ -6,16 +6,16 @@ Use a reviewed full commit SHA for privileged workflow calls. The [Production de
 
 ## Update the Actions dependency lockfile
 
-Secret scanning is enrolled in `.github/workflows/actions.lock`. GitHub runs each locked step action at the recorded commit. Other workflows can retain inline SHA pins as they adopt the lockfile. Reusable workflow calls and tools installed by scripts use their own pinning policies.
+Secret scanning and Dependency Review are enrolled in `.github/workflows/actions.lock`. GitHub runs each locked step action at the recorded commit. Other workflows can retain inline SHA pins as they adopt the lockfile. Reusable workflow calls and tools installed by scripts use their own pinning policies.
 
 For dependencies managed by Dependabot, review both the workflow and lockfile changes in its PR. For manual changes, install the [GitHub Actions lockfile CLI](https://github.com/github/gh-actions-lock) and run these commands from the repository root.
 
 ```sh
-gh actions-lock .github/workflows/secret-scanning.yml
-gh actions-lock --verify .github/workflows/secret-scanning.yml
+gh actions-lock .github/workflows/secret-scanning.yml .github/workflows/dependency-review.yml
+gh actions-lock --verify .github/workflows/secret-scanning.yml .github/workflows/dependency-review.yml
 ```
 
-When onboarding a second workflow, add it to the verifier's workflow list. Review any changes to the resolved commit, owner ID, and repository ID. The [GitHub lockfile guide](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies) covers action allowlists, local composites, and updates to moved tags.
+When onboarding another workflow, add it to the verifier's workflow list. Review any changes to the resolved commit, owner ID, and repository ID. The [GitHub lockfile guide](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies) covers action allowlists, local composites, and updates to moved tags.
 
 ## PyPI Trusted Publishing
 
