@@ -2,6 +2,11 @@ name: Dependency review
 
 on:
   workflow_call:
+    inputs:
+      timeout-minutes:
+        description: Maximum time for the review job
+        type: number
+        default: 360
 
 permissions:
   contents: read
@@ -10,9 +15,12 @@ jobs:
   review:
     name: Review dependency changes
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Review dependency changes
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
