@@ -1,0 +1,35 @@
+name: Verify Actions dependency lockfile
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify Actions dependency lockfile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned lockfile verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/github/gh-actions-lock/releases/download/v0.5.1/linux-amd64 \
+            --output "$RUNNER_TEMP/gh-actions-lock"
+          echo "94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a  $RUNNER_TEMP/gh-actions-lock" | sha256sum --check
+          chmod u+x "$RUNNER_TEMP/gh-actions-lock"
+
+      - name: Verify the shared secret-scanning dependency lock
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '"$RUNNER_TEMP/gh-actions-lock" --verify --no-interactive .github/workflows/secret-scanning.yml'
