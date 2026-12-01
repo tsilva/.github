@@ -648,10 +648,12 @@ class SharedBoundaryTests(unittest.TestCase):
 
     def test_yomiru_configuration_cannot_expose_credentials(self):
         public = {
+            "PUBLIC_R2_ORIGIN", "R2_BUCKET_NAME", "R2_ENDPOINT",
             "SOURCE_ARCHIVE_R2_BUCKET_NAME", "SOURCE_ARCHIVE_R2_ENDPOINT",
             "YOMIRU_OPENROUTER_CHAT_MODEL",
         }
         private = {
+            "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY",
             "SOURCE_ARCHIVE_R2_ACCESS_KEY_ID", "SOURCE_ARCHIVE_R2_SECRET_ACCESS_KEY",
             "OPENROUTER_API_KEY",
         }
