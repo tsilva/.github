@@ -27,7 +27,35 @@ jobs:
             --output "$archive"
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -color
+          # actionlint 1.7.12 predates GitHub's same-revision $/ action syntax.
+          "$RUNNER_TEMP/actionlint" -color \
+            -ignore 'specifying action "\$/\.github/actions/setup-python-uv" in invalid format because ref is missing' \
+            -ignore 'specifying action "\$/\.github/actions/setup-node-pnpm" in invalid format because ref is missing'
+
+  python-uv:
+    name: Python and uv setup (uv selects Python ${{ matrix.uv-python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        uv-python: ['false', 'true']
+    steps:
+      - uses: $/.github/actions/setup-python-uv
+        with:
+          python-version: "3.12"
+          uv-python: ${{ matrix.uv-python }}
+          uv-version: "0.11.13"
+          enable-cache: "false"
+      - name: Verify the selected toolchain
+        env:
+          UV_SELECTS_PYTHON: ${{ matrix.uv-python }}
+        run: |
+          uv --version | grep -E '^uv 0\.11\.13( |$)'
+          if [[ "$UV_SELECTS_PYTHON" == true ]]; then
+            test "$UV_PYTHON" = 3.12
+          else
+            python -c 'import sys; assert sys.version_info[:2] == (3, 12)'
+          fi
 
   node-pnpm:
     uses: ./.github/workflows/node-pnpm-ci.yml

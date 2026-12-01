@@ -1,5 +1,30 @@
 # Shared workflow caller guide
 
+## Python and uv setup
+
+Use the [setup-python-uv composite action](../.github/actions/setup-python-uv/action.yml)
+inside an existing job after checkout. Pin it to a reviewed commit SHA.
+
+```yaml
+- uses: tsilva/.github/.github/actions/setup-python-uv@<reviewed-commit-sha>
+  with:
+    python-version: "3.13"
+    working-directory: processor
+    cache-dependency-glob: uv.lock
+```
+
+By default, the action puts Python on PATH with `actions/setup-python` and
+enables uv's dependency cache. Set `uv-python: "true"` for jobs that select
+their interpreter through `UV_PYTHON`. Use `uv-version` for an exact tool
+version. Set `enable-cache: "false"` to disable caching, or use `save-cache`
+and `cache-suffix` to retain an existing cache policy. The working directory
+sets where setup-uv looks for configuration and resolves cache globs. Set
+the working directory for later run steps in the caller job.
+
+Keep dependency installation, lockfile validation, audits, tests, and builds
+in the existing job. The reusable `test.yml` workflow uses the same setup
+action and retains its own frozen uv test and audit sequence.
+
 ## Node and pnpm CI
 
 Add a composite action at `.github/actions/node-pnpm-checks/action.yml` in the
