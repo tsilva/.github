@@ -44,6 +44,21 @@ a public shared repository. Private callers may use public shared workflows too.
 Do not add app checkout, caller-controlled inputs, arbitrary scripts or dependency
 installation to the trusted job.
 
+Prebuilt Sentry callers can use the shared entry points at `@main`:
+
+- `production-runtime-sync.yml` delegates to the pinned delivery job with
+  `sync_only: true`.
+- `production-sentry-prebuilt.yml` delegates to the pinned Vercel build and
+  promotion job with source maps enabled.
+
+Keep the caller's existing workflow filename, permissions, triggers, inputs,
+secret names and dependency order. The entry points set `sync_only` and
+`source_maps`, so omit those two inputs from the caller. A repository with a
+local prebuilt workflow can adopt just the shared runtime sync entry point.
+Infisical still checks the exact `production-delivery.yml@SHA` on the inner
+job. Authorize and test the new SHA before the shared pin update goes to
+`main`. Keep admitted fallback revisions during the rollout.
+
 ## Event-driven Vercel completion
 
 TubeScribe, Biginjapan and Shelfer are enabled by immutable repository ID in the
@@ -134,6 +149,19 @@ Private credentials are written only to Production Secret variables. Explicit
 public configuration uses Production Config variables. Require Separate Values
 remains enabled; Preview and Development are never overwritten. The relay's own
 credentials must be in a separate vault inaccessible to the application reader.
+
+The Sentry source-map callers classify `SENTRY_AUTH_TOKEN` as build-only in
+`apps.json`. Their prebuilt jobs use the
+existing encrypted GitHub `Production` environment secret for Sentry releases
+and source maps. The runtime sync rejects overlapping build and runtime
+allowlists before contacting either provider.
+
+For rollout, append the reviewed shared SHA to the existing OIDC policy and
+update the affected callers before rotating the Infisical source or GitHub
+Production copies. Earlier pins still synchronize the old key to Vercel. Once
+all affected callers have moved, review and remove any legacy Vercel Production
+binding separately. Keep the public DSNs, Sentry project settings and applicable
+smoke-test credentials in their existing delivery paths.
 
 Waldofinder syncs only `OPENROUTER_API_KEY` from Production `/` in
 `waldofinder-production`. The dedicated reader is bound to the Waldofinder

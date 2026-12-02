@@ -1,0 +1,54 @@
+name: Production prebuilt delivery with Sentry
+
+on:
+  workflow_call:
+    inputs:
+      project_id:
+        type: string
+        required: true
+      project_name:
+        type: string
+        required: true
+      production_domains:
+        type: string
+        required: true
+      node_version:
+        type: string
+        default: '24'
+      root_directory:
+        type: string
+        default: ''
+      public_environment:
+        type: string
+        default: '[]'
+      verify_clerk_runtime:
+        type: boolean
+        default: false
+      promote:
+        type: boolean
+        default: false
+    secrets:
+      VERCEL_TOKEN:
+        required: false
+      SENTRY_AUTH_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  deliver:
+    uses: tsilva/.github/.github/workflows/vercel-prebuilt.yml@1a7fd79ff9cb8c0a1b7c0d6583930db85162116e
+    with:
+      project_id: ${{ inputs.project_id }}
+      project_name: ${{ inputs.project_name }}
+      production_domains: ${{ inputs.production_domains }}
+      node_version: ${{ inputs.node_version }}
+      root_directory: ${{ inputs.root_directory }}
+      public_environment: ${{ inputs.public_environment }}
+      verify_clerk_runtime: ${{ inputs.verify_clerk_runtime }}
+      promote: ${{ inputs.promote }}
+      source_maps: true
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

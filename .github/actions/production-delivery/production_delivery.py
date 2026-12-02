@@ -180,14 +180,28 @@ def workflow_oidc(config):
     return jwt
 
 
+def runtime_secret_names(config):
+    runtime = config["secretNames"]
+    build_only = config.get("buildOnlySecretNames", [])
+    for names in (runtime, build_only):
+        if (
+            not isinstance(names, list)
+            or any(
+                not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", name)
+                for name in names
+            )
+            or len(names) != len(set(names))
+        ):
+            raise DeliveryError("Invalid pinned secret allowlist; no writes.")
+    if set(runtime) & set(build_only):
+        raise DeliveryError("A build-only key is on the runtime allowlist; no writes.")
+    return runtime
+
+
 def infisical_secrets(config):
-    names = config["secretNames"]
+    names = runtime_secret_names(config)
     if not names:
         return {}
-    if len(names) != len(set(names)) or any(
-        not re.fullmatch(r"[A-Z][A-Z0-9_]*", name) for name in names
-    ):
-        raise DeliveryError("Invalid pinned source allowlist; no writes.")
     paths = config.get("secretPaths", {})
     if not isinstance(paths, dict) or any(
         name not in names
@@ -362,8 +376,9 @@ def confirmed_variable(result, key):
 
 
 def sync_vercel(config, values):
+    names = runtime_secret_names(config)
     public = config_names(config)
-    if set(values) != set(config["secretNames"]):
+    if set(values) != set(names):
         raise DeliveryError(
             "Source values do not match the pinned allowlist; no writes."
         )
