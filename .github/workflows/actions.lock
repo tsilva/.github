@@ -6,6 +6,8 @@ workflows:
     '.github/workflows/dependency-review.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/dependency-review-action@v5.0.1'
+    '.github/workflows/lighthouse-ci.yml':
+        - 'treosh/lighthouse-ci-action@12.6.2'
     '.github/workflows/secret-scanning.yml':
         - 'actions/checkout@v7.0.1'
 dependencies:
@@ -19,3 +21,8 @@ dependencies:
         commit: 'sha1-bbc44d14a204704ccc493733616cd1e93a0321ec'
         owner_id: 44036562
         repo_id: 476372928
+    'treosh/lighthouse-ci-action@12.6.2':
+        ref: '12.6.2'
+        commit: 'sha1-3e7e23fb74242897f95c0ba9cabad3d0227b9b18'
+        owner_id: 30832600
+        repo_id: 210552904
