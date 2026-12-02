@@ -424,6 +424,8 @@
     "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
     "infisicalProjectId": "1f9874ad-12bc-44a6-b0aa-59027a494b70",
     "secretNames": [
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY",
       "NEON_REALTIME_SECRET",
       "NEON_REALTIME_URL",
       "TUBESCRIBE_PUBLIC_ORIGIN"
