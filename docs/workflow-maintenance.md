@@ -4,6 +4,13 @@ Use `@main` for read-only shared CI jobs. Changes to `main` pass required PR che
 
 Use a reviewed full commit SHA for privileged workflow calls. The [Production delivery trust contract](../.github/actions/production-delivery/README.md#verify-and-maintain) describes how to move the authorized Infisical pin and verify the rollout. Keep caller triggers, required check names, and environment policy in each repository.
 
+Prebuilt Sentry callers can follow `production-runtime-sync.yml@main` and
+`production-sentry-prebuilt.yml@main`. These entry points delegate to reviewed
+commit SHAs. Infisical continues to authorize the pinned runtime sync job. To
+advance that implementation, authorize the new exact SHA before merging the
+shared pin update through a PR. Existing callers then pick it up on their next
+Production delivery.
+
 ## Update the Actions dependency lockfile
 
 Secret scanning, Dependency Review, and Lighthouse CI are enrolled in `.github/workflows/actions.lock`. GitHub runs each locked step action at the recorded commit. Other workflows can retain inline SHA pins as they adopt the lockfile. Reusable workflow calls and tools installed by scripts use their own pinning policies.
