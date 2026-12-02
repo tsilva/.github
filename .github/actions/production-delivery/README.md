@@ -44,6 +44,21 @@ a public shared repository. Private callers may use public shared workflows too.
 Do not add app checkout, caller-controlled inputs, arbitrary scripts or dependency
 installation to the trusted job.
 
+Prebuilt Sentry callers can use the shared entry points at `@main`:
+
+- `production-runtime-sync.yml` delegates to the pinned delivery job with
+  `sync_only: true`.
+- `production-sentry-prebuilt.yml` delegates to the pinned Vercel build and
+  promotion job with source maps enabled.
+
+Keep the caller's existing workflow filename, permissions, triggers, inputs,
+secret names and dependency order. The entry points set `sync_only` and
+`source_maps`, so omit those two inputs from the caller. A repository with a
+local prebuilt workflow can adopt just the shared runtime sync entry point.
+Infisical still checks the exact `production-delivery.yml@SHA` on the inner
+job. Authorize and test the new SHA before the shared pin update goes to
+`main`. Keep admitted fallback revisions during the rollout.
+
 ## Event-driven Vercel completion
 
 TubeScribe, Biginjapan and Shelfer are enabled by immutable repository ID in the

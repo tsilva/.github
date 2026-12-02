@@ -177,6 +177,12 @@ The runner defaults to Node.js 24. For a Vercel project configured for Node.js
 26, pass `node_version: '26'`. Delivery checks the requested major against
 the project's current setting before reading build configuration.
 
+Prebuilt Sentry callers can follow `production-runtime-sync.yml@main` for
+runtime configuration and `production-sentry-prebuilt.yml@main` for the
+shared build. The shared entry points set `sync_only: true` and
+`source_maps: true` and delegate to immutable reviewed jobs. Keep the existing
+caller CI gate, dependency order, deployment inputs and Production secret names.
+
 Infisical requires the approved caller IDs, owner ID, main branch, Production
 environment and **this reusable workflow at its pinned SHA**. App jobs cannot
 obtain the shared reader directly. The reader still has access to all assigned
