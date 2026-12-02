@@ -576,9 +576,11 @@ class SharedBoundaryTests(unittest.TestCase):
             if other["repository"] not in {"tsilva/reshoot", "tsilva/tubescribe"}:
                 self.assertFalse({"NEON_REALTIME_URL", "NEON_REALTIME_SECRET"} & set(other["secretNames"]))
 
-    def test_tubescribe_fetches_realtime_only_from_its_pinned_production_folder(self):
+    def test_tubescribe_fetches_r2_and_realtime_from_their_pinned_production_paths(self):
         app = self.apps["1411588422"]
         paths = {
+            "AWS_ACCESS_KEY_ID": "/",
+            "AWS_SECRET_ACCESS_KEY": "/",
             "NEON_REALTIME_SECRET": "/neon-realtime",
             "NEON_REALTIME_URL": "/neon-realtime",
             "TUBESCRIBE_PUBLIC_ORIGIN": "/",
@@ -646,6 +648,16 @@ class SharedBoundaryTests(unittest.TestCase):
             if other["repository"] != "tsilva/reshoot":
                 self.assertFalse((private | public) & set(other["secretNames"]))
 
+    def test_waldofinder_uses_its_dedicated_reader_for_secret_sync_only(self):
+        app = self.apps["1427252678"]
+        self.assertEqual(app["repository"], "tsilva/waldofinder")
+        self.assertEqual(app["identityId"], "fa2d876f-5fa8-4ea8-8948-3b1a962f0128")
+        self.assertEqual(app["infisicalProjectId"], "43228ca5-1edf-4c4c-bffe-e4c6194f4334")
+        self.assertEqual(app["vercelProjectId"], "prj_9JcFTUe60qgFgxkAazfm01UcpXnA")
+        self.assertEqual(app["secretNames"], ["OPENROUTER_API_KEY"])
+        self.assertEqual(d.config_names(app), set())
+        self.assertTrue(app["syncOnly"])
+
     def test_yomiru_configuration_cannot_expose_credentials(self):
         public = {
             "PUBLIC_R2_ORIGIN", "R2_BUCKET_NAME", "R2_ENDPOINT",
@@ -681,9 +693,9 @@ class SharedBoundaryTests(unittest.TestCase):
         context.assert_not_called()
 
     def test_mapping_has_eighteen_separate_fixed_sources_and_destinations(self):
-        self.assertEqual(len(self.apps), 18)
-        self.assertEqual(len({v["infisicalProjectId"] for v in self.apps.values()}), 18)
-        self.assertEqual(len({v["vercelProjectId"] for v in self.apps.values()}), 18)
+        self.assertEqual(len(self.apps), 19)
+        self.assertEqual(len({v["infisicalProjectId"] for v in self.apps.values()}), 19)
+        self.assertEqual(len({v["vercelProjectId"] for v in self.apps.values()}), 19)
         self.assertFalse({"GITHUB_PRODUCTION_DISPATCH_TOKEN", "INFISICAL_WEBHOOK_SIGNING_KEYS"} & set(self.config["secretNames"]))
         for key, app in self.apps.items():
             self.assertEqual(key, str(app["githubRepositoryId"]))
