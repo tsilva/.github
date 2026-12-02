@@ -578,6 +578,24 @@ class SharedBoundaryTests(unittest.TestCase):
                 with self.subTest(event=event), self.assertRaises(d.DeliveryError):
                     d.validate_oidc(self.jwt(claims | {"event_name": event}), self.config)
 
+    def test_production_entry_points_delegate_only_to_immutable_workflows(self):
+        workflows = Path(__file__).resolve().parents[2] / "workflows"
+        targets = {
+            "production-runtime-sync": "production-delivery",
+            "production-sentry-prebuilt": "vercel-prebuilt",
+        }
+        for entry_point, target in targets.items():
+            with self.subTest(entry_point=entry_point):
+                content = (workflows / f"{entry_point}.yml").read_text()
+                calls = [
+                    line.strip()
+                    for line in content.splitlines()
+                    if line.strip().startswith("uses:")
+                ]
+                self.assertEqual(len(calls), 1)
+                expected = rf"^uses: tsilva/\.github/\.github/workflows/{target}\.yml@[0-9a-f]{{40}}$"
+                self.assertRegex(calls[0], expected)
+
     def test_sentry_build_credentials_are_outside_runtime_sync(self):
         projects = {
             "aigrounds": "NEXT_PUBLIC_SENTRY_DSN",
