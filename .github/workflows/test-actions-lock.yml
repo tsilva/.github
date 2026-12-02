@@ -35,4 +35,5 @@ jobs:
         run: |
           "$RUNNER_TEMP/gh-actions-lock" --verify --no-interactive \
             .github/workflows/secret-scanning.yml \
-            .github/workflows/dependency-review.yml
+            .github/workflows/dependency-review.yml \
+            .github/workflows/lighthouse-ci.yml
