@@ -110,7 +110,7 @@ need an additional identity, service credential, webhook service or GitHub App.
 The reader must require all of these signed OIDC claims server-side:
 
 - `repository_owner_id`: `26742`
-- `repository_id`: the 18 reviewed IDs in `apps.json`
+- `repository_id`: the reviewed caller IDs assigned to that reader in `apps.json`
 - `ref`: `refs/heads/main`
 - `workflow_ref`: the approved caller production-delivery paths on main
 - `job_workflow_ref`: the shared workflow path at its reviewed full commit SHA
@@ -123,9 +123,9 @@ name/ID, environment, exact SHA and the actual `workflow_run` or
 `workflow_dispatch` event claim before login. The local JWT
 parser does not replace Infisical's signature verification or trust policy.
 
-The published map includes 18 application vaults. The machine identity uses
-shared reader grants; isolation depends on the trusted job and server-side
-reusable-workflow pin. Retiring a mapping also requires separately reconciling
+The published map includes 19 application vaults. The shared reader covers the
+18 existing grants. Waldofinder uses its dedicated reader with Viewer access to
+its Production vault. Both readers require the trusted reusable-workflow pin. Retiring a mapping also requires separately reconciling
 reader grants and OIDC policy: a map edit cannot revoke access or change an
 already pinned revision. App jobs do not receive its access token. Maintainers of this shared code, the Infisical administrator,
 and an administrator of a hosted runner execution remain trusted.
@@ -134,6 +134,12 @@ Private credentials are written only to Production Secret variables. Explicit
 public configuration uses Production Config variables. Require Separate Values
 remains enabled; Preview and Development are never overwritten. The relay's own
 credentials must be in a separate vault inaccessible to the application reader.
+
+Waldofinder syncs only `OPENROUTER_API_KEY` from Production `/` in
+`waldofinder-production`. The dedicated reader is bound to the Waldofinder
+caller and the exact reusable workflow revision. The key is a Vercel Production
+Secret. Waldofinder's separate GitHub Actions job builds and deploys the prebuilt
+artifact after synchronization.
 
 Yomiru syncs its published subtitle storage, private source archive, and
 Practice chat settings from Production `/` in `yomiru-production`. The two R2
