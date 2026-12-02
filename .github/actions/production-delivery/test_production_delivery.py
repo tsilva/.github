@@ -548,6 +548,14 @@ class SharedBoundaryTests(unittest.TestCase):
             for key, value in wrong.items():
                 with self.subTest(key=key), self.assertRaises(d.DeliveryError):
                     d.validate_oidc(self.jwt(claims | {key: value}), self.config)
+            for entry_point in ("production-runtime-sync", "production-sentry-prebuilt"):
+                workflow = f"tsilva/.github/.github/workflows/{entry_point}.yml"
+                for ref in ("refs/heads/main", self.revision):
+                    with self.subTest(workflow=workflow, ref=ref), self.assertRaises(d.DeliveryError):
+                        d.validate_oidc(
+                            self.jwt(claims | {"job_workflow_ref": f"{workflow}@{ref}"}),
+                            self.config,
+                        )
             with self.assertRaises(d.DeliveryError):
                 d.validate_oidc(self.jwt({k:v for k,v in claims.items() if k != "job_workflow_ref"}), self.config)
 
