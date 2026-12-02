@@ -125,6 +125,20 @@ main-thread work, and up to five long tasks and script CPU sources. Attribution
 uses first-party categories and third-party hostnames. It omits resource paths
 and query strings.
 
+## PyPI Trusted Publishing
+
+Keep the publishing job in the package repository's release workflow. Give it
+the registered environment, usually `pypi`, and `id-token: write`. Build the
+distributions in a separate job with read-only repository access. Download those
+artifacts in the publishing job and call `pypa/gh-action-pypi-publish` there at a
+reviewed commit SHA.
+
+The shared [publish-pypi.yml](../.github/workflows/publish-pypi.yml) entry point
+is deprecated for new integrations. PyPI Trusted Publishing requires a
+top-level publishing job, and the publishing action does not support composite
+actions. See [PyPI's workflow guidance](https://docs.pypi.org/trusted-publishers/troubleshooting/#reusable-workflows-on-github)
+and the [publishing action documentation](https://github.com/pypa/gh-action-pypi-publish#non-goals).
+
 ## Trusted production delivery
 
 Approved app repositories call `production-delivery.yml` pinned to a reviewed full
