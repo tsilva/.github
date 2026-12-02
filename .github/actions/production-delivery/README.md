@@ -135,6 +135,19 @@ public configuration uses Production Config variables. Require Separate Values
 remains enabled; Preview and Development are never overwritten. The relay's own
 credentials must be in a separate vault inaccessible to the application reader.
 
+The Sentry source-map callers classify `SENTRY_AUTH_TOKEN` as build-only in
+`apps.json`. Their prebuilt jobs use the
+existing encrypted GitHub `Production` environment secret for Sentry releases
+and source maps. The runtime sync rejects overlapping build and runtime
+allowlists before contacting either provider.
+
+For rollout, append the reviewed shared SHA to the existing OIDC policy and
+update the affected callers before rotating the Infisical source or GitHub
+Production copies. Earlier pins still synchronize the old key to Vercel. Once
+all affected callers have moved, review and remove any legacy Vercel Production
+binding separately. Keep the public DSNs, Sentry project settings and applicable
+smoke-test credentials in their existing delivery paths.
+
 Waldofinder syncs only `OPENROUTER_API_KEY` from Production `/` in
 `waldofinder-production`. The dedicated reader is bound to the Waldofinder
 caller and the exact reusable workflow revision. The key is a Vercel Production

@@ -237,6 +237,15 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(d.infisical_secrets({"secretNames": []}), {})
             req.assert_not_called()
 
+    def test_build_only_key_overlap_fails_before_network(self):
+        config = self.config | {"buildOnlySecretNames": ["SENTRY_AUTH_TOKEN"]}
+        with patch.object(d, "request") as request:
+            with self.assertRaisesRegex(d.DeliveryError, "build-only key"):
+                d.infisical_secrets(config)
+            with self.assertRaisesRegex(d.DeliveryError, "build-only key"):
+                d.sync_vercel(config, {"SENTRY_AUTH_TOKEN": "fixture-token"})
+            request.assert_not_called()
+
     def test_invalid_source_paths_never_start_authentication(self):
         for paths in ([], {"OTHER": "/fixed"}, {"SENTRY_AUTH_TOKEN": "/../other"}):
             with (
@@ -560,6 +569,34 @@ class SharedBoundaryTests(unittest.TestCase):
             for event in ("push", "workflow_dispatch", "pull_request"):
                 with self.subTest(event=event), self.assertRaises(d.DeliveryError):
                     d.validate_oidc(self.jwt(claims | {"event_name": event}), self.config)
+
+    def test_sentry_build_credentials_are_outside_runtime_sync(self):
+        projects = {
+            "aigrounds": "NEXT_PUBLIC_SENTRY_DSN",
+            "aipit": "NEXT_PUBLIC_SENTRY_DSN",
+            "curriculum-vitae": "NEXT_PUBLIC_SENTRY_DSN",
+            "llame": "NEXT_PUBLIC_SENTRY_DSN",
+            "minariviz": "NEXT_PUBLIC_SENTRY_DSN",
+            "modelarchviz": "NEXT_PUBLIC_SENTRY_DSN",
+            "modelviz": "VITE_SENTRY_DSN",
+            "nesvibes": "PUBLIC_SENTRY_DSN",
+            "reshoot": "NEXT_PUBLIC_SENTRY_DSN",
+            "scummweb": "NEXT_PUBLIC_SENTRY_DSN",
+            "sigmaevolve": "NEXT_PUBLIC_SENTRY_DSN",
+            "waxon": "NEXT_PUBLIC_SENTRY_DSN",
+        }
+        apps = {
+            app["repository"].removeprefix("tsilva/"): app
+            for app in self.apps.values()
+            if app.get("buildOnlySecretNames") == ["SENTRY_AUTH_TOKEN"]
+        }
+        self.assertEqual(set(apps), set(projects))
+        for name, dsn in projects.items():
+            with self.subTest(repository=name):
+                app = apps[name]
+                self.assertNotIn("SENTRY_AUTH_TOKEN", d.runtime_secret_names(app))
+                self.assertNotIn("SENTRY_AUTH_TOKEN", d.config_names(app))
+                self.assertIn(dsn, d.config_names(app))
 
     def test_reshoot_realtime_keeps_its_root_source_and_sealing_key_private(self):
         app = self.apps["1317499522"]

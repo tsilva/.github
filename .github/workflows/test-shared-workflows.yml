@@ -21,6 +21,9 @@ jobs:
       - name: Test secret scanning scope and report redaction
         run: python3 .github/scripts/test_secret_scanning.py
 
+      - name: Test Production delivery credential boundaries
+        run: python3 -B -m unittest discover -s .github/actions/production-delivery -p 'test_*.py'
+
       - name: Run actionlint 1.7.12
         shell: bash
         run: |
