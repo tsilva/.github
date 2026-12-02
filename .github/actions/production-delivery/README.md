@@ -141,6 +141,13 @@ caller and the exact reusable workflow revision. The key is a Vercel Production
 Secret. Waldofinder's separate GitHub Actions job builds and deploys the prebuilt
 artifact after synchronization.
 
+TubeScribe syncs its bucket-scoped `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY` from Production `/` in `tubescribe-production`.
+Both are Vercel Production Secrets for its private R2 archive. The Neon
+Realtime entries use Production `/neon-realtime` in the same project.
+The caller builds and promotes the prebuilt release after synchronization,
+then runs Lighthouse against Production.
+
 Yomiru syncs its published subtitle storage, private source archive, and
 Practice chat settings from Production `/` in `yomiru-production`. The two R2
 buckets use separate bucket-scoped credentials. The bucket names, endpoints,

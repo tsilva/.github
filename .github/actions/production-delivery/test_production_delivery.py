@@ -576,9 +576,11 @@ class SharedBoundaryTests(unittest.TestCase):
             if other["repository"] not in {"tsilva/reshoot", "tsilva/tubescribe"}:
                 self.assertFalse({"NEON_REALTIME_URL", "NEON_REALTIME_SECRET"} & set(other["secretNames"]))
 
-    def test_tubescribe_fetches_realtime_only_from_its_pinned_production_folder(self):
+    def test_tubescribe_fetches_r2_and_realtime_from_their_pinned_production_paths(self):
         app = self.apps["1411588422"]
         paths = {
+            "AWS_ACCESS_KEY_ID": "/",
+            "AWS_SECRET_ACCESS_KEY": "/",
             "NEON_REALTIME_SECRET": "/neon-realtime",
             "NEON_REALTIME_URL": "/neon-realtime",
             "TUBESCRIBE_PUBLIC_ORIGIN": "/",
