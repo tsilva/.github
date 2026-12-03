@@ -122,7 +122,7 @@ def context(config):
     return sha
 
 
-def validate_oidc(jwt, config):
+def validate_oidc(jwt, config, *, workflow="production-delivery.yml"):
     # Signature verification is performed by Infisical. These checks bind the
     # token from GitHub's authenticated runner endpoint to this exact job.
     try:
@@ -141,7 +141,7 @@ def validate_oidc(jwt, config):
             "environment": "Production",
             "workflow_ref": config["repository"]
             + "/.github/workflows/production-delivery.yml@refs/heads/main",
-            "job_workflow_ref": "tsilva/.github/.github/workflows/production-delivery.yml@"
+            "job_workflow_ref": f"tsilva/.github/.github/workflows/{workflow}@"
             + required("SHARED_DELIVERY_REVISION"),
         }
         if any(claims.get(key) != value for key, value in expected.items()):
@@ -159,7 +159,7 @@ def validate_oidc(jwt, config):
         ) from None
 
 
-def workflow_oidc(config):
+def workflow_oidc(config, *, workflow="production-delivery.yml"):
     """Obtain job identity only from GitHub's authenticated HTTPS endpoint."""
     url = required("ACTIONS_ID_TOKEN_REQUEST_URL")
     parsed = urllib.parse.urlsplit(url)
@@ -176,7 +176,7 @@ def workflow_oidc(config):
         required("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
     )["value"]
     mask(jwt)
-    validate_oidc(jwt, config)
+    validate_oidc(jwt, config, workflow=workflow)
     return jwt
 
 
@@ -198,7 +198,7 @@ def runtime_secret_names(config):
     return runtime
 
 
-def infisical_secrets(config):
+def infisical_secrets(config, *, workflow="production-delivery.yml"):
     names = runtime_secret_names(config)
     if not names:
         return {}
@@ -212,7 +212,7 @@ def infisical_secrets(config):
         raise DeliveryError("Invalid pinned source paths; no writes.")
     if os.environ.get("GITHUB_EVENT_NAME") == "repository_dispatch":
         raise DeliveryError("Completion events cannot access Infisical or synchronize secrets.")
-    jwt = workflow_oidc(config)
+    jwt = workflow_oidc(config, workflow=workflow)
     login = request(
         "POST",
         INFISICAL + "/api/v1/auth/oidc-auth/login",

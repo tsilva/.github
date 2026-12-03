@@ -148,6 +148,31 @@ reader grants and OIDC policy: a map edit cannot revoke access or change an
 already pinned revision. App jobs do not receive its access token. Maintainers of this shared code, the Infisical administrator,
 and an administrator of a hosted runner execution remain trusted.
 
+## Trusted Sentry upload canary
+
+The pinned `production-sentry-upload.yml` workflow accepts only ModelViz's
+manual Production delivery dispatch with `sentry_upload_canary` selected.
+It checks the current successful main commit and generates a synthetic
+JavaScript and source-map pair. It verifies matching Debug IDs before
+requesting Infisical access. The existing Production reader fetches
+`SENTRY_AUTH_TOKEN` from the dedicated `sentry-ci-production` project, then
+the checksum-verified Sentry CLI uploads the pair to `tsilva/modelviz` and
+waits for Sentry to process it.
+
+Grant the existing shared reader Viewer access to the CI project. Extend its
+server-side `job_workflow_ref` condition with the exact reviewed
+`production-sentry-upload.yml@SHA` while keeping the existing claims, pins
+and TTL. The caller still uses `production-delivery.yml` on main and the
+protected `Production` environment. The reusable job additionally rejects
+every caller except ModelViz before login. The reader retains the permissions
+of its existing project grants, so keep caller code and caller-controlled
+configuration outside the trusted job.
+
+The canary prints the synthetic release label and Debug ID for checking the
+Sentry Artifact Bundles tab. It uses no application checkout, build, GitHub
+artifact transfer or Vercel deployment. Ordinary Production delivery keeps
+using its existing workflow.
+
 Private credentials are written only to Production Secret variables. Explicit
 public configuration uses Production Config variables. Require Separate Values
 remains enabled; Preview and Development are never overwritten. The relay's own
