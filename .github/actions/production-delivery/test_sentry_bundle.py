@@ -77,6 +77,26 @@ class BundleTests(unittest.TestCase):
             bundle.pack(prepared, self.static.parent, self.root, prepared=True)
         encrypt.assert_not_called()
 
+    def test_framework_maps_follow_the_script_reference_and_strip_all_maps(self):
+        script = self.static / "app-code.js"
+        source_map = self.static / "map-hash.js.map"
+        script.write_text(
+            f"//# sourceMappingURL={source_map.name}\n//# debugId={DEBUG_ID}\n"
+        )
+        source_map.write_text(json.dumps({"version": 3, "debug_id": DEBUG_ID}))
+        (self.static / "discarded.js.map").write_text("{}")
+        (self.static / "app-style.css.map").write_text("{}")
+
+        def copy_archive(_command, source, destination, _identity=None):
+            destination.write_bytes(source.read_bytes())
+
+        with patch.object(bundle, "transform_age", copy_archive):
+            bundle.pack(self.static, self.static.parent, self.root, framework=True)
+            self.assertFalse(list(self.static.rglob("*.map")))
+            assets = self.root / "assets"
+            self.assertEqual(bundle.unpack(self.root, assets, "synthetic identity"), 1)
+            self.assertEqual({p.name for p in assets.iterdir()}, {script.name, source_map.name})
+
     def test_map_requires_matching_debug_id(self):
         script, source_map = self.pair()
         source_map.write_text(json.dumps({"version": 3, "debug_id": "wrong"}))

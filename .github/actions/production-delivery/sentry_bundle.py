@@ -15,6 +15,8 @@ MAX_FILES = 1024
 MANIFEST = "delivery.json"
 ASSET = re.compile(r"(?:[A-Za-z0-9_@.-]+/)*[A-Za-z0-9_@.-]+\.(?:[cm]?js)(?:\.map)?")
 DEBUG_ID = re.compile(r"^//# debugId=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$", re.M)
+SOURCE_MAP_URL = re.compile(rb"^//[#@] sourceMappingURL=([A-Za-z0-9_@.-]+\.map)[ \t\r]*$", re.M)
+CSS_MAP = re.compile(r"(?:[A-Za-z0-9_@.-]+/)*[A-Za-z0-9_@.-]+\.css\.map")
 
 
 class BundleError(Exception):
@@ -67,29 +69,66 @@ def transform_age(command, source, destination, identity=None):
         raise BundleError("Source-map encryption or decryption failed.") from None
 
 
-def pack(static, deployment, scratch, *, prepared=False):
-    if not static.is_dir() or static.is_symlink():
-        raise BundleError("Missing Vercel static build output.")
+def checked_asset(path, root, *, framework=False):
+    name = path.relative_to(root).as_posix()
+    valid = asset_name(name) or (
+        framework and CSS_MAP.fullmatch(name) and not {".", ".."}.intersection(name.split("/"))
+    )
+    if not valid or not path.is_file() or path.resolve() != root / name:
+        raise BundleError("The Vercel output contains an unexpected source-map pair.")
+
+
+def referenced_pairs(root, scripts, maps):
+    pairs = []
+    claimed_maps = set()
+    for script in sorted(scripts):
+        if not asset_name(script.relative_to(root).as_posix()):
+            continue
+        checked_asset(script, root)
+        with script.open("rb") as source:
+            source.seek(max(0, script.stat().st_size - 8192))
+            references = SOURCE_MAP_URL.findall(source.read(8192))
+        if references:
+            source_map = script.with_name(references[-1].decode("ascii"))
+        else:
+            source_map = script.with_suffix(script.suffix + ".map")
+        if source_map not in maps:
+            continue
+        if source_map in claimed_maps:
+            raise BundleError("Multiple JavaScript assets refer to one source map.")
+        claimed_maps.add(source_map)
+        pairs.append((script, source_map))
+    return pairs
+
+
+def pack(static, deployment, scratch, *, prepared=False, framework=False):
+    if not static.is_dir() or static.is_symlink() or (prepared and framework):
+        raise BundleError("Missing or incompatible Vercel source-map output.")
     static = static.resolve()
     deployment = deployment.resolve()
-    pairs = []
-    size = 0
-    for source_map in sorted(static.rglob("*.map")):
-        script = source_map.with_suffix("")
-        for path in (script, source_map):
-            name = path.relative_to(static).as_posix()
-            if not asset_name(name) or not path.is_file() or path.resolve() != static / name:
-                raise BundleError("The Vercel output contains an unexpected source-map pair.")
-            size += path.stat().st_size
-        if size > MAX_BYTES or len(pairs) >= MAX_FILES // 2:
-            raise BundleError("Source-map build output exceeds the handoff limit.")
-        verify_pair(script, source_map, fill_debug_id=True)
-        pairs.append((script, source_map))
+    output_maps = set(static.rglob("*.map"))
+    if framework:
+        for source_map in output_maps:
+            checked_asset(source_map, static, framework=True)
+        scripts = {
+            path for path in static.rglob("*") if path.suffix in {".js", ".mjs", ".cjs"}
+        }
+        pairs = referenced_pairs(static, scripts, {m for m in output_maps if not m.name.endswith(".css.map")})
+    else:
+        pairs = [(source_map.with_suffix(""), source_map) for source_map in sorted(output_maps)]
     if not pairs:
         raise BundleError("The Vercel build produced no matching source-map pairs.")
-    # Refuse to stage any maps outside the supported static output.
-    packaged_maps = {source_map for _, source_map in pairs}
-    allowed_maps = set() if prepared else packaged_maps
+    size = 0
+    for script, source_map in pairs:
+        for path in (script, source_map):
+            checked_asset(path, static)
+            size += path.stat().st_size
+        if size > MAX_BYTES or len(pairs) > MAX_FILES // 2:
+            raise BundleError("Source-map build output exceeds the handoff limit.")
+        verify_pair(script, source_map, fill_debug_id=True)
+    # The framework can emit CSS maps and maps for discarded chunks. Do not
+    # transfer those maps and do not leave them in the staged deployment.
+    allowed_maps = set() if prepared else output_maps
     if set(deployment.rglob("*.map")) != allowed_maps:
         raise BundleError("The Vercel output has source maps outside the supported bundle.")
     with tempfile.TemporaryDirectory() as work:
@@ -101,12 +140,13 @@ def pack(static, deployment, scratch, *, prepared=False):
                     bundle.write(path, path.relative_to(static).as_posix())
         recipient = Path(__file__).with_name("sentry_handoff_recipient.txt").read_text().strip()
         transform_age(["--encrypt", "--recipient", recipient], archive, scratch / artifact_name())
-    for source_map in packaged_maps:
+    for source_map in output_maps:
         source_map.unlink()
     print(f"Sealed {len(pairs)} source-map pairs and removed maps from the deployment output.")
 
 
 def unpack(scratch, assets, identity):
+    assets = assets.resolve()
     encrypted = scratch / artifact_name()
     if not encrypted.is_file() or encrypted.is_symlink() or encrypted.stat().st_size > MAX_BYTES * 1.05:
         raise BundleError("The encrypted source-map artifact is missing or oversized.")
@@ -126,19 +166,19 @@ def unpack(scratch, assets, identity):
             raise BundleError("The source-map bundle does not match this repository, commit and run attempt.")
         files = names - {MANIFEST}
         scripts = {name for name in files if not name.endswith(".map")}
-        if (
-            not all(asset_name(name) for name in files)
-            or files != scripts | {name + ".map" for name in scripts}
-        ):
-            raise BundleError("The source-map bundle contains unexpected paths or incomplete pairs.")
+        if not all(asset_name(name) for name in files):
+            raise BundleError("The source-map bundle contains unexpected paths.")
         for name in sorted(files):
             path = assets / name
             path.parent.mkdir(parents=True, exist_ok=True)
             with bundle.open(name) as source, path.open("xb") as target:
                 shutil.copyfileobj(source, target)
-        for name in scripts:
-            verify_pair(assets / name, assets / (name + ".map"))
-    return len(scripts)
+    pairs = referenced_pairs(assets, {assets / name for name in scripts}, {assets / name for name in files - scripts})
+    if len(pairs) != len(scripts) or len(pairs) * 2 != len(files):
+        raise BundleError("The source-map bundle contains incomplete pairs.")
+    for script, source_map in pairs:
+        verify_pair(script, source_map)
+    return len(pairs)
 
 
 if __name__ == "__main__":
@@ -147,7 +187,8 @@ if __name__ == "__main__":
         scratch = Path(os.environ["RUNNER_TEMP"])
         prepared = os.environ.get("PREPARED_BROWSER_MAPS") == "true"
         source = scratch / "sentry-browser-assets" if prepared else root / "static"
-        pack(source, root, scratch, prepared=prepared)
+        framework = os.environ.get("FRAMEWORK_BROWSER_MAPS") == "true"
+        pack(source, root, scratch, prepared=prepared, framework=framework)
     except BundleError as error:
         raise SystemExit(str(error)) from None
     except Exception:

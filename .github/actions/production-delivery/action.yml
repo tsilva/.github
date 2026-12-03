@@ -33,4 +33,5 @@ runs:
       env:
         PREBUILT_OUTPUT: ${{ inputs.output-directory }}
         PREPARED_BROWSER_MAPS: ${{ inputs.prepared-browser-maps }}
+        FRAMEWORK_BROWSER_MAPS: ${{ inputs.inject-debug-ids }}
       run: python3 "${{ github.action_path }}/sentry_bundle.py" "$PREBUILT_OUTPUT"
