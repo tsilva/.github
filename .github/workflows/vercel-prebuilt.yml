@@ -27,6 +27,10 @@ on:
       source_maps:
         type: boolean
         default: false
+      sentry_browser_sources:
+        description: JSON list of plain browser JavaScript sources, with the main entry first.
+        type: string
+        default: ''
       verify_clerk_runtime:
         description: Require a native Production Clerk runtime binding for Reshoot
         type: boolean
@@ -220,6 +224,13 @@ jobs:
             exit 1
           fi
 
+      - name: Instrument browser JavaScript and upload release source maps
+        if: inputs.source_maps && inputs.sentry_browser_sources != ''
+        uses: $/.github/actions/sentry-browser-assets
+        with:
+          browser-sources: ${{ inputs.sentry_browser_sources }}
+          auth-token: ${{ secrets.SENTRY_AUTH_TOKEN }}
+
       - name: Build the deployment artifact
         env:
           VERCEL: '1'
@@ -229,9 +240,9 @@ jobs:
           VERCEL_GIT_COMMIT_REF: ${{ github.ref_name }}
           VERCEL_DEPLOYMENT_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
           VERCEL_SKEW_PROTECTION_ENABLED: '1'
-          REQUIRE_SOURCE_MAPS: ${{ inputs.source_maps }}
+          REQUIRE_SOURCE_MAPS: ${{ inputs.source_maps && inputs.sentry_browser_sources == '' }}
           RESHOOT_BUILD_FIXTURES: ${{ inputs.verify_clerk_runtime }}
-          SENTRY_AUTH_TOKEN: ${{ inputs.source_maps && secrets.SENTRY_AUTH_TOKEN || '' }}
+          SENTRY_AUTH_TOKEN: ${{ inputs.source_maps && inputs.sentry_browser_sources == '' && secrets.SENTRY_AUTH_TOKEN || '' }}
         run: |
           set -euo pipefail
           # The repository link gives build and upload the same trace root.

@@ -24,6 +24,7 @@ production delivery.
 | `sync-description.yml` | Validate the marked README tagline and sync the repository description |
 | `production-delivery.yml` | Sync the approved caller’s Production secrets and deploy its exact CI-passing commit |
 | `vercel-prebuilt.yml` | Build and stage an exact-commit Vercel artifact |
+| `production-sentry-static-prebuilt.yml` | Build a Vercel artifact with Sentry error monitoring and release source maps for browser JavaScript |
 | `lighthouse-ci.yml` | Audit a live public page and publish representative Lighthouse scores |
 
 The composite `check-version` action reads a static or Hatch-managed project version and reports whether its Git tag already exists.
