@@ -58,6 +58,25 @@ jobs:
       matrix:
         uv-python: ['false', 'true']
     steps:
+      - name: Record the runner interpreter
+        if: matrix.uv-python == 'false'
+        id: runner-python
+        run: printf 'path=%s\nuv_python=%s\n' "$(command -v python)" "${UV_PYTHON-}" >> "$GITHUB_OUTPUT"
+      - uses: $/.github/actions/setup-python-uv
+        if: matrix.uv-python == 'false'
+        with:
+          uv-only: 'true'
+          uv-version: '0.11.13'
+          enable-cache: 'false'
+      - name: Verify uv-only setup preserves interpreter selection
+        if: matrix.uv-python == 'false'
+        env:
+          RUNNER_PYTHON: ${{ steps.runner-python.outputs.path }}
+          RUNNER_UV_PYTHON: ${{ steps.runner-python.outputs.uv_python }}
+        run: |
+          uv --version | grep -E '^uv 0\.11\.13( |$)'
+          test "$(command -v python)" = "$RUNNER_PYTHON"
+          test "${UV_PYTHON-}" = "$RUNNER_UV_PYTHON"
       - uses: $/.github/actions/setup-python-uv
         with:
           python-version: "3.12"
