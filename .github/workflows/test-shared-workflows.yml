@@ -48,7 +48,8 @@ jobs:
           "$RUNNER_TEMP/actionlint" -color \
             -ignore 'specifying action "\$/\.github/actions/setup-python-uv" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/setup-node-pnpm" in invalid format because ref is missing' \
-            -ignore 'specifying action "\$/\.github/actions/sentry-browser-assets" in invalid format because ref is missing'
+            -ignore 'specifying action "\$/\.github/actions/sentry-browser-assets" in invalid format because ref is missing' \
+            -ignore 'specifying action "\$/\.github/actions/production-delivery(/promote-sentry)?" in invalid format because ref is missing'
 
   python-uv:
     name: Python and uv setup (uv selects Python ${{ matrix.uv-python }})

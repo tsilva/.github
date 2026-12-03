@@ -187,11 +187,16 @@ The existing reader fetches `SENTRY_AUTH_TOKEN` and the separate age
 `SENTRY_MAP_HANDOFF_IDENTITY` from Production at the root of
 `sentry-ci-production`. The age identity is supplied over a process pipe.
 Only the Sentry CLI receives the Sentry token. The pinned project mapping in
-`sentry_upload.py` selects the Sentry destination by GitHub repository ID.
+`sentry-projects.json` selects the Sentry and Vercel destinations by immutable GitHub repository ID.
 The uploader waits for Sentry to process the maps and finalizes the exact
 release before the separate promotion job can verify and promote the staged
 deployment. Neither credential is available to the build, Vercel or the
 running application.
+
+`production-sentry-fleet-prebuilt.yml` keeps plain JavaScript maps in runner
+scratch storage and verifies that the prebuilt deployment contains no maps.
+Framework callers that emit browser maps without Debug IDs inject them before
+sealing. The separate uploader accepts only the encrypted artifact.
 
 Add reviewed callers and the exact trusted upload workflow pin to Infisical's
 existing signed OIDC claim conditions. Keep the current owner, branch,

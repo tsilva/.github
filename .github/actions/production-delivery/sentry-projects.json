@@ -1,0 +1,102 @@
+{
+  "1228841811": {
+    "repository": "tsilva/embeddingviz",
+    "githubRepositoryId": 1228841811,
+    "sentryProject": "embeddingviz",
+    "vercelProjectId": "prj_2Nu7WItUtZ7nUkLlQawAdsdi9zyt",
+    "vercelProjectName": "embeddingviz",
+    "productionDomains": [
+      "embeddingviz.tsilva.eu"
+    ]
+  },
+  "1325113680": {
+    "repository": "tsilva/biginjapan",
+    "githubRepositoryId": 1325113680,
+    "sentryProject": "biginjapan",
+    "vercelProjectId": "prj_Wq5fe5ZNjpSkcrqjZ0fCRNHX20HF",
+    "vercelProjectName": "biginjapan",
+    "productionDomains": [
+      "biginjapan.tsilva.eu"
+    ]
+  },
+  "1399606887": {
+    "repository": "tsilva/chatex",
+    "githubRepositoryId": 1399606887,
+    "sentryProject": "chatex",
+    "vercelProjectId": "prj_j3Q68ewElEvfU0a1tKzagjryRwAe",
+    "vercelProjectName": "chatex",
+    "productionDomains": [
+      "chatex.tsilva.eu"
+    ]
+  },
+  "1172540229": {
+    "repository": "tsilva/dedrive",
+    "githubRepositoryId": 1172540229,
+    "sentryProject": "dedrive",
+    "vercelProjectId": "prj_RWYGMgqwSR27K49CkXMtCwCtH9Pq",
+    "vercelProjectName": "dedrive",
+    "productionDomains": [
+      "dedrive.tsilva.eu"
+    ]
+  },
+  "1126848827": {
+    "repository": "tsilva/demosim",
+    "githubRepositoryId": 1126848827,
+    "sentryProject": "demosim",
+    "vercelProjectId": "prj_WoomPuyNu3D4MPSkcMVlX9GkTerV",
+    "vercelProjectName": "demosim",
+    "productionDomains": [
+      "demosim.tsilva.eu"
+    ]
+  },
+  "1334242277": {
+    "repository": "tsilva/paperclean-web",
+    "githubRepositoryId": 1334242277,
+    "sentryProject": "paperclean",
+    "vercelProjectId": "prj_stGKNmevpjNfWlCMH8vS1Y3prnFM",
+    "vercelProjectName": "paperclean-web",
+    "productionDomains": [
+      "paperclean.tsilva.eu"
+    ]
+  },
+  "1453828526": {
+    "repository": "tsilva/scummbench",
+    "githubRepositoryId": 1453828526,
+    "sentryProject": "scummbench",
+    "vercelProjectId": "prj_Hgb3VY4wa4eFo9A5Xnrqnl9CuJ1X",
+    "vercelProjectName": "scummbench",
+    "productionDomains": [
+      "scummbench.tsilva.eu"
+    ]
+  },
+  "1420482088": {
+    "repository": "tsilva/shelfer",
+    "githubRepositoryId": 1420482088,
+    "sentryProject": "shelfer",
+    "vercelProjectId": "prj_FS5zwkBaMSR2snV3L4eG2v3QqDLj",
+    "vercelProjectName": "shelfer",
+    "productionDomains": [
+      "shelfer.tsilva.eu"
+    ]
+  },
+  "1411588422": {
+    "repository": "tsilva/tubescribe",
+    "githubRepositoryId": 1411588422,
+    "sentryProject": "tubescribe",
+    "vercelProjectId": "prj_2O9aw5ukOM9mfDR1wSRM90sewBih",
+    "vercelProjectName": "tubescribe",
+    "productionDomains": [
+      "tubescribe.tsilva.eu"
+    ]
+  },
+  "1427252678": {
+    "repository": "tsilva/waldofinder",
+    "githubRepositoryId": 1427252678,
+    "sentryProject": "waldofinder",
+    "vercelProjectId": "prj_9JcFTUe60qgFgxkAazfm01UcpXnA",
+    "vercelProjectName": "waldofinder",
+    "productionDomains": [
+      "waldofinder.tsilva.eu"
+    ]
+  }
+}

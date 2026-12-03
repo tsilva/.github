@@ -194,6 +194,17 @@ The caller passes `VERCEL_TOKEN` and grants `actions: read`, `contents: read`
 and `id-token: write` to this reusable workflow. Only its trusted upload job
 receives OIDC permission. [Trusted workflow setup and rotation](../.github/actions/production-delivery/README.md#trusted-sentry-release-upload)
 
+Approved fleet callers use `production-sentry-fleet-prebuilt.yml` at the
+reviewed full commit SHA. Pass the public DSN in `public_environment` and keep
+runtime synchronization ahead of the build. Plain JavaScript callers pass
+`browser_sources` with the entry first. Next.js callers emit browser maps when
+`SENTRY_MAP_HANDOFF` is true and set `inject_browser_maps: true`. Vite callers
+emit matching Debug IDs during their build. The build job seals the maps using
+the handoff recipient and stages the prebuilt deployment. The trusted uploader
+checks the immutable caller and exact run and only then requests its approved
+Infisical keys. Promotion verifies the deployment and hostname against the
+shared Sentry project registry. No Sentry token is passed to the build.
+
 Sites that ship browser JavaScript directly can use
 `production-sentry-static-prebuilt.yml@main`. Pass `browser_sources` as a JSON
 list of paths relative to the app root, with the browser entry first. Include

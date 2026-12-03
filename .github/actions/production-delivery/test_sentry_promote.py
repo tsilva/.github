@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import production_delivery as delivery
 import sentry_promote
+import sentry_project
 
 
 class SentryPromotionTests(unittest.TestCase):
@@ -31,7 +32,9 @@ class SentryPromotionTests(unittest.TestCase):
         sha = "a" * 40
         current = "dpl_current"
         deployment = "dpl_verified"
-        project = sentry_promote.CONFIG["vercelProjectId"]
+        config = sentry_project.PROJECTS["1228841811"]
+        project = config["vercelProjectId"]
+        domain, = config["productionDomains"]
         staged = {
             "id": deployment,
             "projectId": project,
@@ -41,11 +44,13 @@ class SentryPromotionTests(unittest.TestCase):
             "alias": [],
             "meta": {"prebuiltCommit": sha, "prebuiltRun": "100", "prebuiltAttempt": "1"},
         }
-        alias = {"alias": sentry_promote.DOMAIN, "projectId": project, "deploymentId": current}
+        alias = {"alias": domain, "projectId": project, "deploymentId": current}
         verified = alias | {"deploymentId": deployment}
         with (
             patch.dict(os.environ, {
                 "GITHUB_REPOSITORY_OWNER_ID": "26742",
+                "GITHUB_REPOSITORY_ID": "1228841811",
+                "GITHUB_REPOSITORY": "tsilva/embeddingviz",
                 "GITHUB_RUN_ID": "100",
                 "GITHUB_RUN_ATTEMPT": "1",
                 "SENTRY_STAGED_DEPLOYMENT": deployment,
@@ -59,5 +64,5 @@ class SentryPromotionTests(unittest.TestCase):
         ):
             sentry_promote.promote()
         self.assertEqual(request.call_args_list[2].kwargs, {"read_json": False})
-        self.assertEqual(request.call_args_list[-1].args[1:], ("GET", f"/v4/aliases/{sentry_promote.DOMAIN}"))
+        self.assertEqual(request.call_args_list[-1].args[1:], ("GET", f"/v4/aliases/{domain}"))
         self.assertIn(f"is serving {deployment} for commit {sha}", output.getvalue())

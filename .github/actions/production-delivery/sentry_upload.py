@@ -10,6 +10,7 @@ from pathlib import Path
 
 import production_delivery as delivery
 import sentry_bundle
+import sentry_project
 
 WORKFLOW = "production-sentry-upload.yml"
 VAULT = "18903093-d1d1-4683-bf92-8569fbb5e462"
@@ -17,7 +18,6 @@ KEY = "SENTRY_AUTH_TOKEN"
 HANDOFF_KEY = "SENTRY_MAP_HANDOFF_IDENTITY"
 CANARY = (1238743750, "tsilva/modelviz")
 READER = "672c01c3-c025-40f9-b89b-5abcc03e8261"
-PROJECTS = {"1228841811": ("tsilva/embeddingviz", "embeddingviz")}
 
 
 def verify_canary(config):
@@ -121,15 +121,10 @@ def canary():
 
 
 def production_context():
-    caller_id = delivery.required("GITHUB_REPOSITORY_ID")
-    target = PROJECTS.get(caller_id)
-    if not target or delivery.required("GITHUB_REPOSITORY_OWNER_ID") != "26742":
-        raise delivery.DeliveryError("Repository has no pinned Production Sentry destination.")
-    repository, project = target
-    config = {"githubRepositoryId": int(caller_id), "repository": repository}
+    config = sentry_project.configuration()
     sha = delivery.context(config)
     delivery.verify_ci(config, sha)
-    return config, project, sha
+    return config, config["sentryProject"], sha
 
 
 def verify_artifact(config, sha):

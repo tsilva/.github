@@ -72,6 +72,34 @@ class SentryUploadTests(unittest.TestCase):
         self.assertIn("--wait", args)
         self.assertEqual(token, "fake")
 
+    def test_production_projects_bind_repository_names_to_immutable_ids(self):
+        base = {
+            "GITHUB_REPOSITORY_ID": "1334242277",
+            "GITHUB_REPOSITORY_OWNER_ID": "26742",
+            "GITHUB_REPOSITORY": "tsilva/paperclean-web",
+        }
+        with (
+            patch.dict(os.environ, base, clear=True),
+            patch.object(upload.delivery, "context", return_value=self.env["GITHUB_SHA"]),
+            patch.object(upload.delivery, "verify_ci"),
+        ):
+            config, project, _ = upload.production_context()
+        self.assertEqual(project, "paperclean")
+        self.assertEqual(config["productionDomains"], ["paperclean.tsilva.eu"])
+        for overrides in (
+            {"GITHUB_REPOSITORY_ID": "0"},
+            {"GITHUB_REPOSITORY_OWNER_ID": "0"},
+            {"GITHUB_REPOSITORY": "tsilva/modelviz"},
+        ):
+            with (
+                self.subTest(overrides=overrides),
+                patch.dict(os.environ, base | overrides, clear=True),
+                patch.object(upload.delivery, "context") as context,
+                self.assertRaises(upload.delivery.DeliveryError),
+            ):
+                upload.production_context()
+            context.assert_not_called()
+
     def test_jwt_requires_the_pinned_upload_workflow(self):
         now = int(time.time())
         claims = {
