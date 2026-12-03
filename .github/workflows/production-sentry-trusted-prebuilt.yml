@@ -54,7 +54,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tsilva/.github
-          ref: cc5e5c0eb828c9d7896f23ad4c8fa1ebd4635d7a
+          ref: b2f855a7a9b0a6ec4ca6297c638a8cbb6d6e0ee5
           path: trusted-delivery
           persist-credentials: false
           sparse-checkout: .github/actions/production-delivery
