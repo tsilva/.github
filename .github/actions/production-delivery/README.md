@@ -196,7 +196,10 @@ running application.
 `production-sentry-fleet-prebuilt.yml` keeps plain JavaScript maps in runner
 scratch storage and verifies that the prebuilt deployment contains no maps.
 Framework callers that emit browser maps without Debug IDs inject them before
-sealing. The separate uploader accepts only the encrypted artifact.
+sealing. Next.js maps can have hashed filenames distinct from their scripts.
+The handoff pairs those maps by the scripts’ local source-map references and
+removes CSS maps and maps with no deployed script before staging. The separate
+uploader accepts only the encrypted artifact.
 
 Add reviewed callers and the exact trusted upload workflow pin to Infisical's
 existing signed OIDC claim conditions. Keep the current owner, branch,
