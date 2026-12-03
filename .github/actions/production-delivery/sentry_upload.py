@@ -178,7 +178,12 @@ def production_upload():
         destination = ["--org", "tsilva", "--project", project]
         run_sentry(
             assets,
-            ["sourcemaps", "upload", *destination, "--release", sha, "--wait", "--strict", "."],
+            [
+                "sourcemaps", "upload",
+                *destination,
+                "--release", sha,
+                "--no-rewrite", "--wait", "--strict", ".",
+            ],
             keys[KEY],
         )
         run_sentry(assets, ["releases", "new", *destination, sha], keys[KEY])
