@@ -23,7 +23,10 @@ inside an existing job after checkout. Pin it to a reviewed commit SHA.
 
 By default, the action puts Python on PATH with `actions/setup-python` and
 enables uv's dependency cache. Set `uv-python: "true"` for jobs that select
-their interpreter through `UV_PYTHON`. Use `uv-version` for an exact tool
+their interpreter through `UV_PYTHON`. For jobs that select Python in their
+own commands, set `uv-only: "true"` and omit `python-version` and `uv-python`.
+The action installs uv and configures its cache while leaving interpreter
+selection to the caller. Use `uv-version` for an exact tool
 version. Set `enable-cache: "false"` to disable caching, or use `save-cache`
 and `cache-suffix` to retain an existing cache policy. The working directory
 sets where setup-uv looks for configuration and resolves cache globs. Set
