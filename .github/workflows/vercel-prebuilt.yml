@@ -27,6 +27,10 @@ on:
       source_maps:
         type: boolean
         default: false
+      sentry_handoff:
+        description: Seal the build's source maps before staging for the separate trusted uploader
+        type: boolean
+        default: false
       sentry_browser_sources:
         description: JSON list of plain browser JavaScript sources, with the main entry first.
         type: string
@@ -43,6 +47,11 @@ on:
         required: false
       SENTRY_AUTH_TOKEN:
         required: false
+    outputs:
+      staged_deployment:
+        value: ${{ jobs.deliver.outputs.deployment }}
+      sentry_artifact:
+        value: ${{ jobs.deliver.outputs.sentry_artifact }}
 
 permissions:
   contents: read
@@ -61,17 +70,28 @@ jobs:
     runs-on: ubuntu-24.04
     environment: Production
     timeout-minutes: 30
+    outputs:
+      deployment: ${{ steps.deploy.outputs.id }}
+      sentry_artifact: ${{ steps.handoff.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Validate the requested Node.js major
+        env:
+          SENTRY_HANDOFF: ${{ inputs.sentry_handoff }}
+          LEGACY_SENTRY_UPLOAD: ${{ inputs.source_maps || inputs.sentry_browser_sources != '' }}
+          INLINE_PROMOTION: ${{ inputs.promote }}
         run: |
           case "$NODE_MAJOR" in
             24|26) ;;
             *) echo 'The prebuilt workflow supports Node.js 24 and 26' >&2; exit 1 ;;
           esac
+          if [[ "$SENTRY_HANDOFF" == true && ( "$LEGACY_SENTRY_UPLOAD" == true || "$INLINE_PROMOTION" == true ) ]]; then
+            echo 'Encrypted Sentry handoff requires the separate upload and promotion jobs' >&2
+            exit 1
+          fi
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6.3.0
         with:
@@ -241,6 +261,7 @@ jobs:
           VERCEL_DEPLOYMENT_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
           VERCEL_SKEW_PROTECTION_ENABLED: '1'
           REQUIRE_SOURCE_MAPS: ${{ inputs.source_maps && inputs.sentry_browser_sources == '' }}
+          SENTRY_MAP_HANDOFF: ${{ inputs.sentry_handoff }}
           RESHOOT_BUILD_FIXTURES: ${{ inputs.verify_clerk_runtime }}
           SENTRY_AUTH_TOKEN: ${{ inputs.source_maps && inputs.sentry_browser_sources == '' && secrets.SENTRY_AUTH_TOKEN || '' }}
         run: |
@@ -266,6 +287,22 @@ jobs:
           jq -e '.version == 3' "$artifact_dir/config.json"
           test -n "$(find "$artifact_dir/static" "$artifact_dir/functions" -type f -print -quit 2>/dev/null || true)"
 
+      - name: Seal source maps and remove them from the prebuilt deployment
+        if: inputs.sentry_handoff
+        uses: tsilva/.github/.github/actions/production-delivery@cc5e5c0eb828c9d7896f23ad4c8fa1ebd4635d7a
+        with:
+          output-directory: ${{ github.workspace }}/${{ env.APP_ROOT }}/.vercel/output
+
+      - name: Publish only the encrypted source-map file
+        if: inputs.sentry_handoff
+        id: handoff
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/sentry-maps-${{ github.run_id }}-${{ github.run_attempt }}.age
+          if-no-files-found: error
+          archive: false
+          retention-days: 1
+
       - name: Stage and verify the prebuilt deployment
         id: deploy
         env:
@@ -278,7 +315,8 @@ jobs:
             deploy=(env -u VERCEL_ORG_ID -u VERCEL_PROJECT_ID vercel deploy)
           fi
           response=$("${deploy[@]}" --prebuilt --prod --skip-domain --archive=tgz --yes --non-interactive \
-            --meta "prebuiltCommit=$GITHUB_SHA" --meta "prebuiltRun=$GITHUB_RUN_ID")
+            --meta "prebuiltCommit=$GITHUB_SHA" --meta "prebuiltRun=$GITHUB_RUN_ID" \
+            --meta "prebuiltAttempt=$GITHUB_RUN_ATTEMPT")
           url=$(jq -er 'select(.status == "ok") | .deployment.url' <<< "$response")
           id=$(jq -er 'select(.status == "ok") | .deployment.id' <<< "$response")
           [[ "$url" =~ ^https://[a-z0-9-]+\.vercel\.app$ ]]
