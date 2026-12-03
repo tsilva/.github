@@ -55,6 +55,28 @@ class BundleTests(unittest.TestCase):
             bundle.pack(self.static, self.static.parent, self.root)
         encrypt.assert_not_called()
 
+    def test_prepared_maps_are_sealed_outside_the_deployment(self):
+        _, source_map = self.pair()
+        deployment = self.static.parent
+        prepared = self.root / "sentry-browser-assets"
+        self.static.rename(prepared)
+        self.static.mkdir()
+        with patch.object(bundle, "transform_age") as encrypt:
+            bundle.pack(prepared, deployment, self.root, prepared=True)
+        self.assertFalse((prepared / source_map.name).exists())
+        self.assertTrue((prepared / "asset.js").is_file())
+        self.assertEqual(encrypt.call_args.args[-1].name, "sentry-maps-735-1.age")
+
+    def test_prepared_handoff_rejects_maps_left_in_the_deployment(self):
+        self.pair()
+        prepared = self.root / "sentry-browser-assets"
+        prepared.mkdir()
+        for path in self.static.iterdir():
+            (prepared / path.name).write_bytes(path.read_bytes())
+        with patch.object(bundle, "transform_age") as encrypt, self.assertRaises(bundle.BundleError):
+            bundle.pack(prepared, self.static.parent, self.root, prepared=True)
+        encrypt.assert_not_called()
+
     def test_map_requires_matching_debug_id(self):
         script, source_map = self.pair()
         source_map.write_text(json.dumps({"version": 3, "debug_id": "wrong"}))

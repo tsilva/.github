@@ -31,6 +31,10 @@ on:
         description: Seal the build's source maps before staging for the separate trusted uploader
         type: boolean
         default: false
+      sentry_inject_browser_maps:
+        description: Add Debug IDs to framework-generated browser maps before sealing them
+        type: boolean
+        default: false
       sentry_browser_sources:
         description: JSON list of plain browser JavaScript sources, with the main entry first.
         type: string
@@ -81,7 +85,9 @@ jobs:
       - name: Validate the requested Node.js major
         env:
           SENTRY_HANDOFF: ${{ inputs.sentry_handoff }}
-          LEGACY_SENTRY_UPLOAD: ${{ inputs.source_maps || inputs.sentry_browser_sources != '' }}
+          LEGACY_SENTRY_UPLOAD: ${{ inputs.source_maps }}
+          PACKAGE_GENERATED_MAPS: ${{ inputs.sentry_inject_browser_maps }}
+          STATIC_BROWSER_SOURCES: ${{ inputs.sentry_browser_sources != '' }}
           INLINE_PROMOTION: ${{ inputs.promote }}
         run: |
           case "$NODE_MAJOR" in
@@ -90,6 +96,10 @@ jobs:
           esac
           if [[ "$SENTRY_HANDOFF" == true && ( "$LEGACY_SENTRY_UPLOAD" == true || "$INLINE_PROMOTION" == true ) ]]; then
             echo 'Encrypted Sentry handoff requires the separate upload and promotion jobs' >&2
+            exit 1
+          fi
+          if [[ "$PACKAGE_GENERATED_MAPS" == true && ( "$SENTRY_HANDOFF" != true || "$STATIC_BROWSER_SOURCES" == true ) ]]; then
+            echo 'Debug ID injection requires framework-generated browser maps in the encrypted handoff' >&2
             exit 1
           fi
 
@@ -244,12 +254,13 @@ jobs:
             exit 1
           fi
 
-      - name: Instrument browser JavaScript and upload release source maps
-        if: inputs.source_maps && inputs.sentry_browser_sources != ''
+      - name: Instrument browser JavaScript and prepare release source maps
+        if: (inputs.source_maps || inputs.sentry_handoff) && inputs.sentry_browser_sources != ''
         uses: $/.github/actions/sentry-browser-assets
         with:
           browser-sources: ${{ inputs.sentry_browser_sources }}
-          auth-token: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          auth-token: ${{ inputs.source_maps && secrets.SENTRY_AUTH_TOKEN || '' }}
+          handoff: ${{ inputs.sentry_handoff }}
 
       - name: Build the deployment artifact
         env:
@@ -289,9 +300,11 @@ jobs:
 
       - name: Seal source maps and remove them from the prebuilt deployment
         if: inputs.sentry_handoff
-        uses: tsilva/.github/.github/actions/production-delivery@cc5e5c0eb828c9d7896f23ad4c8fa1ebd4635d7a
+        uses: $/.github/actions/production-delivery
         with:
           output-directory: ${{ github.workspace }}/${{ env.APP_ROOT }}/.vercel/output
+          prepared-browser-maps: ${{ inputs.sentry_browser_sources != '' }}
+          inject-debug-ids: ${{ inputs.sentry_inject_browser_maps }}
 
       - name: Publish only the encrypted source-map file
         if: inputs.sentry_handoff

@@ -67,7 +67,7 @@ def transform_age(command, source, destination, identity=None):
         raise BundleError("Source-map encryption or decryption failed.") from None
 
 
-def pack(static, deployment, scratch):
+def pack(static, deployment, scratch, *, prepared=False):
     if not static.is_dir() or static.is_symlink():
         raise BundleError("Missing Vercel static build output.")
     static = static.resolve()
@@ -89,7 +89,8 @@ def pack(static, deployment, scratch):
         raise BundleError("The Vercel build produced no matching source-map pairs.")
     # Refuse to stage any maps outside the supported static output.
     packaged_maps = {source_map for _, source_map in pairs}
-    if set(deployment.rglob("*.map")) != packaged_maps:
+    allowed_maps = set() if prepared else packaged_maps
+    if set(deployment.rglob("*.map")) != allowed_maps:
         raise BundleError("The Vercel output has source maps outside the supported bundle.")
     with tempfile.TemporaryDirectory() as work:
         archive = Path(work) / "maps.zip"
@@ -143,7 +144,10 @@ def unpack(scratch, assets, identity):
 if __name__ == "__main__":
     try:
         root = Path(sys.argv[1]).resolve(strict=True)
-        pack(root / "static", root, Path(os.environ["RUNNER_TEMP"]))
+        scratch = Path(os.environ["RUNNER_TEMP"])
+        prepared = os.environ.get("PREPARED_BROWSER_MAPS") == "true"
+        source = scratch / "sentry-browser-assets" if prepared else root / "static"
+        pack(source, root, scratch, prepared=prepared)
     except BundleError as error:
         raise SystemExit(str(error)) from None
     except Exception:

@@ -87,8 +87,13 @@ async function main() {
   const { APP_ROOT, PUBLIC_SENTRY_DSN, SENTRY_AUTH_TOKEN, GITHUB_SHA, VERCEL_PROJECT_NAME } = process.env;
   const sources = JSON.parse(process.env.SENTRY_BROWSER_SOURCES);
   verifyProjectSettings(PUBLIC_SENTRY_DSN, GITHUB_SHA, VERCEL_PROJECT_NAME);
-  if (!SENTRY_AUTH_TOKEN) throw new Error("Missing GitHub Production SENTRY_AUTH_TOKEN");
-  const scratch = await mkdtemp(path.join(tmpdir(), "sentry-browser-"));
+  const handoff = process.env.SENTRY_BROWSER_HANDOFF === "true";
+  if (!handoff && !SENTRY_AUTH_TOKEN) throw new Error("Missing GitHub Production SENTRY_AUTH_TOKEN");
+  if (handoff && SENTRY_AUTH_TOKEN) throw new Error("Sentry handoff must run without a release credential");
+  const scratch = handoff
+    ? path.join(process.env.RUNNER_TEMP, "sentry-browser-assets")
+    : await mkdtemp(path.join(tmpdir(), "sentry-browser-"));
+  if (handoff) await mkdir(scratch, { mode: 0o700 });
   try {
     const files = await prepareBrowserAssets({
       root: APP_ROOT, sources, dsn: PUBLIC_SENTRY_DSN, release: GITHUB_SHA,
@@ -103,15 +108,17 @@ async function main() {
       SENTRY_URL: "https://sentry.io/",
     };
     runSentryCli(["sourcemaps", "inject", scratch], { PATH: environment.PATH, HOME: environment.HOME });
-    runSentryCli(["releases", "new", GITHUB_SHA], environment);
-    runSentryCli(["sourcemaps", "upload", "--strict", "--wait-for", "90", "--release", GITHUB_SHA, scratch], environment);
-    runSentryCli(["releases", "finalize", GITHUB_SHA], environment);
+    if (!handoff) {
+      runSentryCli(["releases", "new", GITHUB_SHA], environment);
+      runSentryCli(["sourcemaps", "upload", "--strict", "--wait-for", "90", "--release", GITHUB_SHA, scratch], environment);
+      runSentryCli(["releases", "finalize", GITHUB_SHA], environment);
+    }
     for (const file of files) {
       await writeFile(file.absolute, await readFile(path.join(scratch, file.relative)));
     }
-    console.log("Successfully uploaded source maps to Sentry");
+    console.log(handoff ? "Prepared browser assets for the encrypted Sentry handoff" : "Successfully uploaded source maps to Sentry");
   } finally {
-    await rm(scratch, { recursive: true, force: true });
+    if (!handoff) await rm(scratch, { recursive: true, force: true });
   }
 }
 
