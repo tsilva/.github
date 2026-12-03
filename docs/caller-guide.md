@@ -183,6 +183,15 @@ shared build. The shared entry points set `sync_only: true` and
 `source_maps: true` and delegate to immutable reviewed jobs. Keep the existing
 caller CI gate, dependency order, deployment inputs and Production secret names.
 
+Sites that ship browser JavaScript directly can use
+`production-sentry-static-prebuilt.yml@main`. Pass `browser_sources` as a JSON
+list of paths relative to the app root, with the browser entry first. Include
+`PUBLIC_SENTRY_DSN` in the public build-variable list. The Sentry project slug
+matches the Vercel project name. The shared action loads from the same commit
+as its build workflow, instruments the listed files, and uploads source maps
+under the exact Git commit before the prebuilt deployment. The GitHub
+Production `SENTRY_AUTH_TOKEN` is available only in the upload action.
+
 Infisical requires the approved caller IDs, owner ID, main branch, Production
 environment and **this reusable workflow at its pinned SHA**. App jobs cannot
 obtain the shared reader directly. The reader still has access to all assigned
