@@ -141,12 +141,13 @@ name/ID, environment, exact SHA and the actual `workflow_run` or
 `workflow_dispatch` event claim before login. The local JWT
 parser does not replace Infisical's signature verification or trust policy.
 
-The published map includes 19 application vaults. The shared reader covers the
-18 existing grants. Waldofinder uses its dedicated reader with Viewer access to
-its Production vault. Both readers require the trusted reusable-workflow pin. Retiring a mapping also requires separately reconciling
-reader grants and OIDC policy: a map edit cannot revoke access or change an
-already pinned revision. App jobs do not receive its access token. Maintainers of this shared code, the Infisical administrator,
-and an administrator of a hosted runner execution remain trusted.
+Waldofinder uses its dedicated reader with Viewer access to its Production
+vault. The shared reader covers the other registered applications. Both
+readers require the trusted reusable-workflow pin. Retiring a mapping also
+requires reconciling reader grants and OIDC policy. A map edit cannot revoke
+access or change a pinned revision. App jobs do not receive the reader access
+token. Maintainers of this shared code, the Infisical administrator, and an
+administrator of a hosted runner execution remain trusted.
 
 ## Trusted Sentry upload canary
 
