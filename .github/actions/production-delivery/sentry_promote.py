@@ -47,7 +47,11 @@ def promote():
     if alias.get("alias") != DOMAIN or alias.get("projectId") != project:
         raise delivery.DeliveryError("Production hostname is no longer assigned to the pinned project.")
     delivery.context(CONFIG)
-    delivery.vercel_request(CONFIG, "POST", f"/v10/projects/{project}/promote/{deployment}")
+    # Vercel accepts this request with an empty 201 or 202 response. The
+    # Production alias below is the confirmation that promotion completed.
+    delivery.vercel_request(
+        CONFIG, "POST", f"/v10/projects/{project}/promote/{deployment}", read_json=False
+    )
     for _ in range(24):
         alias = delivery.vercel_request(CONFIG, "GET", path)
         if (
