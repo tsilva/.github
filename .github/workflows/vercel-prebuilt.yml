@@ -307,8 +307,14 @@ jobs:
         id: deploy
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SENTRY_HANDOFF: ${{ inputs.sentry_handoff }}
+          HANDOFF_ID: ${{ steps.handoff.outputs.artifact-id }}
         run: |
           set -euo pipefail
+          if [[ "$SENTRY_HANDOFF" == true && ! "$HANDOFF_ID" =~ ^[1-9][0-9]{0,19}$ ]]; then
+            echo 'Missing encrypted source-map artifact receipt' >&2
+            exit 1
+          fi
           deploy=(vercel deploy)
           if [[ "$APP_ROOT" != . ]]; then
             # The explicit environment IDs would take precedence over repo.json.
