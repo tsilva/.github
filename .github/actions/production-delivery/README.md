@@ -173,6 +173,31 @@ Sentry Artifact Bundles tab. It uses no application checkout, build, GitHub
 artifact transfer or Vercel deployment. Ordinary Production delivery keeps
 using its existing workflow.
 
+## Trusted Sentry release upload
+
+The prebuilt job generates and verifies matching Debug IDs in JavaScript and
+its maps. It seals them with the shared age recipient, removes plaintext maps
+from the deployment output and sends only the encrypted artifact through
+GitHub Actions. The trusted job binds the artifact ID, digest, repository,
+commit, run and attempt to the exact successful build. It checks out no
+application code.
+
+The existing reader fetches `SENTRY_AUTH_TOKEN` and the separate age
+`SENTRY_MAP_HANDOFF_IDENTITY` from Production at the root of
+`sentry-ci-production`. The age identity is supplied over a process pipe.
+Only the Sentry CLI receives the Sentry token. The pinned project mapping in
+`sentry_upload.py` selects the Sentry destination by GitHub repository ID.
+The uploader waits for Sentry to process the maps and finalizes the exact
+release before the separate promotion job can verify and promote the staged
+deployment. Neither credential is available to the build, Vercel or the
+running application.
+
+Add reviewed callers and the exact trusted upload workflow pin to Infisical's
+existing signed OIDC claim conditions. Keep the current owner, branch,
+Production environment, issuer, audience and token lifetime restrictions.
+When rotating the age identity, update its public recipient in the shared
+build action and deploy the reviewed matching versions together.
+
 Private credentials are written only to Production Secret variables. Explicit
 public configuration uses Production Config variables. Require Separate Values
 remains enabled; Preview and Development are never overwritten. The relay's own

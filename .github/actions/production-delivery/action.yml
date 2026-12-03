@@ -1,0 +1,17 @@
+name: Seal prebuilt Sentry source maps
+description: Encrypt source maps for the separate trusted uploader and remove them from the prebuilt output
+inputs:
+  output-directory:
+    required: true
+    description: Vercel output directory containing the exact build
+runs:
+  using: composite
+  steps:
+    - name: Verify the standalone age executable
+      shell: bash
+      run: bash "${{ github.action_path }}/sentry_age.sh"
+    - name: Seal the prebuilt source maps
+      shell: bash
+      env:
+        PREBUILT_OUTPUT: ${{ inputs.output-directory }}
+      run: python3 "${{ github.action_path }}/sentry_bundle.py" "$PREBUILT_OUTPUT"
