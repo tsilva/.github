@@ -141,25 +141,22 @@ and the [publishing action documentation](https://github.com/pypa/gh-action-pypi
 
 ## Trusted production delivery
 
-Approved app repositories call `production-delivery.yml` pinned to a reviewed full
-commit SHA. There are no vault, destination or shell-command inputs. Immutable
-GitHub repository IDs select the fixed allowlist in
+The shared runtime entry point calls `production-delivery.yml` at a reviewed
+full commit SHA. Immutable GitHub repository IDs select the fixed vault,
+destination, and allowlist in
 [apps.json](../.github/actions/production-delivery/apps.json). The privileged job
-starts after the caller's `CI` workflow completes successfully for a main-branch
-push. It checks out only the shared implementation, rechecks the exact latest
-main commit's successful `ci.yml`, fetches secrets directly from Infisical via OIDC,
-syncs only Production variables, and verifies an exact-commit READY deployment.
+checks out only the shared implementation, rechecks successful `ci.yml` for the
+exact current `main` commit, and uses GitHub OIDC to sync the approved Production
+values from Infisical. The entry point sets `sync_only: true`, so a separate job
+builds and verifies the prebuilt release.
 
-Callers with a separate prebuilt deployment job can set `sync_only: true` to
-finish the trusted job after synchronization.
+TubeScribe and Shelfer use the shared Vercel prebuilt entry point. BigInJapan
+builds and verifies its prebuilt artifact in a repository-owned job. All three
+build in GitHub Actions and verify the live domain after promotion.
 
-TubeScribe, Biginjapan and Shelfer use the pinned event-driven mode: the trusted
-job syncs Production and submits its exact tested commit, then ends while Vercel
-builds.
-Vercel's authenticated completion event starts a read-only verification job.
-Neither submission nor a READY build alone confirms live delivery; the verifier
-checks the original run/CI receipt and the live Production domain. See the
-[event-driven contract](../.github/actions/production-delivery/README.md#event-driven-vercel-completion).
+The [event-driven contract](../.github/actions/production-delivery/README.md#event-driven-vercel-completion)
+describes the older Vercel-built release path and its authenticated completion
+verifier.
 
 Automatic callers use `workflow_run` with `workflows: [CI]`, `types: [completed]`
 and `branches: [main]`, plus job conditions rejecting failed, forked and stale
