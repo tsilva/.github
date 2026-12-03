@@ -41,7 +41,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise DeliveryError("Provider redirect rejected.")
 
 
-def request(method, url, token=None, payload=None):
+def request(method, url, token=None, payload=None, *, read_json=True):
     headers = {"Content-Type": "application/json", "User-Agent": "production-delivery"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -51,7 +51,7 @@ def request(method, url, token=None, payload=None):
         with urllib.request.build_opener(NoRedirect()).open(
             req, timeout=60
         ) as response:
-            if response.status == 204:
+            if not read_json or response.status == 204:
                 return {}
             return json.load(response)
     except urllib.error.HTTPError as error:
@@ -261,13 +261,14 @@ def infisical_secrets(config, *, workflow="production-delivery.yml"):
     return values
 
 
-def vercel_request(config, method, path, payload=None):
+def vercel_request(config, method, path, payload=None, *, read_json=True):
     join = "&" if "?" in path else "?"
     return request(
         method,
         VERCEL + path + join + "teamId=" + config["vercelTeamId"],
         required("VERCEL_TOKEN"),
         payload,
+        read_json=read_json,
     )
 
 
