@@ -182,6 +182,15 @@ when the build requires Sentry source maps. These entry points set the sync and
 source-map settings and delegate to immutable reviewed jobs. Keep the existing
 caller CI gate, dependency order, deployment inputs and Production secret names.
 
+EmbeddingViz uses `production-sentry-trusted-prebuilt.yml@main` to stage a
+prebuilt deployment with source maps removed. The shared workflow sends an
+encrypted copy of the JavaScript and maps to the pinned upload job. The
+existing Infisical reader supplies the CI token there, and the uploader
+verifies Sentry processing before the separate job promotes the release.
+The caller passes `VERCEL_TOKEN` and grants `actions: read`, `contents: read`
+and `id-token: write` to this reusable workflow. Only its trusted upload job
+receives OIDC permission. [Trusted workflow setup and rotation](../.github/actions/production-delivery/README.md#trusted-sentry-release-upload)
+
 Sites that ship browser JavaScript directly can use
 `production-sentry-static-prebuilt.yml@main`. Pass `browser_sources` as a JSON
 list of paths relative to the app root, with the browser entry first. Include
