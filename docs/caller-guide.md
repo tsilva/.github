@@ -177,10 +177,12 @@ The runner defaults to Node.js 24. For a Vercel project configured for Node.js
 26, pass `node_version: '26'`. Delivery checks the requested major against
 the project's current setting before reading build configuration.
 
-Prebuilt Sentry callers can follow `production-runtime-sync.yml@main` for
-runtime configuration and `production-sentry-prebuilt.yml@main` for the
-shared build. The shared entry points set `sync_only: true` and
-`source_maps: true` and delegate to immutable reviewed jobs. Keep the existing
+Use `production-runtime-sync.yml@main` for trusted runtime synchronization.
+It passes `VERCEL_TOKEN` and accepts the existing Cloudflare token for callers
+with a Cloudflare Worker destination. For a shared prebuilt Vercel build, use
+`production-vercel-prebuilt.yml@main` or `production-sentry-prebuilt.yml@main`
+when the build requires Sentry source maps. These entry points set the sync and
+source-map settings and delegate to immutable reviewed jobs. Keep the existing
 caller CI gate, dependency order, deployment inputs and Production secret names.
 
 Sites that ship browser JavaScript directly can use

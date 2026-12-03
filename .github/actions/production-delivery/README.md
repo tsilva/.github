@@ -44,10 +44,13 @@ a public shared repository. Private callers may use public shared workflows too.
 Do not add app checkout, caller-controlled inputs, arbitrary scripts or dependency
 installation to the trusted job.
 
-Prebuilt Sentry callers can use the shared entry points at `@main`:
+Prebuilt callers can use the shared entry points at `@main`:
 
 - `production-runtime-sync.yml` delegates to the pinned delivery job with
-  `sync_only: true`.
+  `sync_only: true`. The optional Cloudflare token is used by the existing
+  Cloudflare Worker destination.
+- `production-vercel-prebuilt.yml` delegates to the pinned Vercel build and
+  promotion job with source-map uploads disabled.
 - `production-sentry-prebuilt.yml` delegates to the pinned Vercel build and
   promotion job with source maps enabled.
 
