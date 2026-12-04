@@ -130,6 +130,32 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(uploaded_map.read_bytes(), source_map.read_bytes())
         self.assertFalse(list(self.static.parent.rglob("*.map")))
 
+    def test_skips_only_empty_maps_for_known_workflow_sdk_route_wrappers(self):
+        server = self.root / ".next" / "server"
+        empty_map = {"version": 3, "sources": [], "sections": []}
+        flow = server / "app/.well-known/workflow/v1/flow/route.js"
+        webhook = server / "app/.well-known/workflow/v1/webhook/[token]/route.js"
+        ordinary = server / "app/custom/route.js"
+        for script, source_map in (
+            (flow, empty_map),
+            (webhook, empty_map | {"mappings": "AAAA", "sources": ["webhook.ts"]}),
+            (ordinary, empty_map),
+        ):
+            script.parent.mkdir(parents=True)
+            script.write_text(str(script.relative_to(server)))
+            script.with_suffix(".js.map").write_text(json.dumps(source_map))
+
+        prepared = self.root / "sentry-server"
+        prepare.copy_pairs(server.resolve(), prepared)
+        self.assertEqual(
+            {path.read_text() for path in prepared.rglob("*.js")},
+            {str(path.relative_to(server)) for path in (webhook, ordinary)},
+        )
+        pairs = bundle.framework_pairs(prepared.resolve(), set(prepared.resolve().rglob("*.map")))
+        for script, source_map in pairs:
+            with self.subTest(script=script), self.assertRaises(bundle.BundleError):
+                bundle.verify_pair(script, source_map)
+
     def test_map_requires_matching_debug_id(self):
         script, source_map = self.pair()
         source_map.write_text(json.dumps({"version": 3, "debug_id": "wrong"}))
