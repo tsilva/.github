@@ -10,7 +10,9 @@ import sentry_project
 
 def promote():
     config = sentry_project.configuration()
-    domain, = config["productionDomains"]
+    domains = config["productionDomains"]
+    if not domains:
+        raise delivery.DeliveryError("No Production hostnames are registered for this project.")
     sha = delivery.context(config)
     delivery.verify_ci(config, sha)
     project = config["vercelProjectId"]
@@ -35,10 +37,10 @@ def promote():
         or metadata.get("prebuiltAttempt") != delivery.required("GITHUB_RUN_ATTEMPT")
     ):
         raise delivery.DeliveryError("The staged deployment is outside this exact commit and run attempt.")
-    path = f"/v4/aliases/{domain}"
-    alias = delivery.vercel_request(config, "GET", path)
-    if alias.get("alias") != domain or alias.get("projectId") != project:
-        raise delivery.DeliveryError("Production hostname is no longer assigned to the pinned project.")
+    for domain in domains:
+        alias = delivery.vercel_request(config, "GET", f"/v4/aliases/{domain}")
+        if alias.get("alias") != domain or alias.get("projectId") != project:
+            raise delivery.DeliveryError("Production hostname is no longer assigned to the pinned project.")
     delivery.context(config)
     # Vercel accepts this request with an empty 201 or 202 response. The
     # Production alias below is the confirmation that promotion completed.
@@ -46,16 +48,21 @@ def promote():
         config, "POST", f"/v10/projects/{project}/promote/{deployment}", read_json=False
     )
     for _ in range(24):
-        alias = delivery.vercel_request(config, "GET", path)
-        if (
+        aliases = {
+            domain: delivery.vercel_request(config, "GET", f"/v4/aliases/{domain}")
+            for domain in domains
+        }
+        if all(
             alias.get("alias") == domain
             and alias.get("deploymentId") == deployment
             and alias.get("projectId") == project
+            for domain, alias in aliases.items()
         ):
-            print(f"{domain} is serving {deployment} for commit {sha}.")
+            for domain in domains:
+                print(f"{domain} is serving {deployment} for commit {sha}.")
             return
         time.sleep(5)
-    raise delivery.DeliveryError("Timed out verifying the Production hostname.")
+    raise delivery.DeliveryError("Timed out verifying all Production hostnames.")
 
 
 if __name__ == "__main__":
