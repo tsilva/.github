@@ -204,7 +204,9 @@ Next.js server maps, use `next_server_maps: true` and run the verified
 directory from Next.js's `runAfterProductionCompile` hook. This keeps the
 Debug IDs identical in the encrypted bundle and the deployed functions.
 The standard server-map handoff expects the default `.next` Production
-build directory. Vite callers can emit matching Debug IDs during their build
+build directory. SvelteKit callers can set `function_server_maps: true` so the
+handoff injects Debug IDs into the assembled Vercel functions, seals their
+maps and removes them before staging. Vite callers can emit matching Debug IDs during their build
 or ask the handoff to inject browser Debug IDs. The build job seals the maps using
 the handoff recipient and stages the prebuilt deployment. The trusted uploader
 checks the immutable caller and exact run and only then requests its approved
