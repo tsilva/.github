@@ -646,11 +646,15 @@ class SharedBoundaryTests(unittest.TestCase):
             "NEON_REALTIME_SECRET": "/neon-realtime",
             "NEON_REALTIME_URL": "/neon-realtime",
             "TUBESCRIBE_PUBLIC_ORIGIN": "/",
+            "PUBLIC_GA_MEASUREMENT_ID": "/",
         }
         self.assertEqual(app["repository"], "tsilva/tubescribe")
         self.assertEqual(app["infisicalProjectId"], "1f9874ad-12bc-44a6-b0aa-59027a494b70")
         self.assertEqual(app["vercelProjectId"], "prj_2O9aw5ukOM9mfDR1wSRM90sewBih")
-        self.assertEqual(d.config_names(app), {"NEON_REALTIME_URL", "TUBESCRIBE_PUBLIC_ORIGIN"})
+        self.assertEqual(
+            d.config_names(app),
+            {"NEON_REALTIME_URL", "TUBESCRIBE_PUBLIC_ORIGIN", "PUBLIC_GA_MEASUREMENT_ID"},
+        )
 
         def respond(method, url, *args, **kwargs):
             if method == "POST":
@@ -716,8 +720,8 @@ class SharedBoundaryTests(unittest.TestCase):
         self.assertEqual(app["identityId"], "fa2d876f-5fa8-4ea8-8948-3b1a962f0128")
         self.assertEqual(app["infisicalProjectId"], "43228ca5-1edf-4c4c-bffe-e4c6194f4334")
         self.assertEqual(app["vercelProjectId"], "prj_9JcFTUe60qgFgxkAazfm01UcpXnA")
-        self.assertEqual(app["secretNames"], ["OPENROUTER_API_KEY"])
-        self.assertEqual(d.config_names(app), set())
+        self.assertEqual(app["secretNames"], ["OPENROUTER_API_KEY", "PUBLIC_GA_MEASUREMENT_ID"])
+        self.assertEqual(d.config_names(app), {"PUBLIC_GA_MEASUREMENT_ID"})
         self.assertTrue(app["syncOnly"])
 
     def test_yomiru_configuration_cannot_expose_credentials(self):
