@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+import prepare_next_sentry as prepare
 import sentry_bundle as bundle
 import sentry_upload as upload
 
@@ -102,24 +103,31 @@ class BundleTests(unittest.TestCase):
         server = self.root / ".next" / "server"
         route = server / "app" / "[gameSlug]"
         route.mkdir(parents=True)
-        script = route / "asset.js"
-        script.write_text(f"exports.handler = () => true;\n//# debugId={DEBUG_ID}\n")
-        source_map = route / "asset.js.map"
+        script = route / "[id].js"
+        script.write_text(f"exports.handler = () => true;\n//# sourceMappingURL=%5Bid%5D.js.map\n//# debugId={DEBUG_ID}\n")
+        source_map = route / "[id].js.map"
         source_map.write_text(json.dumps({"version": 3, "debugId": DEBUG_ID}))
         function = self.static.parent / "functions" / "game.func"
         function.mkdir(parents=True)
         deployed_map = function / source_map.name
         deployed_map.write_bytes(source_map.read_bytes())
 
+        prepared = self.root / "sentry-next-server"
+        prepare.copy_pairs(server.resolve(), prepared)
+
         def copy_archive(_command, source, destination, _identity=None):
             destination.write_bytes(source.read_bytes())
 
         with patch.object(bundle, "transform_age", copy_archive):
-            bundle.pack(self.static, self.static.parent, self.root, next_server=server)
+            bundle.pack(self.static, self.static.parent, self.root, next_server=prepared)
             assets = self.root / "assets"
             self.assertEqual(bundle.unpack(self.root, assets, "synthetic identity"), 2)
         self.assertTrue((assets / "asset.js.map").is_file())
-        self.assertTrue((assets / "__next_server__" / "app" / "[gameSlug]" / "asset.js.map").is_file())
+        server_assets = assets / "__next_server__"
+        [uploaded_script] = server_assets.rglob("*.js")
+        [uploaded_map] = server_assets.rglob("*.js.map")
+        self.assertEqual(uploaded_script.read_bytes(), script.read_bytes())
+        self.assertEqual(uploaded_map.read_bytes(), source_map.read_bytes())
         self.assertFalse(list(self.static.parent.rglob("*.map")))
 
     def test_map_requires_matching_debug_id(self):

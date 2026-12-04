@@ -1,0 +1,10 @@
+name: Prepare Next.js server source maps
+description: Provide the checksum-verified Sentry CLI for the credential-free compiler hook
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        bash "${{ github.action_path }}/../sentry_cli.sh"
+        printf 'SENTRY_HANDOFF_CLI=%s/trusted-sentry-cli\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"

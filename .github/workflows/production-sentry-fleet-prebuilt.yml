@@ -29,6 +29,13 @@ on:
         description: Add Debug IDs to framework-generated browser maps before sealing them.
         type: boolean
         default: false
+      next_server_maps:
+        description: Include compiled Next.js server maps in the encrypted handoff.
+        type: boolean
+        default: false
+      verify_clerk_runtime:
+        type: boolean
+        default: false
       promote:
         type: boolean
         default: false
@@ -53,6 +60,8 @@ jobs:
       sentry_handoff: true
       sentry_browser_sources: ${{ inputs.browser_sources }}
       sentry_inject_browser_maps: ${{ inputs.inject_browser_maps }}
+      sentry_next_server_maps: ${{ inputs.next_server_maps }}
+      verify_clerk_runtime: ${{ inputs.verify_clerk_runtime }}
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 

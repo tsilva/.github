@@ -35,6 +35,10 @@ on:
         description: Add Debug IDs to framework-generated browser maps before sealing them
         type: boolean
         default: false
+      sentry_next_server_maps:
+        description: Receive compiled Next.js server maps in the encrypted handoff
+        type: boolean
+        default: false
       sentry_browser_sources:
         description: JSON list of plain browser JavaScript sources, with the main entry first.
         type: string
@@ -88,6 +92,7 @@ jobs:
           LEGACY_SENTRY_UPLOAD: ${{ inputs.source_maps }}
           PACKAGE_GENERATED_MAPS: ${{ inputs.sentry_inject_browser_maps }}
           STATIC_BROWSER_SOURCES: ${{ inputs.sentry_browser_sources != '' }}
+          PACKAGE_NEXT_SERVER_MAPS: ${{ inputs.sentry_next_server_maps }}
           INLINE_PROMOTION: ${{ inputs.promote }}
         run: |
           case "$NODE_MAJOR" in
@@ -96,6 +101,10 @@ jobs:
           esac
           if [[ "$SENTRY_HANDOFF" == true && ( "$LEGACY_SENTRY_UPLOAD" == true || "$INLINE_PROMOTION" == true ) ]]; then
             echo 'Encrypted Sentry handoff requires the separate upload and promotion jobs' >&2
+            exit 1
+          fi
+          if [[ "$PACKAGE_NEXT_SERVER_MAPS" == true && ( "$SENTRY_HANDOFF" != true || "$STATIC_BROWSER_SOURCES" == true ) ]]; then
+            echo 'Next.js server maps require the encrypted framework handoff' >&2
             exit 1
           fi
           if [[ "$PACKAGE_GENERATED_MAPS" == true && ( "$SENTRY_HANDOFF" != true || "$STATIC_BROWSER_SOURCES" == true ) ]]; then
@@ -262,6 +271,10 @@ jobs:
           auth-token: ${{ inputs.source_maps && secrets.SENTRY_AUTH_TOKEN || '' }}
           handoff: ${{ inputs.sentry_handoff }}
 
+      - name: Prepare the Next.js source-map compiler hook
+        if: inputs.sentry_next_server_maps
+        uses: $/.github/actions/production-delivery/prepare-next-sentry
+
       - name: Build the deployment artifact
         env:
           VERCEL: '1'
@@ -305,6 +318,7 @@ jobs:
           output-directory: ${{ github.workspace }}/${{ env.APP_ROOT }}/.vercel/output
           prepared-browser-maps: ${{ inputs.sentry_browser_sources != '' }}
           inject-debug-ids: ${{ inputs.sentry_inject_browser_maps }}
+          next-server-build: ${{ inputs.sentry_next_server_maps && format('{0}/{1}/.next/server', github.workspace, env.APP_ROOT) || '' }}
 
       - name: Publish only the encrypted source-map file
         if: inputs.sentry_handoff

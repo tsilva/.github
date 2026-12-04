@@ -198,8 +198,14 @@ Approved fleet callers use `production-sentry-fleet-prebuilt.yml` at the
 reviewed full commit SHA. Pass the public DSN in `public_environment` and keep
 runtime synchronization ahead of the build. Plain JavaScript callers pass
 `browser_sources` with the entry first. Next.js callers emit browser maps when
-`SENTRY_MAP_HANDOFF` is true and set `inject_browser_maps: true`. Vite callers
-emit matching Debug IDs during their build. The build job seals the maps using
+`SENTRY_MAP_HANDOFF` is true and set `inject_browser_maps: true`. To include
+Next.js server maps, use `next_server_maps: true` and run the verified
+`SENTRY_HANDOFF_CLI` with `sourcemaps inject .` inside the server build
+directory from Next.js's `runAfterProductionCompile` hook. This keeps the
+Debug IDs identical in the encrypted bundle and the deployed functions.
+The standard server-map handoff expects the default `.next` Production
+build directory. Vite callers can emit matching Debug IDs during their build
+or ask the handoff to inject browser Debug IDs. The build job seals the maps using
 the handoff recipient and stages the prebuilt deployment. The trusted uploader
 checks the immutable caller and exact run and only then requests its approved
 Infisical keys. Promotion verifies the deployment and hostname against the
