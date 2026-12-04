@@ -60,9 +60,11 @@ class SecretScanningTests(unittest.TestCase):
         )
         return result.stdout.strip()
 
-    def scan(self, *, event="push", base=None, head=None, mode="clean", full=False):
+    def scan(self, *, event="push", base=None, head=None, mode="clean", full=False, current_tree=False):
         summary = self.root / "summary.txt"
         arguments = self.root / "arguments.json"
+        summary.unlink(missing_ok=True)
+        arguments.unlink(missing_ok=True)
         environment = {
             **os.environ,
             "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
@@ -72,6 +74,7 @@ class SecretScanningTests(unittest.TestCase):
             "SCAN_BASE": self.base if base is None else base,
             "SCAN_EVENT": event,
             "SCAN_FULL_HISTORY": "true" if full else "false",
+            "SCAN_CURRENT_TREE": "true" if current_tree else "false",
             "SCAN_TEST_MODE": mode,
             "SCAN_TEST_ARGS": str(arguments),
         }
@@ -140,6 +143,28 @@ class SecretScanningTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("fixture.txt", published)
         self.assertIn("test-rule", published)
+
+    def test_current_tree_uses_exact_checked_out_files_on_existing_ci_triggers(self):
+        for event in ("push", "pull_request", "workflow_dispatch"):
+            with self.subTest(event=event):
+                result, arguments, _ = self.scan(event=event, base="", current_tree=True)
+                self.assertEqual(result.returncode, 0)
+                self.assertIn("--no-git", arguments)
+                self.assertFalse(any(arg.startswith("--log-opts=") for arg in arguments))
+
+    def test_current_tree_must_match_ci_commit_and_cannot_combine_scopes(self):
+        for inputs in ({"head": self.base}, {"full": True}):
+            with self.subTest(inputs=inputs):
+                result, arguments, _ = self.scan(current_tree=True, **inputs)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(arguments, [])
+
+    def test_current_tree_findings_keep_existing_count_only_output(self):
+        result, _, published = self.scan(mode="finding", current_tree=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("1 findings", published)
+        self.assertNotIn("fixture.txt", published)
+        self.assertNotIn("test-rule", published)
 
     def test_scanner_failure_remains_a_failure(self):
         result, _, published = self.scan(mode="error")
