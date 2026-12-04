@@ -495,6 +495,7 @@ class SharedBoundaryTests(unittest.TestCase):
     def setUp(self):
         import json
         self.apps = json.loads(Path(__file__).with_name("apps.json").read_text())
+        self.ga4_apps = json.loads(Path(__file__).with_name("ga4-apps.json").read_text())
         self.config = self.apps["1253290016"]
         self.revision = "b" * 40
         self.env = {
@@ -518,6 +519,57 @@ class SharedBoundaryTests(unittest.TestCase):
                     d.configuration()
         with patch.dict(os.environ, self.env, clear=True):
             self.assertEqual(d.configuration(), self.config)
+
+    def test_ga4_config_does_not_read_or_sync_the_chatex_worker_key(self):
+        app = self.apps["1399606887"]
+        env = self.env | {"GITHUB_REPOSITORY_ID": "1399606887", "GITHUB_REPOSITORY": app["repository"]}
+        with patch.dict(os.environ, env, clear=True):
+            runtime = d.configuration()
+            analytics = d.configuration(ga4_config_only=True)
+        self.assertEqual(runtime["destination"], "cloudflare-worker")
+        self.assertEqual(d.runtime_secret_names(runtime), ["OPENAI_API_KEY"])
+        self.assertEqual(analytics["destination"], "vercel")
+        self.assertEqual(d.runtime_secret_names(analytics), ["PUBLIC_GA_MEASUREMENT_ID"])
+        self.assertEqual(d.config_names(analytics), {"PUBLIC_GA_MEASUREMENT_ID"})
+        self.assertEqual(analytics["vercelProjectId"], runtime["vercelProjectId"])
+        self.assertNotIn("workerName", analytics)
+
+    def test_ga4_config_rejects_callers_without_a_separate_mapping(self):
+        with patch.dict(os.environ, self.env, clear=True), self.assertRaises(d.DeliveryError):
+            d.configuration(ga4_config_only=True)
+
+    def test_scummbench_can_only_select_its_ga4_config_route(self):
+        app = self.ga4_apps["1453828526"]
+        env = self.env | {"GITHUB_REPOSITORY_ID": "1453828526", "GITHUB_REPOSITORY": app["repository"]}
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(d.DeliveryError, "Unapproved caller repository"):
+                d.configuration()
+            analytics = d.configuration(ga4_config_only=True)
+        self.assertEqual(analytics["infisicalProjectId"], app["infisicalProjectId"])
+        self.assertEqual(d.runtime_secret_names(analytics), ["PUBLIC_GA_MEASUREMENT_ID"])
+        self.assertTrue(analytics["syncOnly"])
+
+    def test_ga4_config_delivers_only_a_valid_measurement_id_to_vercel(self):
+        app = self.apps["1399606887"]
+        env = self.env | {"GITHUB_REPOSITORY_ID": "1399606887", "GITHUB_REPOSITORY": app["repository"]}
+        key = "PUBLIC_GA_MEASUREMENT_ID"
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(d.sys, "argv", ["delivery", "sync-ga4-config"]),
+            patch.object(d, "context", return_value=env["GITHUB_SHA"]),
+            patch.object(d, "verify_ci"),
+            patch.object(d, "infisical_secrets", return_value={key: "unexpected-value"}) as read,
+            patch.object(d, "sync_vercel") as vercel,
+            patch.object(d, "sync_worker") as worker,
+        ):
+            with self.assertRaisesRegex(d.DeliveryError, "Invalid GA4 measurement ID"):
+                d.main()
+            vercel.assert_not_called()
+            values = {key: "G-0TEST12345"}
+            read.return_value = values
+            d.main()
+            vercel.assert_called_once_with(d.configuration(ga4_config_only=True), values)
+            worker.assert_not_called()
 
     def claims(self):
         return {

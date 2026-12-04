@@ -7,6 +7,10 @@ on:
         description: Sync Production variables for a separate prebuilt deployment job
         type: boolean
         default: false
+      ga4_config_only:
+        description: Sync only the public GA4 Config for callers with a separate mapping
+        type: boolean
+        default: false
       verify_deployment_id:
         description: Read-only manual recovery for a pinned event-driven deployment
         type: string
@@ -91,22 +95,24 @@ jobs:
           sparse-checkout: .github/actions/production-delivery
 
       - name: Validate the caller and its already successful exact-commit CI
-        run: python3 trusted-delivery/.github/actions/production-delivery/production_delivery.py check
+        run: python3 trusted-delivery/.github/actions/production-delivery/production_delivery.py "$DELIVERY_OPERATION"
         env:
+          DELIVERY_OPERATION: ${{ inputs.ga4_config_only && 'check-ga4-config' || 'check' }}
           GH_TOKEN: ${{ github.token }}
           SHARED_DELIVERY_REVISION: ${{ steps.trust.outputs.revision }}
 
       - name: Fetch the caller's allowlisted secrets and sync Production
-        if: github.event_name != 'repository_dispatch' && inputs.verify_deployment_id == ''
-        run: python3 trusted-delivery/.github/actions/production-delivery/production_delivery.py sync
+        if: github.event_name != 'repository_dispatch' && (inputs.ga4_config_only || inputs.verify_deployment_id == '')
+        run: python3 trusted-delivery/.github/actions/production-delivery/production_delivery.py "$DELIVERY_OPERATION"
         env:
+          DELIVERY_OPERATION: ${{ inputs.ga4_config_only && 'sync-ga4-config' || 'sync' }}
           GH_TOKEN: ${{ github.token }}
           SHARED_DELIVERY_REVISION: ${{ steps.trust.outputs.revision }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ !inputs.ga4_config_only && secrets.CLOUDFLARE_API_TOKEN || '' }}
 
       - name: Submit or deploy the exact synced commit
-        if: github.event_name != 'repository_dispatch' && inputs.verify_deployment_id == '' && !inputs.sync_only
+        if: github.event_name != 'repository_dispatch' && inputs.verify_deployment_id == '' && !inputs.sync_only && !inputs.ga4_config_only
         run: python3 trusted-delivery/.github/actions/production-delivery/production_delivery.py deploy
         env:
           GH_TOKEN: ${{ github.token }}
@@ -114,7 +120,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
       - name: Verify the completed deployment and Production domain without polling
-        if: github.event_name == 'repository_dispatch' || inputs.verify_deployment_id != ''
+        if: ${{ !inputs.ga4_config_only && (github.event_name == 'repository_dispatch' || inputs.verify_deployment_id != '') }}
         run: python3 trusted-delivery/.github/actions/production-delivery/production_delivery.py complete
         env:
           GH_TOKEN: ${{ github.token }}
