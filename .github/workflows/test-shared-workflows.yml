@@ -49,7 +49,7 @@ jobs:
             -ignore 'specifying action "\$/\.github/actions/setup-python-uv" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/setup-node-pnpm" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/sentry-browser-assets" in invalid format because ref is missing' \
-            -ignore 'specifying action "\$/\.github/actions/production-delivery(/(prepare-next-sentry|promote-sentry))?" in invalid format because ref is missing'
+            -ignore 'specifying action "\$/\.github/actions/production-delivery(/(check-ci|prepare-next-sentry|promote-sentry))?" in invalid format because ref is missing'
 
   python-uv:
     name: Python and uv setup (uv selects Python ${{ matrix.uv-python }})

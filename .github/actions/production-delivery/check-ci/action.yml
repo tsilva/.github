@@ -1,0 +1,10 @@
+name: Verify the exact Production CI commit
+description: Confirm already successful CI using the caller's read-only GitHub token
+runs:
+  using: composite
+  steps:
+    - name: Verify already successful CI
+      shell: bash
+      run: python3 -B "$VERIFIER"
+      env:
+        VERIFIER: ${{ github.action_path }}/../production_ci_check.py
