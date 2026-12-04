@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, transform } from "esbuild";
+import { analyticsBootstrap } from "./analytics.mjs";
 
 const cli = fileURLToPath(new URL("./node_modules/.bin/sentry-cli", import.meta.url));
 
@@ -60,10 +61,13 @@ async function monitoringBootstrap(dsn, release) {
   return result.outputFiles[0].text;
 }
 
-export async function prepareBrowserAssets({ root, sources, dsn, release, project, scratch }) {
+export async function prepareBrowserAssets({
+  root, sources, dsn, release, project, scratch, measurementId, productionHosts,
+}) {
   verifyProjectSettings(dsn, release, project);
   const files = await resolveSources(root, sources);
   const sdk = await monitoringBootstrap(dsn, release);
+  const header = sdk + analyticsBootstrap(measurementId, productionHosts);
   for (const [index, file] of files.entries()) {
     const target = path.join(scratch, file.relative);
     await mkdir(path.dirname(target), { recursive: true });
@@ -71,7 +75,7 @@ export async function prepareBrowserAssets({ root, sources, dsn, release, projec
     const result = await transform(file.source, {
       sourcefile: file.relative,
       sourcemap: "external",
-      banner: index === 0 ? (isStrictScript ? '"use strict";\n' : "") + sdk : undefined,
+      banner: index === 0 ? (isStrictScript ? '"use strict";\n' : "") + header : undefined,
     });
     await writeFile(target, result.code);
     await writeFile(target + ".map", result.map);
@@ -97,7 +101,8 @@ async function main() {
   try {
     const files = await prepareBrowserAssets({
       root: APP_ROOT, sources, dsn: PUBLIC_SENTRY_DSN, release: GITHUB_SHA,
-      project: VERCEL_PROJECT_NAME, scratch,
+      project: VERCEL_PROJECT_NAME, scratch, measurementId: process.env.PUBLIC_GA_MEASUREMENT_ID,
+      productionHosts: process.env.PUBLIC_GA_MEASUREMENT_ID ? JSON.parse(process.env.PRODUCTION_DOMAINS) : undefined,
     });
     const environment = {
       PATH: process.env.PATH,

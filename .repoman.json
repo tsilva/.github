@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "websitePolicy": {
+    "allowedDomains": [
+      "tsilva.eu"
+    ],
+    "searchConsoleProperty": "sc-domain:tsilva.eu",
+    "telemetryDefaults": {
+      "ga4": "required",
+      "sentry": "required"
+    }
+  },
+  "staleBranchAgeDays": 90,
+  "stashAgeDays": 30,
+  "maximumTrackedFileBytes": 10485760,
+  "privateNamePrefixes": [
+    "private-"
+  ],
+  "generatedFilePaths": [
+    ".internal"
+  ],
+  "requiredFiles": [
+    {
+      "name": "README.md",
+      "names": [
+        "README.md"
+      ],
+      "severity": "blocked"
+    },
+    {
+      "name": ".gitignore",
+      "names": [
+        ".gitignore"
+      ],
+      "severity": "blocked"
+    },
+    {
+      "name": "LICENSE",
+      "names": [
+        "LICENSE"
+      ],
+      "severity": "blocked"
+    }
+  ]
+}
