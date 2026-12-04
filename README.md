@@ -22,6 +22,7 @@ production delivery.
 | `release.yml` | Compose testing with a GitHub release |
 | `create-release.yml` | Create a GitHub release without publishing a Python package |
 | `sync-description.yml` | Validate the marked README tagline and sync the repository description |
+| `production-ci-check.yml` | Verify completed CI for the exact Production commit and run the caller's delivery boundary tests |
 | `production-delivery.yml` | Sync the approved caller’s Production secrets and deploy its exact CI-passing commit |
 | `vercel-prebuilt.yml` | Build and stage an exact-commit Vercel artifact |
 | `production-sentry-static-prebuilt.yml` | Build a Vercel artifact with Sentry error monitoring and release source maps for browser JavaScript |

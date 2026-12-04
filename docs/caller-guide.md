@@ -167,6 +167,15 @@ events before a runner starts. Manual/relay dispatches remain supported, but
 pending or failed CI fails immediately. Change the caller trigger and reviewed
 shared SHA together using the trust contract's rollout procedure.
 
+Call `production-ci-check.yml@main` for the read-only job that checks already
+successful CI before a caller-owned Production sync. Preserve the caller's
+existing event condition and job dependencies, and grant `contents: read` and
+`actions: read`. The shared job verifies the exact current `main` commit against
+the latest main-push `ci.yml` run and exercises the caller's
+`.github/scripts/test_production_delivery.py`. It reads the repository identity
+from `.github/scripts/production-delivery.json` and requires no Production
+secrets or OIDC permission. The sync and promotion jobs keep their own checks.
+
 The reusable `vercel-prebuilt.yml` workflow builds on a standard GitHub runner
 and stages the artifact without assigning production domains. It checks the
 project, build output, exact commit, and READY deployment before promotion.
