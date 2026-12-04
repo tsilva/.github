@@ -13,10 +13,10 @@ from pathlib import Path
 MAX_BYTES = 192 * 1024 * 1024
 MAX_FILES = 1024
 MANIFEST = "delivery.json"
-ASSET = re.compile(r"(?:[A-Za-z0-9_@.-]+/)*[A-Za-z0-9_@.-]+\.(?:[cm]?js)(?:\.map)?")
+ASSET = re.compile(r"(?:[A-Za-z0-9_@.\[\]-]+/)*[A-Za-z0-9_@.-]+\.(?:[cm]?js)(?:\.map)?")
 DEBUG_ID = re.compile(r"^//# debugId=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$", re.M)
 SOURCE_MAP_URL = re.compile(rb"^//[#@] sourceMappingURL=([A-Za-z0-9_@.-]+\.map)[ \t\r]*$", re.M)
-CSS_MAP = re.compile(r"(?:[A-Za-z0-9_@.-]+/)*[A-Za-z0-9_@.-]+\.css\.map")
+CSS_MAP = re.compile(r"(?:[A-Za-z0-9_@.\[\]-]+/)*[A-Za-z0-9_@.-]+\.css\.map")
 
 
 class BundleError(Exception):
@@ -101,48 +101,75 @@ def referenced_pairs(root, scripts, maps):
     return pairs
 
 
-def pack(static, deployment, scratch, *, prepared=False, framework=False):
-    if not static.is_dir() or static.is_symlink() or (prepared and framework):
+def framework_pairs(root, maps):
+    for source_map in maps:
+        checked_asset(source_map, root, framework=True)
+    scripts = {path for path in root.rglob("*") if path.suffix in {".js", ".mjs", ".cjs"}}
+    return referenced_pairs(root, scripts, {m for m in maps if not m.name.endswith(".css.map")})
+
+
+def pack(static, deployment, scratch, *, prepared=False, framework=False, next_server=None):
+    if not static.is_dir() or static.is_symlink() or (prepared and (framework or next_server)):
         raise BundleError("Missing or incompatible Vercel source-map output.")
     static = static.resolve()
     deployment = deployment.resolve()
     output_maps = set(static.rglob("*.map"))
-    if framework:
-        for source_map in output_maps:
-            checked_asset(source_map, static, framework=True)
-        scripts = {
-            path for path in static.rglob("*") if path.suffix in {".js", ".mjs", ".cjs"}
-        }
-        pairs = referenced_pairs(static, scripts, {m for m in output_maps if not m.name.endswith(".css.map")})
+    if framework or next_server:
+        browser_pairs = framework_pairs(static, output_maps)
     else:
-        pairs = [(source_map.with_suffix(""), source_map) for source_map in sorted(output_maps)]
-    if not pairs:
-        raise BundleError("The Vercel build produced no matching source-map pairs.")
-    size = 0
-    for script, source_map in pairs:
-        for path in (script, source_map):
-            checked_asset(path, static)
-            size += path.stat().st_size
-        if size > MAX_BYTES or len(pairs) > MAX_FILES // 2:
-            raise BundleError("Source-map build output exceeds the handoff limit.")
-        verify_pair(script, source_map, fill_debug_id=True)
-    # The framework can emit CSS maps and maps for discarded chunks. Do not
-    # transfer those maps and do not leave them in the staged deployment.
+        browser_pairs = [(source_map.with_suffix(""), source_map) for source_map in sorted(output_maps)]
+    if not browser_pairs:
+        raise BundleError("The Vercel build produced no matching browser source-map pairs.")
+
+    groups = [(static, "", browser_pairs)]
     allowed_maps = set() if prepared else output_maps
-    if set(deployment.rglob("*.map")) != allowed_maps:
+    maps_to_remove = set(output_maps)
+    deployment_maps = set(deployment.rglob("*.map"))
+    if next_server:
+        if not next_server.is_dir() or next_server.is_symlink():
+            raise BundleError("Missing the compiled Next.js server maps.")
+        next_server = next_server.resolve()
+        server_maps = set(next_server.rglob("*.map"))
+        server_pairs = framework_pairs(next_server, server_maps)
+        if not server_pairs or (static / "__next_server__").exists():
+            raise BundleError("The build produced no matching server maps or a reserved browser path.")
+        groups.append((next_server, "__next_server__/", server_pairs))
+        # Vercel can copy the compiler's maps into private function bundles.
+        # Strip only regular files in that subtree and keep the deployment map-free.
+        functions = deployment / "functions"
+        function_maps = {path for path in deployment_maps if path.is_relative_to(functions)}
+        if any(not path.is_file() or path.resolve() != path for path in function_maps):
+            raise BundleError("The Vercel functions contain an unsafe source-map path.")
+        allowed_maps = allowed_maps | function_maps
+        maps_to_remove.update(function_maps)
+
+    if deployment_maps != allowed_maps:
         raise BundleError("The Vercel output has source maps outside the supported bundle.")
+    size = 0
+    count = 0
+    for root, _, pairs in groups:
+        for script, source_map in pairs:
+            for path in (script, source_map):
+                checked_asset(path, root)
+                size += path.stat().st_size
+            count += 1
+            if size > MAX_BYTES or count > MAX_FILES // 2:
+                raise BundleError("Source-map build output exceeds the handoff limit.")
+            verify_pair(script, source_map, fill_debug_id=True)
+
     with tempfile.TemporaryDirectory() as work:
         archive = Path(work) / "maps.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
             bundle.writestr(MANIFEST, json.dumps(receipt()))
-            for pair in pairs:
-                for path in pair:
-                    bundle.write(path, path.relative_to(static).as_posix())
+            for root, prefix, pairs in groups:
+                for pair in pairs:
+                    for path in pair:
+                        bundle.write(path, prefix + path.relative_to(root).as_posix())
         recipient = Path(__file__).with_name("sentry_handoff_recipient.txt").read_text().strip()
         transform_age(["--encrypt", "--recipient", recipient], archive, scratch / artifact_name())
-    for source_map in output_maps:
+    for source_map in maps_to_remove:
         source_map.unlink()
-    print(f"Sealed {len(pairs)} source-map pairs and removed maps from the deployment output.")
+    print(f"Sealed {count} source-map pairs and removed maps from the deployment output.")
 
 
 def unpack(scratch, assets, identity):
@@ -188,7 +215,9 @@ if __name__ == "__main__":
         prepared = os.environ.get("PREPARED_BROWSER_MAPS") == "true"
         source = scratch / "sentry-browser-assets" if prepared else root / "static"
         framework = os.environ.get("FRAMEWORK_BROWSER_MAPS") == "true"
-        pack(source, root, scratch, prepared=prepared, framework=framework)
+        next_server = os.environ.get("NEXT_SERVER_SOURCE")
+        pack(source, root, scratch, prepared=prepared, framework=framework,
+             next_server=Path(next_server) if next_server else None)
     except BundleError as error:
         raise SystemExit(str(error)) from None
     except Exception:

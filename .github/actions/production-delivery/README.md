@@ -216,6 +216,12 @@ The handoff pairs those maps by the scripts’ local source-map references and
 removes CSS maps and maps with no deployed script before staging. The separate
 uploader accepts only the encrypted artifact.
 
+ScummWEB uses the same handoff from its custom build. It includes browser and
+Next.js server assets with compiler-generated Debug IDs, preserving them in
+the JavaScript that is deployed. The handoff strips any maps copied into the
+Vercel functions before staging. ScummWEB verifies the staged runtime and
+function layout before the shared promotion job can verify the exact release.
+
 Add reviewed callers and the exact trusted upload workflow pin to Infisical's
 existing signed OIDC claim conditions. Keep the current owner, branch,
 Production environment, issuer, audience and token lifetime restrictions.

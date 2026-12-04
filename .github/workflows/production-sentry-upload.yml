@@ -17,7 +17,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       ((github.repository_id == '1238743750' && inputs.artifact_id == '' &&
         github.event_name == 'workflow_dispatch' && github.event.inputs.sentry_upload_canary == 'true') ||
-       (contains(fromJSON('["1228841811","1325113680","1399606887","1172540229","1126848827","1334242277","1453828526","1420482088","1411588422","1427252678"]'), github.repository_id) && inputs.artifact_id != '' &&
+       (contains(fromJSON('["1228841811","1325113680","1399606887","1172540229","1126848827","1334242277","1453828526","1420482088","1411588422","1427252678","1428799442","1462854175","1194484994"]'), github.repository_id) && inputs.artifact_id != '' &&
         (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run')))
     runs-on: ubuntu-24.04
     timeout-minutes: 12

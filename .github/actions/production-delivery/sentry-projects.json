@@ -98,5 +98,35 @@
     "productionDomains": [
       "waldofinder.tsilva.eu"
     ]
+  },
+  "1428799442": {
+    "repository": "tsilva/bodybeat",
+    "githubRepositoryId": 1428799442,
+    "sentryProject": "bodybeat",
+    "vercelProjectId": "prj_fHkpL0snJLJPLXPilVo9KBVFrJ7G",
+    "vercelProjectName": "bodybeat",
+    "productionDomains": [
+      "bodybeat.tsilva.eu"
+    ]
+  },
+  "1462854175": {
+    "repository": "tsilva/yomiru",
+    "githubRepositoryId": 1462854175,
+    "sentryProject": "yomiru",
+    "vercelProjectId": "prj_XOoHoudrOS7bHy5wrqPSGJivsKXM",
+    "vercelProjectName": "yomiru",
+    "productionDomains": [
+      "yomiru.tsilva.eu"
+    ]
+  },
+  "1194484994": {
+    "repository": "tsilva/scummweb",
+    "githubRepositoryId": 1194484994,
+    "sentryProject": "scummweb",
+    "vercelProjectId": "prj_I5MH0YVxKnamBHxfmq46QAVANJkt",
+    "vercelProjectName": "scummweb",
+    "productionDomains": [
+      "scummweb.tsilva.eu"
+    ]
   }
 }
