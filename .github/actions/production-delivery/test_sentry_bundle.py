@@ -97,6 +97,31 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(bundle.unpack(self.root, assets, "synthetic identity"), 1)
             self.assertEqual({p.name for p in assets.iterdir()}, {script.name, source_map.name})
 
+    def test_next_bundle_keeps_browser_and_server_maps_and_strips_function_copies(self):
+        self.pair()
+        server = self.root / ".next" / "server"
+        route = server / "app" / "[gameSlug]"
+        route.mkdir(parents=True)
+        script = route / "asset.js"
+        script.write_text(f"exports.handler = () => true;\n//# debugId={DEBUG_ID}\n")
+        source_map = route / "asset.js.map"
+        source_map.write_text(json.dumps({"version": 3, "debugId": DEBUG_ID}))
+        function = self.static.parent / "functions" / "game.func"
+        function.mkdir(parents=True)
+        deployed_map = function / source_map.name
+        deployed_map.write_bytes(source_map.read_bytes())
+
+        def copy_archive(_command, source, destination, _identity=None):
+            destination.write_bytes(source.read_bytes())
+
+        with patch.object(bundle, "transform_age", copy_archive):
+            bundle.pack(self.static, self.static.parent, self.root, next_server=server)
+            assets = self.root / "assets"
+            self.assertEqual(bundle.unpack(self.root, assets, "synthetic identity"), 2)
+        self.assertTrue((assets / "asset.js.map").is_file())
+        self.assertTrue((assets / "__next_server__" / "app" / "[gameSlug]" / "asset.js.map").is_file())
+        self.assertFalse(list(self.static.parent.rglob("*.map")))
+
     def test_map_requires_matching_debug_id(self):
         script, source_map = self.pair()
         source_map.write_text(json.dumps({"version": 3, "debug_id": "wrong"}))

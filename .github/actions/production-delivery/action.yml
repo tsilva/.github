@@ -12,6 +12,10 @@ inputs:
     required: false
     default: 'false'
     description: Add Debug IDs to framework-generated browser maps without a credential.
+  next-server-source:
+    required: false
+    default: ''
+    description: Include compiled Next.js server assets with native Debug IDs.
 runs:
   using: composite
   steps:
@@ -33,5 +37,6 @@ runs:
       env:
         PREBUILT_OUTPUT: ${{ inputs.output-directory }}
         PREPARED_BROWSER_MAPS: ${{ inputs.prepared-browser-maps }}
+        NEXT_SERVER_SOURCE: ${{ inputs.next-server-source }}
         FRAMEWORK_BROWSER_MAPS: ${{ inputs.inject-debug-ids }}
       run: python3 "${{ github.action_path }}/sentry_bundle.py" "$PREBUILT_OUTPUT"
