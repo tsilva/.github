@@ -16,10 +16,10 @@ inputs:
     required: false
     default: ''
     description: Include compiled Next.js server assets with native Debug IDs.
-  next-server-build:
+  server-build:
     required: false
     default: ''
-    description: Prepare compiled server maps for the standard Next.js prebuilt workflow.
+    description: Prepare compiled server maps from the app build.
 runs:
   using: composite
   steps:
@@ -36,27 +36,27 @@ runs:
         bash "${{ github.action_path }}/sentry_cli.sh"
         cd "$STATIC_OUTPUT"
         env -i HOME="$RUNNER_TEMP" "$RUNNER_TEMP/trusted-sentry-cli" sourcemaps inject .
-    - name: Prepare generated Next.js server maps for packaging
-      if: inputs.next-server-build != ''
+    - name: Prepare generated server maps for packaging
+      if: inputs.server-build != ''
       shell: bash
       env:
-        NEXT_SERVER_BUILD: ${{ inputs.next-server-build }}
+        SERVER_BUILD: ${{ inputs.server-build }}
         EXISTING_NEXT_SERVER_SOURCE: ${{ inputs.next-server-source }}
       run: |
         set -euo pipefail
         test -z "$EXISTING_NEXT_SERVER_SOURCE"
         python3 "${{ github.action_path }}/prepare_next_sentry.py" \
-          "$NEXT_SERVER_BUILD" "$RUNNER_TEMP/sentry-next-server"
+          "$SERVER_BUILD" "$RUNNER_TEMP/sentry-prebuilt-server"
     - name: Seal the prebuilt source maps
       shell: bash
       env:
         PREBUILT_OUTPUT: ${{ inputs.output-directory }}
         PREPARED_BROWSER_MAPS: ${{ inputs.prepared-browser-maps }}
         NEXT_SERVER_SOURCE: ${{ inputs.next-server-source }}
-        NEXT_SERVER_BUILD: ${{ inputs.next-server-build }}
+        SERVER_BUILD: ${{ inputs.server-build }}
         FRAMEWORK_BROWSER_MAPS: ${{ inputs.inject-debug-ids }}
       run: |
-        if [[ -n "$NEXT_SERVER_BUILD" ]]; then
-          export NEXT_SERVER_SOURCE="$RUNNER_TEMP/sentry-next-server"
+        if [[ -n "$SERVER_BUILD" ]]; then
+          export NEXT_SERVER_SOURCE="$RUNNER_TEMP/sentry-prebuilt-server"
         fi
         python3 "${{ github.action_path }}/sentry_bundle.py" "$PREBUILT_OUTPUT"

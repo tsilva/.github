@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import re
 import tempfile
 import time
 import unittest
@@ -71,6 +72,15 @@ class SentryUploadTests(unittest.TestCase):
         self.assertIn("modelviz", args)
         self.assertIn("--wait", args)
         self.assertEqual(token, "fake")
+
+    def test_workflow_allows_every_registered_production_project(self):
+        workflow = Path(__file__).parents[2] / "workflows" / upload.WORKFLOW
+        match = re.search(
+            r"contains\(fromJSON\('(\[[^\n]*\])'\), github\.repository_id\)",
+            workflow.read_text(),
+        )
+        self.assertIsNotNone(match)
+        self.assertEqual(sorted(json.loads(match[1])), sorted(upload.sentry_project.PROJECTS))
 
     def test_production_projects_bind_repository_names_to_immutable_ids(self):
         base = {
