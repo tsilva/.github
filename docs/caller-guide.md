@@ -95,6 +95,12 @@ jobs:
     uses: tsilva/.github/.github/workflows/secret-scanning.yml@main
 ```
 
+CI jobs that already scan the checked-out commit can call the same workflow
+with `scan_current_tree: true`. This scans the exact caller commit, including
+the tested merge commit for pull requests, and reports only the finding count.
+Keep the caller's existing triggers and job dependencies. Use this input by
+itself without `full_history`.
+
 Callers grant `contents: read`. Each caller's next run loads the current shared
 workflow from `main`. A merge here runs this repository's checks and leaves
 caller scheduling to their own triggers.
