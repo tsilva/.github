@@ -495,6 +495,7 @@ class SharedBoundaryTests(unittest.TestCase):
     def setUp(self):
         import json
         self.apps = json.loads(Path(__file__).with_name("apps.json").read_text())
+        self.ga4_apps = json.loads(Path(__file__).with_name("ga4-apps.json").read_text())
         self.config = self.apps["1253290016"]
         self.revision = "b" * 40
         self.env = {
@@ -518,6 +519,57 @@ class SharedBoundaryTests(unittest.TestCase):
                     d.configuration()
         with patch.dict(os.environ, self.env, clear=True):
             self.assertEqual(d.configuration(), self.config)
+
+    def test_ga4_config_does_not_read_or_sync_the_chatex_worker_key(self):
+        app = self.apps["1399606887"]
+        env = self.env | {"GITHUB_REPOSITORY_ID": "1399606887", "GITHUB_REPOSITORY": app["repository"]}
+        with patch.dict(os.environ, env, clear=True):
+            runtime = d.configuration()
+            analytics = d.configuration(ga4_config_only=True)
+        self.assertEqual(runtime["destination"], "cloudflare-worker")
+        self.assertEqual(d.runtime_secret_names(runtime), ["OPENAI_API_KEY"])
+        self.assertEqual(analytics["destination"], "vercel")
+        self.assertEqual(d.runtime_secret_names(analytics), ["PUBLIC_GA_MEASUREMENT_ID"])
+        self.assertEqual(d.config_names(analytics), {"PUBLIC_GA_MEASUREMENT_ID"})
+        self.assertEqual(analytics["vercelProjectId"], runtime["vercelProjectId"])
+        self.assertNotIn("workerName", analytics)
+
+    def test_ga4_config_rejects_callers_without_a_separate_mapping(self):
+        with patch.dict(os.environ, self.env, clear=True), self.assertRaises(d.DeliveryError):
+            d.configuration(ga4_config_only=True)
+
+    def test_scummbench_can_only_select_its_ga4_config_route(self):
+        app = self.ga4_apps["1453828526"]
+        env = self.env | {"GITHUB_REPOSITORY_ID": "1453828526", "GITHUB_REPOSITORY": app["repository"]}
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(d.DeliveryError, "Unapproved caller repository"):
+                d.configuration()
+            analytics = d.configuration(ga4_config_only=True)
+        self.assertEqual(analytics["infisicalProjectId"], app["infisicalProjectId"])
+        self.assertEqual(d.runtime_secret_names(analytics), ["PUBLIC_GA_MEASUREMENT_ID"])
+        self.assertTrue(analytics["syncOnly"])
+
+    def test_ga4_config_delivers_only_a_valid_measurement_id_to_vercel(self):
+        app = self.apps["1399606887"]
+        env = self.env | {"GITHUB_REPOSITORY_ID": "1399606887", "GITHUB_REPOSITORY": app["repository"]}
+        key = "PUBLIC_GA_MEASUREMENT_ID"
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(d.sys, "argv", ["delivery", "sync-ga4-config"]),
+            patch.object(d, "context", return_value=env["GITHUB_SHA"]),
+            patch.object(d, "verify_ci"),
+            patch.object(d, "infisical_secrets", return_value={key: "unexpected-value"}) as read,
+            patch.object(d, "sync_vercel") as vercel,
+            patch.object(d, "sync_worker") as worker,
+        ):
+            with self.assertRaisesRegex(d.DeliveryError, "Invalid GA4 measurement ID"):
+                d.main()
+            vercel.assert_not_called()
+            values = {key: "G-0TEST12345"}
+            read.return_value = values
+            d.main()
+            vercel.assert_called_once_with(d.configuration(ga4_config_only=True), values)
+            worker.assert_not_called()
 
     def claims(self):
         return {
@@ -582,6 +634,7 @@ class SharedBoundaryTests(unittest.TestCase):
         workflows = Path(__file__).resolve().parents[2] / "workflows"
         targets = {
             "production-runtime-sync": "production-delivery",
+            "production-ga4-runtime-sync": "production-delivery",
             "production-sentry-prebuilt": "vercel-prebuilt",
         }
         for entry_point, target in targets.items():
@@ -608,7 +661,6 @@ class SharedBoundaryTests(unittest.TestCase):
             "nesvibes": "PUBLIC_SENTRY_DSN",
             "reshoot": "NEXT_PUBLIC_SENTRY_DSN",
             "scummweb": "NEXT_PUBLIC_SENTRY_DSN",
-            "sigmaevolve": "NEXT_PUBLIC_SENTRY_DSN",
             "waxon": "NEXT_PUBLIC_SENTRY_DSN",
         }
         apps = {
@@ -647,11 +699,15 @@ class SharedBoundaryTests(unittest.TestCase):
             "NEON_REALTIME_SECRET": "/neon-realtime",
             "NEON_REALTIME_URL": "/neon-realtime",
             "TUBESCRIBE_PUBLIC_ORIGIN": "/",
+            "PUBLIC_GA_MEASUREMENT_ID": "/",
         }
         self.assertEqual(app["repository"], "tsilva/tubescribe")
         self.assertEqual(app["infisicalProjectId"], "1f9874ad-12bc-44a6-b0aa-59027a494b70")
         self.assertEqual(app["vercelProjectId"], "prj_2O9aw5ukOM9mfDR1wSRM90sewBih")
-        self.assertEqual(d.config_names(app), {"NEON_REALTIME_URL", "TUBESCRIBE_PUBLIC_ORIGIN"})
+        self.assertEqual(
+            d.config_names(app),
+            {"NEON_REALTIME_URL", "TUBESCRIBE_PUBLIC_ORIGIN", "PUBLIC_GA_MEASUREMENT_ID"},
+        )
 
         def respond(method, url, *args, **kwargs):
             if method == "POST":
@@ -717,8 +773,8 @@ class SharedBoundaryTests(unittest.TestCase):
         self.assertEqual(app["identityId"], "fa2d876f-5fa8-4ea8-8948-3b1a962f0128")
         self.assertEqual(app["infisicalProjectId"], "43228ca5-1edf-4c4c-bffe-e4c6194f4334")
         self.assertEqual(app["vercelProjectId"], "prj_9JcFTUe60qgFgxkAazfm01UcpXnA")
-        self.assertEqual(app["secretNames"], ["OPENROUTER_API_KEY"])
-        self.assertEqual(d.config_names(app), set())
+        self.assertEqual(app["secretNames"], ["OPENROUTER_API_KEY", "PUBLIC_GA_MEASUREMENT_ID"])
+        self.assertEqual(d.config_names(app), {"PUBLIC_GA_MEASUREMENT_ID"})
         self.assertTrue(app["syncOnly"])
 
     def test_yomiru_configuration_cannot_expose_credentials(self):
@@ -756,9 +812,9 @@ class SharedBoundaryTests(unittest.TestCase):
         context.assert_not_called()
 
     def test_mapping_has_eighteen_separate_fixed_sources_and_destinations(self):
-        self.assertEqual(len(self.apps), 19)
-        self.assertEqual(len({v["infisicalProjectId"] for v in self.apps.values()}), 19)
-        self.assertEqual(len({v["vercelProjectId"] for v in self.apps.values()}), 19)
+        self.assertEqual(len(self.apps), 18)
+        self.assertEqual(len({v["infisicalProjectId"] for v in self.apps.values()}), 18)
+        self.assertEqual(len({v["vercelProjectId"] for v in self.apps.values()}), 18)
         self.assertFalse({"GITHUB_PRODUCTION_DISPATCH_TOKEN", "INFISICAL_WEBHOOK_SIGNING_KEYS"} & set(self.config["secretNames"]))
         for key, app in self.apps.items():
             self.assertEqual(key, str(app["githubRepositoryId"]))

@@ -1,0 +1,57 @@
+# Shared RepoMan defaults for this GitHub owner.
+# Edit this file, then regenerate .repoman.json using RepoMan's AGENTS.md.
+# Repository .repoman.json files can override individual settings.
+# A repository's list replaces the corresponding shared list, except privateNamePrefixes.
+
+# RepoMan manifest format version.
+version: 1
+
+websitePolicy:
+  # Allowed production domain roots. Each entry includes the domain and its subdomains.
+  allowedDomains:
+    - tsilva.eu
+  # Search Console domain property for sitemap submission checks.
+  # The approved reader must be scoped to this same property.
+  searchConsoleProperty: "sc-domain:tsilva.eu"
+  # GA4 and Sentry are required by default for production sites, including
+  # sites in newly bootstrapped repositories. A repository can override either
+  # default under websitePolicy.telemetryDefaults in its root .repoman.json.
+  # A site can override either service and give a reason for optional or disabled.
+  telemetryDefaults:
+    ga4: required
+    sentry: required
+
+# Flag inactive local branches after this many days in the issue check and dashboard.
+staleBranchAgeDays: 90
+
+# Flag Git stashes older than this many days.
+stashAgeDays: 30
+
+# Report tracked files larger than this many bytes (10 MiB) as blockers.
+maximumTrackedFileBytes: 10485760
+
+# Matching checkout or GitHub repository names require private visibility.
+# GitHub destinations with public or internal visibility are blockers.
+# Prefixes are case-insensitive and repository settings can add to this list.
+privateNamePrefixes:
+  - private-
+
+# Extra repository-relative paths to keep out of Git, including their descendants.
+# Tracking them or leaving existing files without .gitignore coverage is a blocker.
+# .internal holds private notes and QA evidence.
+generatedFilePaths:
+  - .internal
+
+# Required files at the repository root. Each `name` is the label in findings.
+# The `names` list contains accepted filenames. Each rule here requires one
+# exact, case-sensitive filename. `blocked` is RepoMan's highest severity.
+requiredFiles:
+  - name: README.md
+    names: [README.md]
+    severity: blocked
+  - name: .gitignore
+    names: [.gitignore]
+    severity: blocked
+  - name: LICENSE
+    names: [LICENSE]
+    severity: blocked

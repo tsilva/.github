@@ -23,7 +23,10 @@ inside an existing job after checkout. Pin it to a reviewed commit SHA.
 
 By default, the action puts Python on PATH with `actions/setup-python` and
 enables uv's dependency cache. Set `uv-python: "true"` for jobs that select
-their interpreter through `UV_PYTHON`. Use `uv-version` for an exact tool
+their interpreter through `UV_PYTHON`. For jobs that select Python in their
+own commands, set `uv-only: "true"` and omit `python-version` and `uv-python`.
+The action installs uv and configures its cache while leaving interpreter
+selection to the caller. Use `uv-version` for an exact tool
 version. Set `enable-cache: "false"` to disable caching, or use `save-cache`
 and `cache-suffix` to retain an existing cache policy. The working directory
 sets where setup-uv looks for configuration and resolves cache globs. Set
@@ -141,25 +144,22 @@ and the [publishing action documentation](https://github.com/pypa/gh-action-pypi
 
 ## Trusted production delivery
 
-Approved app repositories call `production-delivery.yml` pinned to a reviewed full
-commit SHA. There are no vault, destination or shell-command inputs. Immutable
-GitHub repository IDs select the fixed allowlist in
+The shared runtime entry point calls `production-delivery.yml` at a reviewed
+full commit SHA. Immutable GitHub repository IDs select the fixed vault,
+destination, and allowlist in
 [apps.json](../.github/actions/production-delivery/apps.json). The privileged job
-starts after the caller's `CI` workflow completes successfully for a main-branch
-push. It checks out only the shared implementation, rechecks the exact latest
-main commit's successful `ci.yml`, fetches secrets directly from Infisical via OIDC,
-syncs only Production variables, and verifies an exact-commit READY deployment.
+checks out only the shared implementation, rechecks successful `ci.yml` for the
+exact current `main` commit, and uses GitHub OIDC to sync the approved Production
+values from Infisical. The entry point sets `sync_only: true`, so a separate job
+builds and verifies the prebuilt release.
 
-Callers with a separate prebuilt deployment job can set `sync_only: true` to
-finish the trusted job after synchronization.
+TubeScribe and Shelfer use the shared Vercel prebuilt entry point. BigInJapan
+builds and verifies its prebuilt artifact in a repository-owned job. All three
+build in GitHub Actions and verify the live domain after promotion.
 
-TubeScribe, Biginjapan and Shelfer use the pinned event-driven mode: the trusted
-job syncs Production and submits its exact tested commit, then ends while Vercel
-builds.
-Vercel's authenticated completion event starts a read-only verification job.
-Neither submission nor a READY build alone confirms live delivery; the verifier
-checks the original run/CI receipt and the live Production domain. See the
-[event-driven contract](../.github/actions/production-delivery/README.md#event-driven-vercel-completion).
+The [event-driven contract](../.github/actions/production-delivery/README.md#event-driven-vercel-completion)
+describes the older Vercel-built release path and its authenticated completion
+verifier.
 
 Automatic callers use `workflow_run` with `workflows: [CI]`, `types: [completed]`
 and `branches: [main]`, plus job conditions rejecting failed, forked and stale
@@ -177,11 +177,42 @@ The runner defaults to Node.js 24. For a Vercel project configured for Node.js
 26, pass `node_version: '26'`. Delivery checks the requested major against
 the project's current setting before reading build configuration.
 
-Prebuilt Sentry callers can follow `production-runtime-sync.yml@main` for
-runtime configuration and `production-sentry-prebuilt.yml@main` for the
-shared build. The shared entry points set `sync_only: true` and
-`source_maps: true` and delegate to immutable reviewed jobs. Keep the existing
+Use `production-runtime-sync.yml@main` for trusted runtime synchronization.
+It passes `VERCEL_TOKEN` and accepts the existing Cloudflare token for callers
+with a Cloudflare Worker destination. For a shared prebuilt Vercel build, use
+`production-vercel-prebuilt.yml@main` or `production-sentry-prebuilt.yml@main`
+when the build requires Sentry source maps. These entry points set the sync and
+source-map settings and delegate to immutable reviewed jobs. Keep the existing
 caller CI gate, dependency order, deployment inputs and Production secret names.
+
+EmbeddingViz uses `production-sentry-trusted-prebuilt.yml@main` to stage a
+prebuilt deployment with source maps removed. The shared workflow sends an
+encrypted copy of the JavaScript and maps to the pinned upload job. The
+existing Infisical reader supplies the CI token there, and the uploader
+verifies Sentry processing before the separate job promotes the release.
+The caller passes `VERCEL_TOKEN` and grants `actions: read`, `contents: read`
+and `id-token: write` to this reusable workflow. Only its trusted upload job
+receives OIDC permission. [Trusted workflow setup and rotation](../.github/actions/production-delivery/README.md#trusted-sentry-release-upload)
+
+Approved fleet callers use `production-sentry-fleet-prebuilt.yml` at the
+reviewed full commit SHA. Pass the public DSN in `public_environment` and keep
+runtime synchronization ahead of the build. Plain JavaScript callers pass
+`browser_sources` with the entry first. Next.js callers emit browser maps when
+`SENTRY_MAP_HANDOFF` is true and set `inject_browser_maps: true`. Vite callers
+emit matching Debug IDs during their build. The build job seals the maps using
+the handoff recipient and stages the prebuilt deployment. The trusted uploader
+checks the immutable caller and exact run and only then requests its approved
+Infisical keys. Promotion verifies the deployment and hostname against the
+shared Sentry project registry. No Sentry token is passed to the build.
+
+Sites that ship browser JavaScript directly can use
+`production-sentry-static-prebuilt.yml@main`. Pass `browser_sources` as a JSON
+list of paths relative to the app root, with the browser entry first. Include
+`PUBLIC_SENTRY_DSN` in the public build-variable list. The Sentry project slug
+matches the Vercel project name. The shared action loads from the same commit
+as its build workflow, instruments the listed files, and uploads source maps
+under the exact Git commit before the prebuilt deployment. The GitHub
+Production `SENTRY_AUTH_TOKEN` is available only in the upload action.
 
 Infisical requires the approved caller IDs, owner ID, main branch, Production
 environment and **this reusable workflow at its pinned SHA**. App jobs cannot

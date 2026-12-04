@@ -328,43 +328,19 @@
     "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
     "infisicalProjectId": "ea2c33a6-2de2-45c1-963b-07bd8c2a0eec",
     "secretNames": [
-      "OPENROUTER_API_KEY"
+      "OPENROUTER_API_KEY",
+      "PUBLIC_GA_MEASUREMENT_ID"
     ],
     "destination": "vercel",
     "vercelProjectId": "prj_FS5zwkBaMSR2snV3L4eG2v3QqDLj",
     "vercelProjectName": "shelfer",
     "vercelTeamId": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
-    "configNames": [],
+    "configNames": [
+      "PUBLIC_GA_MEASUREMENT_ID"
+    ],
     "eventDrivenDelivery": true,
     "productionDomains": [
       "shelfer.tsilva.eu"
-    ]
-  },
-  "1186449069": {
-    "repository": "tsilva/sigmaevolve",
-    "githubRepositoryId": 1186449069,
-    "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
-    "infisicalProjectId": "2fbfdb85-b6be-4951-9580-7f6582c825af",
-    "secretNames": [
-      "DATABASE_URL",
-      "NEXT_PUBLIC_SENTRY_DSN",
-      "SENTRY_DSN",
-      "SENTRY_ORG",
-      "SENTRY_PROJECT",
-      "SENTRY_SMOKE_TOKEN",
-      "SENTRY_TRACES_SAMPLE_RATE"
-    ],
-    "buildOnlySecretNames": ["SENTRY_AUTH_TOKEN"],
-    "destination": "vercel",
-    "vercelProjectId": "prj_Kn7VMXsapAZYHNgxkmRhb8pQhjOI",
-    "vercelProjectName": "sigmaevolve",
-    "vercelTeamId": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
-    "configNames": [
-      "NEXT_PUBLIC_SENTRY_DSN",
-      "SENTRY_DSN",
-      "SENTRY_ORG",
-      "SENTRY_PROJECT",
-      "SENTRY_TRACES_SAMPLE_RATE"
     ]
   },
   "1252573192": {
@@ -403,11 +379,13 @@
     "infisicalProjectId": "bccfcd77-bd81-4911-a049-ff348f04396f",
     "secretNames": [
       "VITE_GOOGLE_MAPS_API_KEY",
-      "VITE_GOOGLE_MAPS_MAP_ID"
+      "VITE_GOOGLE_MAPS_MAP_ID",
+      "VITE_GA_MEASUREMENT_ID"
     ],
     "configNames": [
       "VITE_GOOGLE_MAPS_API_KEY",
-      "VITE_GOOGLE_MAPS_MAP_ID"
+      "VITE_GOOGLE_MAPS_MAP_ID",
+      "VITE_GA_MEASUREMENT_ID"
     ],
     "destination": "vercel",
     "vercelProjectId": "prj_Wq5fe5ZNjpSkcrqjZ0fCRNHX20HF",
@@ -428,7 +406,8 @@
       "AWS_SECRET_ACCESS_KEY",
       "NEON_REALTIME_SECRET",
       "NEON_REALTIME_URL",
-      "TUBESCRIBE_PUBLIC_ORIGIN"
+      "TUBESCRIBE_PUBLIC_ORIGIN",
+      "PUBLIC_GA_MEASUREMENT_ID"
     ],
     "secretPaths": {
       "NEON_REALTIME_SECRET": "/neon-realtime",
@@ -436,7 +415,8 @@
     },
     "configNames": [
       "NEON_REALTIME_URL",
-      "TUBESCRIBE_PUBLIC_ORIGIN"
+      "TUBESCRIBE_PUBLIC_ORIGIN",
+      "PUBLIC_GA_MEASUREMENT_ID"
     ],
     "destination": "vercel",
     "vercelProjectId": "prj_2O9aw5ukOM9mfDR1wSRM90sewBih",
@@ -485,9 +465,12 @@
     "identityId": "fa2d876f-5fa8-4ea8-8948-3b1a962f0128",
     "infisicalProjectId": "43228ca5-1edf-4c4c-bffe-e4c6194f4334",
     "secretNames": [
-      "OPENROUTER_API_KEY"
+      "OPENROUTER_API_KEY",
+      "PUBLIC_GA_MEASUREMENT_ID"
     ],
-    "configNames": [],
+    "configNames": [
+      "PUBLIC_GA_MEASUREMENT_ID"
+    ],
     "destination": "vercel",
     "vercelProjectId": "prj_9JcFTUe60qgFgxkAazfm01UcpXnA",
     "vercelProjectName": "waldofinder",

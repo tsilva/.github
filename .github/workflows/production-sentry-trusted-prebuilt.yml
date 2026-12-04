@@ -1,0 +1,67 @@
+name: Production prebuilt delivery with trusted Sentry upload
+
+on:
+  workflow_call:
+    inputs:
+      promote:
+        description: Promote to the Production hostname after source maps are verified
+        type: boolean
+        default: false
+    secrets:
+      VERCEL_TOKEN:
+        required: false
+
+permissions: {}
+
+jobs:
+  stage:
+    if: github.repository_id == '1228841811' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: tsilva/.github/.github/workflows/vercel-prebuilt.yml@d4983c0d5de5b7e35b271916095fea43e649806c
+    with:
+      project_id: prj_2Nu7WItUtZ7nUkLlQawAdsdi9zyt
+      project_name: embeddingviz
+      production_domains: '["embeddingviz.tsilva.eu"]'
+      public_environment: '["VITE_SENTRY_DSN"]'
+      sentry_handoff: true
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+  upload:
+    needs: stage
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@9232c295d5e052657a118b72e47db05ca7e6869e
+    with:
+      artifact_id: ${{ needs.stage.outputs.sentry_artifact }}
+
+  promote:
+    needs: [stage, upload]
+    if: inputs.promote && needs.upload.result == 'success' && needs.stage.outputs.sentry_artifact != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment:
+      name: Production
+      deployment: false
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out the pinned promotion implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tsilva/.github
+          ref: b2f855a7a9b0a6ec4ca6297c638a8cbb6d6e0ee5
+          path: trusted-delivery
+          persist-credentials: false
+          sparse-checkout: .github/actions/production-delivery
+
+      - name: Promote and verify the exact deployment
+        run: python3 trusted-delivery/.github/actions/production-delivery/sentry_promote.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SENTRY_STAGED_DEPLOYMENT: ${{ needs.stage.outputs.staged_deployment }}

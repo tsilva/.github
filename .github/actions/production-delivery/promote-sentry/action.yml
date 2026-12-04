@@ -1,0 +1,8 @@
+name: Promote the verified Sentry release deployment
+description: Promote an exact prebuilt deployment after the trusted source-map upload
+runs:
+  using: composite
+  steps:
+    - name: Promote and verify the exact deployment
+      shell: bash
+      run: python3 "${{ github.action_path }}/../sentry_promote.py"

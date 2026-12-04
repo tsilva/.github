@@ -24,6 +24,17 @@ jobs:
       - name: Test Production delivery credential boundaries
         run: python3 -B -m unittest discover -s .github/actions/production-delivery -p 'test_*.py'
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Test browser monitoring and source-map preparation
+        working-directory: .github/actions/sentry-browser-assets
+        run: |
+          npm ci --ignore-scripts --min-release-age=7
+          npm test
+
       - name: Run actionlint 1.7.12
         shell: bash
         run: |
@@ -36,7 +47,9 @@ jobs:
           # actionlint 1.7.12 predates GitHub's same-revision $/ action syntax.
           "$RUNNER_TEMP/actionlint" -color \
             -ignore 'specifying action "\$/\.github/actions/setup-python-uv" in invalid format because ref is missing' \
-            -ignore 'specifying action "\$/\.github/actions/setup-node-pnpm" in invalid format because ref is missing'
+            -ignore 'specifying action "\$/\.github/actions/setup-node-pnpm" in invalid format because ref is missing' \
+            -ignore 'specifying action "\$/\.github/actions/sentry-browser-assets" in invalid format because ref is missing' \
+            -ignore 'specifying action "\$/\.github/actions/production-delivery(/promote-sentry)?" in invalid format because ref is missing'
 
   python-uv:
     name: Python and uv setup (uv selects Python ${{ matrix.uv-python }})
@@ -46,6 +59,25 @@ jobs:
       matrix:
         uv-python: ['false', 'true']
     steps:
+      - name: Record the runner interpreter
+        if: matrix.uv-python == 'false'
+        id: runner-python
+        run: printf 'path=%s\nuv_python=%s\n' "$(command -v python)" "${UV_PYTHON-}" >> "$GITHUB_OUTPUT"
+      - uses: $/.github/actions/setup-python-uv
+        if: matrix.uv-python == 'false'
+        with:
+          uv-only: 'true'
+          uv-version: '0.11.13'
+          enable-cache: 'false'
+      - name: Verify uv-only setup preserves interpreter selection
+        if: matrix.uv-python == 'false'
+        env:
+          RUNNER_PYTHON: ${{ steps.runner-python.outputs.path }}
+          RUNNER_UV_PYTHON: ${{ steps.runner-python.outputs.uv_python }}
+        run: |
+          uv --version | grep -E '^uv 0\.11\.13( |$)'
+          test "$(command -v python)" = "$RUNNER_PYTHON"
+          test "${UV_PYTHON-}" = "$RUNNER_UV_PYTHON"
       - uses: $/.github/actions/setup-python-uv
         with:
           python-version: "3.12"

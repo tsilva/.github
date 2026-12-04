@@ -1,9 +1,12 @@
 name: Set up Python and uv
-description: Select Python, install uv, and configure its dependency cache.
+description: Install uv, configure its dependency cache, and optionally select Python.
 inputs:
   python-version:
-    description: Python version used by the job.
-    required: true
+    description: Python version used by the job. Required unless uv-only is true.
+    default: ""
+  uv-only:
+    description: Leave interpreter selection to the caller and only set up uv.
+    default: "false"
   uv-python:
     description: Set UV_PYTHON through uv instead of adding Python to PATH with setup-python.
     default: "false"
@@ -36,8 +39,15 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Require a Python version when selecting an interpreter
+      if: inputs.uv-only != 'true' && inputs.python-version == ''
+      shell: bash
+      run: |
+        echo '::error::Set python-version or enable uv-only.'
+        exit 1
+
     - name: Set up Python
-      if: inputs.uv-python != 'true'
+      if: inputs.uv-only != 'true' && inputs.uv-python != 'true'
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
@@ -46,7 +56,7 @@ runs:
       uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       with:
         version: ${{ inputs.uv-version }}
-        python-version: ${{ inputs.uv-python == 'true' && inputs.python-version || '' }}
+        python-version: ${{ inputs.uv-only != 'true' && inputs.uv-python == 'true' && inputs.python-version || '' }}
         working-directory: ${{ inputs.working-directory }}
         cache-dependency-glob: ${{ inputs.cache-dependency-glob }}
         enable-cache: ${{ inputs.enable-cache }}

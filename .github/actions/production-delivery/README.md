@@ -44,10 +44,13 @@ a public shared repository. Private callers may use public shared workflows too.
 Do not add app checkout, caller-controlled inputs, arbitrary scripts or dependency
 installation to the trusted job.
 
-Prebuilt Sentry callers can use the shared entry points at `@main`:
+Prebuilt callers can use the shared entry points at `@main`:
 
 - `production-runtime-sync.yml` delegates to the pinned delivery job with
-  `sync_only: true`.
+  `sync_only: true`. The optional Cloudflare token is used by the existing
+  Cloudflare Worker destination.
+- `production-vercel-prebuilt.yml` delegates to the pinned Vercel build and
+  promotion job with source-map uploads disabled.
 - `production-sentry-prebuilt.yml` delegates to the pinned Vercel build and
   promotion job with source maps enabled.
 
@@ -138,12 +141,104 @@ name/ID, environment, exact SHA and the actual `workflow_run` or
 `workflow_dispatch` event claim before login. The local JWT
 parser does not replace Infisical's signature verification or trust policy.
 
-The published map includes 19 application vaults. The shared reader covers the
-18 existing grants. Waldofinder uses its dedicated reader with Viewer access to
-its Production vault. Both readers require the trusted reusable-workflow pin. Retiring a mapping also requires separately reconciling
-reader grants and OIDC policy: a map edit cannot revoke access or change an
-already pinned revision. App jobs do not receive its access token. Maintainers of this shared code, the Infisical administrator,
-and an administrator of a hosted runner execution remain trusted.
+Waldofinder uses its dedicated reader with Viewer access to its Production
+vault. The shared reader covers the other registered applications. Both
+readers require the trusted reusable-workflow pin. Retiring a mapping also
+requires reconciling reader grants and OIDC policy. A map edit cannot revoke
+access or change a pinned revision. App jobs do not receive the reader access
+token. Maintainers of this shared code, the Infisical administrator, and an
+administrator of a hosted runner execution remain trusted.
+
+## GA4 for plain browser JavaScript
+
+After provisioning the site's stream ID in its pinned Production source, the
+enrolled sites can use `production-ga4-runtime-sync.yml` to synchronize it as
+public Config. The entry point delegates to the exact reviewed workflow revision
+and uses the site's existing Vercel destination.
+
+For a caller listed in `ga4-apps.json`, call the reviewed full SHA of
+`production-delivery.yml` with `ga4_config_only: true` and a Production Vercel
+credential. This mode reads only `PUBLIC_GA_MEASUREMENT_ID` and syncs it to the
+mapped Vercel Production project. Chatex runs it separately from its Worker
+secret sync. ScummBench uses an isolated GA4-only project with the reviewed
+shared GitHub OIDC reader.
+
+The shared browser asset step accepts `PUBLIC_GA_MEASUREMENT_ID` through the
+caller's public Production build settings. Enroll the key in the approved
+delivery route as Config before requesting it in `public_environment`. Use a
+dedicated web stream for the production hostname and disable enhanced
+measurement. If the site sets a Content Security Policy, allow only the Google
+tag loader and Analytics collection endpoints used by that stream.
+
+The browser offers a visitor-controlled Google Analytics toggle on the
+configured HTTPS hostnames. It loads the tag after opt-in and reports a
+page view for the site root without including application routes, query
+strings, or referrers. Verify ordinary collection on the production hostname
+after a visitor grants consent.
+
+## Trusted Sentry upload canary
+
+The pinned `production-sentry-upload.yml` workflow accepts only ModelViz's
+manual Production delivery dispatch with `sentry_upload_canary` selected.
+It checks the current successful main commit and generates a synthetic
+JavaScript and source-map pair. It verifies matching Debug IDs before
+requesting Infisical access. The existing Production reader fetches
+`SENTRY_AUTH_TOKEN` from the dedicated `sentry-ci-production` project, then
+the checksum-verified Sentry CLI uploads the pair to `tsilva/modelviz` and
+waits for Sentry to process it.
+
+Grant the existing shared reader Viewer access to the CI project. Extend its
+server-side `job_workflow_ref` condition with the exact reviewed
+`production-sentry-upload.yml@SHA` while keeping the existing claims, pins
+and TTL. The caller still uses `production-delivery.yml` on main and the
+protected `Production` environment. The reusable job additionally rejects
+every caller except ModelViz before login. The reader retains the permissions
+of its existing project grants, so keep caller code and caller-controlled
+configuration outside the trusted job.
+
+The canary prints the synthetic release label and Debug ID for checking the
+Sentry Artifact Bundles tab. It uses no application checkout, build, GitHub
+artifact transfer or Vercel deployment. Ordinary Production delivery keeps
+using its existing workflow.
+
+## Trusted Sentry release upload
+
+The prebuilt job generates and verifies matching Debug IDs in JavaScript and
+its maps. It seals them with the shared age recipient, removes plaintext maps
+from the deployment output and sends only the encrypted artifact through
+GitHub Actions. The trusted job binds the artifact ID, digest, repository,
+commit, run and attempt to the exact successful build. It checks out no
+application code.
+
+The existing reader fetches `SENTRY_AUTH_TOKEN` and the separate age
+`SENTRY_MAP_HANDOFF_IDENTITY` from Production at the root of
+`sentry-ci-production`. The age identity is supplied over a process pipe.
+Only the Sentry CLI receives the Sentry token. The pinned project mapping in
+`sentry-projects.json` selects the Sentry and Vercel destinations by immutable GitHub repository ID.
+The uploader waits for Sentry to process the maps and finalizes the exact
+release before the separate promotion job can verify and promote the staged
+deployment. Neither credential is available to the build, Vercel or the
+running application.
+
+`production-sentry-fleet-prebuilt.yml` keeps plain JavaScript maps in runner
+scratch storage and verifies that the prebuilt deployment contains no maps.
+Framework callers that emit browser maps without Debug IDs inject them before
+sealing. Next.js maps can have hashed filenames distinct from their scripts.
+The handoff pairs those maps by the scripts’ local source-map references and
+removes CSS maps and maps with no deployed script before staging. The separate
+uploader accepts only the encrypted artifact.
+
+ScummWEB uses the same handoff from its custom build. It includes browser and
+Next.js server assets with compiler-generated Debug IDs, preserving them in
+the JavaScript that is deployed. The handoff strips any maps copied into the
+Vercel functions before staging. ScummWEB verifies the staged runtime and
+function layout before the shared promotion job can verify the exact release.
+
+Add reviewed callers and the exact trusted upload workflow pin to Infisical's
+existing signed OIDC claim conditions. Keep the current owner, branch,
+Production environment, issuer, audience and token lifetime restrictions.
+When rotating the age identity, update its public recipient in the shared
+build action and deploy the reviewed matching versions together.
 
 Private credentials are written only to Production Secret variables. Explicit
 public configuration uses Production Config variables. Require Separate Values

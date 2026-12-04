@@ -1,0 +1,85 @@
+name: Production prebuilt delivery with a trusted Sentry upload
+
+on:
+  workflow_call:
+    inputs:
+      project_id:
+        type: string
+        required: true
+      project_name:
+        type: string
+        required: true
+      node_version:
+        type: string
+        default: '24'
+      root_directory:
+        type: string
+        default: ''
+      production_domains:
+        type: string
+        required: true
+      public_environment:
+        type: string
+        required: true
+      browser_sources:
+        description: JSON list of plain browser JavaScript sources, with the entry first.
+        type: string
+        default: ''
+      inject_browser_maps:
+        description: Add Debug IDs to framework-generated browser maps before sealing them.
+        type: boolean
+        default: false
+      promote:
+        type: boolean
+        default: false
+    secrets:
+      VERCEL_TOKEN:
+        required: false
+
+permissions: {}
+
+jobs:
+  stage:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/vercel-prebuilt.yml
+    with:
+      project_id: ${{ inputs.project_id }}
+      project_name: ${{ inputs.project_name }}
+      node_version: ${{ inputs.node_version }}
+      root_directory: ${{ inputs.root_directory }}
+      production_domains: ${{ inputs.production_domains }}
+      public_environment: ${{ inputs.public_environment }}
+      sentry_handoff: true
+      sentry_browser_sources: ${{ inputs.browser_sources }}
+      sentry_inject_browser_maps: ${{ inputs.inject_browser_maps }}
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+  upload:
+    needs: stage
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/production-sentry-upload.yml
+    with:
+      artifact_id: ${{ needs.stage.outputs.sentry_artifact }}
+
+  promote:
+    needs: [stage, upload]
+    if: inputs.promote && needs.upload.result == 'success' && needs.stage.outputs.sentry_artifact != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment:
+      name: Production
+      deployment: false
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: $/.github/actions/production-delivery/promote-sentry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SENTRY_STAGED_DEPLOYMENT: ${{ needs.stage.outputs.staged_deployment }}

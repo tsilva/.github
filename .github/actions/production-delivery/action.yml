@@ -1,0 +1,42 @@
+name: Seal prebuilt Sentry source maps
+description: Encrypt source maps for the separate trusted uploader and remove them from the prebuilt output
+inputs:
+  output-directory:
+    required: true
+    description: Vercel output directory containing the exact build
+  prepared-browser-maps:
+    required: false
+    default: 'false'
+    description: Seal prepared plain JavaScript maps kept outside the deployment.
+  inject-debug-ids:
+    required: false
+    default: 'false'
+    description: Add Debug IDs to framework-generated browser maps without a credential.
+  next-server-source:
+    required: false
+    default: ''
+    description: Include compiled Next.js server assets with native Debug IDs.
+runs:
+  using: composite
+  steps:
+    - name: Verify the standalone age executable
+      shell: bash
+      run: bash "${{ github.action_path }}/sentry_age.sh"
+    - name: Add Debug IDs to the generated browser maps
+      if: inputs.inject-debug-ids == 'true'
+      shell: bash
+      env:
+        STATIC_OUTPUT: ${{ inputs.output-directory }}/static
+      run: |
+        set -euo pipefail
+        bash "${{ github.action_path }}/sentry_cli.sh"
+        cd "$STATIC_OUTPUT"
+        env -i HOME="$RUNNER_TEMP" "$RUNNER_TEMP/trusted-sentry-cli" sourcemaps inject .
+    - name: Seal the prebuilt source maps
+      shell: bash
+      env:
+        PREBUILT_OUTPUT: ${{ inputs.output-directory }}
+        PREPARED_BROWSER_MAPS: ${{ inputs.prepared-browser-maps }}
+        NEXT_SERVER_SOURCE: ${{ inputs.next-server-source }}
+        FRAMEWORK_BROWSER_MAPS: ${{ inputs.inject-debug-ids }}
+      run: python3 "${{ github.action_path }}/sentry_bundle.py" "$PREBUILT_OUTPUT"

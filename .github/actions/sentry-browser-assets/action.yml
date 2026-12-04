@@ -1,0 +1,27 @@
+name: Prepare browser error monitoring
+description: Attach a pinned browser SDK and prepare release source maps
+inputs:
+  browser-sources:
+    description: JSON list of paths to browser JavaScript files, with the main entry first.
+    required: true
+  auth-token:
+    description: Build-only Sentry release credential.
+    required: false
+    default: ''
+  handoff:
+    description: Prepare source maps for the separate trusted uploader without a credential.
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Install locked browser build tools
+      shell: bash
+      run: npm --prefix "$GITHUB_ACTION_PATH" ci --ignore-scripts --min-release-age=7
+    - name: Build monitored assets and upload source maps
+      shell: bash
+      env:
+        SENTRY_BROWSER_SOURCES: ${{ inputs.browser-sources }}
+        SENTRY_AUTH_TOKEN: ${{ inputs.auth-token }}
+        SENTRY_BROWSER_HANDOFF: ${{ inputs.handoff }}
+      run: node "$GITHUB_ACTION_PATH/instrument.mjs"
