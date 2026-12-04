@@ -156,6 +156,13 @@ enrolled sites can use `production-ga4-runtime-sync.yml` to synchronize it as
 public Config. The entry point delegates to the exact reviewed workflow revision
 and uses the site's existing Vercel destination.
 
+For a caller listed in `ga4-apps.json`, call the reviewed full SHA of
+`production-delivery.yml` with `ga4_config_only: true` and a Production Vercel
+credential. This mode reads only `PUBLIC_GA_MEASUREMENT_ID` and syncs it to the
+mapped Vercel Production project. Chatex runs it separately from its Worker
+secret sync. ScummBench uses an isolated GA4-only project with the reviewed
+shared GitHub OIDC reader.
+
 The shared browser asset step accepts `PUBLIC_GA_MEASUREMENT_ID` through the
 caller's public Production build settings. Enroll the key in the approved
 delivery route as Config before requesting it in `public_environment`. Use a

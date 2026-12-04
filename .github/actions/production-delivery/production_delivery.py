@@ -77,9 +77,10 @@ def mask(value):
     print("::add-mask::" + value, flush=True)
 
 
-def configuration():
+def configuration(*, ga4_config_only=False):
     # Caller-controlled files and inputs never select the vault or destination.
-    apps = json.loads(Path(__file__).with_name("apps.json").read_text())
+    registry = "ga4-apps.json" if ga4_config_only else "apps.json"
+    apps = json.loads(Path(__file__).with_name(registry).read_text())
     caller_id = required("GITHUB_REPOSITORY_ID")
     config = apps.get(caller_id)
     if not config or str(config["githubRepositoryId"]) != caller_id:
@@ -91,7 +92,16 @@ def configuration():
     revision = required("SHARED_DELIVERY_REVISION")
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise DeliveryError("Invalid trusted deployment revision.")
-    return config
+    if not ga4_config_only:
+        return config
+    key = "PUBLIC_GA_MEASUREMENT_ID"
+    return {
+        **config,
+        "secretNames": [key],
+        "configNames": [key],
+        "destination": "vercel",
+        "syncOnly": True,
+    }
 
 
 def context(config):
@@ -842,31 +852,39 @@ def deploy_vercel(config, sha):
 
 
 def main():
-    if sys.argv[1:] not in (["sync"], ["deploy"], ["check"], ["worker-health"], ["complete"]):
+    if len(sys.argv) != 2 or sys.argv[1] not in {
+        "sync", "deploy", "check", "worker-health", "complete", "check-ga4-config", "sync-ga4-config",
+    }:
         raise DeliveryError("Use only the fixed check, sync, deploy or complete operation.")
-    config = configuration()
-    if config.get("syncOnly") and sys.argv[1] not in ("check", "sync"):
+    operation = sys.argv[1]
+    ga4_only = operation in ("check-ga4-config", "sync-ga4-config")
+    config = configuration(ga4_config_only=True) if ga4_only else configuration()
+    if ga4_only:
+        operation = "check" if operation == "check-ga4-config" else "sync"
+    if config.get("syncOnly") and operation not in ("check", "sync"):
         raise DeliveryError("This caller is approved for Production configuration sync only.")
     sha = context(config)
-    if required("GITHUB_EVENT_NAME") == "repository_dispatch" and sys.argv[1] not in (
+    if required("GITHUB_EVENT_NAME") == "repository_dispatch" and operation not in (
         "check",
         "complete",
     ):
         raise DeliveryError("Completion events cannot request deployment or secret writes.")
-    if sys.argv[1] == "complete":
+    if operation == "complete":
         complete_vercel(config)
-    elif sys.argv[1] == "check":
+    elif operation == "check":
         verify_ci(config, sha)
         context(config)
         print("CI passed for commit " + sha)
-    elif sys.argv[1] == "worker-health":
+    elif operation == "worker-health":
         verify_worker_health(config)
         print("Worker health verified.")
-    elif sys.argv[1] == "deploy":
+    elif operation == "deploy":
         deploy_vercel(config, sha)
     else:
         verify_ci(config, sha)
         values = infisical_secrets(config)
+        if ga4_only and not re.fullmatch(r"G-[A-Z0-9]{8,16}", values["PUBLIC_GA_MEASUREMENT_ID"]):
+            raise DeliveryError("Invalid GA4 measurement ID; no writes.")
         context(config)
         if config["destination"] == "vercel":
             sync_vercel(config, values)
