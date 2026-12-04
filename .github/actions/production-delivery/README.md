@@ -149,6 +149,21 @@ access or change a pinned revision. App jobs do not receive the reader access
 token. Maintainers of this shared code, the Infisical administrator, and an
 administrator of a hosted runner execution remain trusted.
 
+## GA4 for plain browser JavaScript
+
+The shared browser asset step accepts `PUBLIC_GA_MEASUREMENT_ID` through the
+caller's public Production build settings. Enroll the key in the approved
+delivery route as Config before requesting it in `public_environment`. Use a
+dedicated web stream for the production hostname and disable enhanced
+measurement. If the site sets a Content Security Policy, allow only the Google
+tag loader and Analytics collection endpoints used by that stream.
+
+The browser offers a visitor-controlled Google Analytics toggle on the
+configured HTTPS hostnames. It loads the tag after opt-in and reports a
+page view for the site root without including application routes, query
+strings, or referrers. Verify ordinary collection on the production hostname
+after a visitor grants consent.
+
 ## Trusted Sentry upload canary
 
 The pinned `production-sentry-upload.yml` workflow accepts only ModelViz's
