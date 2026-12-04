@@ -19,31 +19,23 @@ inputs:
   server-build:
     required: false
     default: ''
-    description: Prepare compiled server maps from the app build or prebuilt functions.
-  inject-function-debug-ids:
-    required: false
-    default: 'false'
-    description: Add Debug IDs to assembled Vercel functions before sealing.
+    description: Prepare compiled server maps from the app build.
 runs:
   using: composite
   steps:
     - name: Verify the standalone age executable
       shell: bash
       run: bash "${{ github.action_path }}/sentry_age.sh"
-    - name: Verify the standalone Sentry CLI for Debug ID injection
-      if: inputs.inject-debug-ids == 'true' || inputs.inject-function-debug-ids == 'true'
-      shell: bash
-      run: bash "${{ github.action_path }}/sentry_cli.sh"
     - name: Add Debug IDs to the generated browser maps
       if: inputs.inject-debug-ids == 'true'
       shell: bash
-      working-directory: ${{ inputs.output-directory }}/static
-      run: env -i HOME="$RUNNER_TEMP" "$RUNNER_TEMP/trusted-sentry-cli" sourcemaps inject .
-    - name: Add Debug IDs to the assembled Vercel functions
-      if: inputs.inject-function-debug-ids == 'true'
-      shell: bash
-      working-directory: ${{ inputs.output-directory }}/functions
-      run: env -i HOME="$RUNNER_TEMP" "$RUNNER_TEMP/trusted-sentry-cli" sourcemaps inject .
+      env:
+        STATIC_OUTPUT: ${{ inputs.output-directory }}/static
+      run: |
+        set -euo pipefail
+        bash "${{ github.action_path }}/sentry_cli.sh"
+        cd "$STATIC_OUTPUT"
+        env -i HOME="$RUNNER_TEMP" "$RUNNER_TEMP/trusted-sentry-cli" sourcemaps inject .
     - name: Prepare generated server maps for packaging
       if: inputs.server-build != ''
       shell: bash

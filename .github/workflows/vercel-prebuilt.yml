@@ -39,8 +39,8 @@ on:
         description: Receive compiled Next.js server maps in the encrypted handoff
         type: boolean
         default: false
-      sentry_function_server_maps:
-        description: Include compiled Vercel function maps in the encrypted handoff
+      sentry_svelte_server_maps:
+        description: Include compiled SvelteKit server maps in the encrypted handoff
         type: boolean
         default: false
       sentry_browser_sources:
@@ -97,7 +97,7 @@ jobs:
           PACKAGE_GENERATED_MAPS: ${{ inputs.sentry_inject_browser_maps }}
           STATIC_BROWSER_SOURCES: ${{ inputs.sentry_browser_sources != '' }}
           PACKAGE_NEXT_SERVER_MAPS: ${{ inputs.sentry_next_server_maps }}
-          PACKAGE_FUNCTION_SERVER_MAPS: ${{ inputs.sentry_function_server_maps }}
+          PACKAGE_SVELTE_SERVER_MAPS: ${{ inputs.sentry_svelte_server_maps }}
           INLINE_PROMOTION: ${{ inputs.promote }}
         run: |
           case "$NODE_MAJOR" in
@@ -108,11 +108,11 @@ jobs:
             echo 'Encrypted Sentry handoff requires the separate upload and promotion jobs' >&2
             exit 1
           fi
-          if [[ "$PACKAGE_NEXT_SERVER_MAPS" == true && "$PACKAGE_FUNCTION_SERVER_MAPS" == true ]]; then
+          if [[ "$PACKAGE_NEXT_SERVER_MAPS" == true && "$PACKAGE_SVELTE_SERVER_MAPS" == true ]]; then
             echo 'Select one source for compiled server maps' >&2
             exit 1
           fi
-          if [[ ( "$PACKAGE_NEXT_SERVER_MAPS" == true || "$PACKAGE_FUNCTION_SERVER_MAPS" == true ) && ( "$SENTRY_HANDOFF" != true || "$STATIC_BROWSER_SOURCES" == true ) ]]; then
+          if [[ ( "$PACKAGE_NEXT_SERVER_MAPS" == true || "$PACKAGE_SVELTE_SERVER_MAPS" == true ) && ( "$SENTRY_HANDOFF" != true || "$STATIC_BROWSER_SOURCES" == true ) ]]; then
             echo 'Server maps require the encrypted framework handoff' >&2
             exit 1
           fi
@@ -280,8 +280,8 @@ jobs:
           auth-token: ${{ inputs.source_maps && secrets.SENTRY_AUTH_TOKEN || '' }}
           handoff: ${{ inputs.sentry_handoff }}
 
-      - name: Prepare the Next.js source-map compiler hook
-        if: inputs.sentry_next_server_maps
+      - name: Prepare the server source-map build hook
+        if: inputs.sentry_next_server_maps || inputs.sentry_svelte_server_maps
         uses: $/.github/actions/production-delivery/prepare-next-sentry
 
       - name: Build the deployment artifact
@@ -329,8 +329,7 @@ jobs:
           inject-debug-ids: ${{ inputs.sentry_inject_browser_maps }}
           server-build: >-
             ${{ inputs.sentry_next_server_maps && format('{0}/{1}/.next/server', github.workspace, env.APP_ROOT)
-                || inputs.sentry_function_server_maps && format('{0}/{1}/.vercel/output/functions', github.workspace, env.APP_ROOT) || '' }}
-          inject-function-debug-ids: ${{ inputs.sentry_function_server_maps }}
+                || inputs.sentry_svelte_server_maps && format('{0}/{1}/.svelte-kit/output/server', github.workspace, env.APP_ROOT) || '' }}
 
       - name: Publish only the encrypted source-map file
         if: inputs.sentry_handoff
