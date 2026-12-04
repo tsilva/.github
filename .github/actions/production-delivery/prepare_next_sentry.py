@@ -1,6 +1,7 @@
 """Copy native Debug-ID assets for the shared handoff without changing the build."""
 
 import hashlib
+import json
 import re
 import shutil
 import sys
@@ -9,6 +10,10 @@ from urllib.parse import unquote
 
 REFERENCE = re.compile(rb"^//[#@] sourceMappingURL=([^/\\\s]+\.map)[ \t]*$", re.M)
 SAFE_NAME = re.compile(r"[A-Za-z0-9_@.-]+\.map")
+WORKFLOW_ROUTE_SHIMS = {
+    "app/.well-known/workflow/v1/flow/route.js",
+    "app/.well-known/workflow/v1/webhook/[token]/route.js",
+}
 
 
 def copy_pairs(server, destination):
@@ -33,9 +38,20 @@ def copy_pairs(server, destination):
                 output_map_name = reference
         if not sidecar.is_file() or sidecar.resolve() != sidecar:
             continue
+        name = script.relative_to(server).as_posix()
+        if name in WORKFLOW_ROUTE_SHIMS:
+            # The Workflow SDK emits unmapped forwarding routes after the compiler hook.
+            source_map = json.loads(sidecar.read_bytes())
+            if (
+                source_map.get("version") == 3
+                and source_map.get("sources") == []
+                and source_map.get("sections") == []
+                and source_map.get("mappings") in (None, "")
+            ):
+                continue
         # Turbopack allows brackets in chunk names. Use safe names without
         # modifying the Debug IDs or the JavaScript bytes Vercel deploys.
-        key = hashlib.sha256(script.relative_to(server).as_posix().encode()).hexdigest()
+        key = hashlib.sha256(name.encode()).hexdigest()
         pair = destination / key
         pair.mkdir()
         shutil.copyfile(script, pair / copied_name)

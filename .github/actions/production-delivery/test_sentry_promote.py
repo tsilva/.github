@@ -66,3 +66,56 @@ class SentryPromotionTests(unittest.TestCase):
         self.assertEqual(request.call_args_list[2].kwargs, {"read_json": False})
         self.assertEqual(request.call_args_list[-1].args[1:], ("GET", f"/v4/aliases/{domain}"))
         self.assertIn(f"is serving {deployment} for commit {sha}", output.getvalue())
+
+
+    def test_verifies_every_production_alias_before_and_after_one_promotion(self):
+        sha = "a" * 40
+        deployment = "dpl_verified"
+        config = sentry_project.PROJECTS["751968666"]
+        project = config["vercelProjectId"]
+        domains = config["productionDomains"]
+        self.assertGreater(len(domains), 1)
+        staged = {
+            "id": deployment,
+            "projectId": project,
+            "readyState": "READY",
+            "target": "production",
+            "prebuilt": True,
+            "alias": [],
+            "meta": {"prebuiltCommit": sha, "prebuiltRun": "100", "prebuiltAttempt": "1"},
+        }
+        current = [{"alias": domain, "projectId": project, "deploymentId": "dpl_current"}
+                   for domain in domains]
+        verified = [alias | {"deploymentId": deployment} for alias in current]
+        partially_propagated = [*verified[:-1], current[-1]]
+        with (
+            patch.dict(os.environ, {
+                "GITHUB_REPOSITORY_OWNER_ID": "26742",
+                "GITHUB_REPOSITORY_ID": "751968666",
+                "GITHUB_REPOSITORY": "tsilva/curriculum-vitae",
+                "GITHUB_RUN_ID": "100",
+                "GITHUB_RUN_ATTEMPT": "1",
+                "SENTRY_STAGED_DEPLOYMENT": deployment,
+            }, clear=True),
+            patch.object(delivery, "context", return_value=sha),
+            patch.object(delivery, "verify_ci"),
+            patch.object(delivery, "verify_vercel"),
+            patch.object(sentry_promote.time, "sleep") as sleep,
+            patch.object(
+                delivery, "vercel_request",
+                side_effect=[staged, *current, {}, *partially_propagated, *verified],
+            ) as request,
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            sentry_promote.promote()
+        aliases = [("GET", f"/v4/aliases/{domain}") for domain in domains]
+        self.assertEqual([call.args[1:] for call in request.call_args_list], [
+            ("GET", f"/v13/deployments/{deployment}"),
+            *aliases,
+            ("POST", f"/v10/projects/{project}/promote/{deployment}"),
+            *aliases,
+            *aliases,
+        ])
+        sleep.assert_called_once_with(5)
+        for domain in domains:
+            self.assertIn(f"{domain} is serving {deployment} for commit {sha}", output.getvalue())
