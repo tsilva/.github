@@ -582,6 +582,7 @@ class SharedBoundaryTests(unittest.TestCase):
         workflows = Path(__file__).resolve().parents[2] / "workflows"
         targets = {
             "production-runtime-sync": "production-delivery",
+            "production-ga4-runtime-sync": "production-delivery",
             "production-sentry-prebuilt": "vercel-prebuilt",
         }
         for entry_point, target in targets.items():
