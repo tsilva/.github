@@ -2,7 +2,7 @@ import { appendFile } from 'node:fs/promises';
 import lighthouse from 'lighthouse';
 import desktopConfig from 'lighthouse/core/config/desktop-config.js';
 import puppeteer from 'puppeteer-core';
-import { identityToken, isProtectionResponse, requestHeaders, targetFor, trustedSourceHeader } from './access.mjs';
+import { identityToken, isProtectionResponse, rejectionDetails, requestHeaders, targetFor, trustedSourceHeader } from './access.mjs';
 
 const site = targetFor(process.env.GITHUB_REPOSITORY);
 const config = {
@@ -31,6 +31,7 @@ async function verifyProtection(url, token) {
   }
   const authenticated = await check({ [trustedSourceHeader]: token });
   if (!authenticated.ok) {
+    console.error(`Protected Lighthouse authentication diagnostics ${JSON.stringify(rejectionDetails(authenticated, token, url))}`);
     throw new Error(`Vercel Trusted Sources did not grant access (HTTP ${authenticated.status}).`);
   }
 }

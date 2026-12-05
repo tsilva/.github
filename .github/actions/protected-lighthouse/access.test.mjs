@@ -1,9 +1,42 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { identityToken, isProtectionResponse, requestHeaders, targetFor, trustedSourceHeader } from './access.mjs';
+import { identityToken, isProtectionResponse, rejectionDetails, requestHeaders, targetFor, trustedSourceHeader } from './access.mjs';
 
 const origin = 'https://example-app.tsilva.eu';
 const token = 'synthetic.audit.token';
+
+test('authentication diagnostics contain only provider indicators and claim matches', () => {
+  const repository = 'tsilva/example-app';
+  const sha = 'a'.repeat(40);
+  const claims = {
+    aud: origin,
+    iss: 'https://token.actions.githubusercontent.com',
+    repository,
+    repository_id: '42',
+    ref: 'refs/heads/main',
+    workflow_ref: `${repository}/.github/workflows/lighthouse-ci.yml@refs/heads/main`,
+    job_workflow_ref: `tsilva/.github/.github/workflows/protected-lighthouse-ci.yml@${sha}`,
+    event_name: 'workflow_dispatch',
+    sub: 'repo:tsilva@7/example-app@42:ref:refs/heads/main',
+    extra_claim: 'synthetic private diagnostic fixture',
+  };
+  const encoded = `fake.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
+  const response = new Response('synthetic private response fixture', { status: 403, headers: {
+    'cf-mitigated': 'challenge',
+    'x-vercel-error': 'UNRECOGNIZED_FIXTURE',
+  } });
+  const details = rejectionDetails(response, encoded, new URL(origin), {
+    GITHUB_REPOSITORY: repository,
+    GITHUB_REPOSITORY_ID: '42',
+    GITHUB_REPOSITORY_OWNER_ID: '7',
+    AUDIT_WORKFLOW_SHA: sha,
+  });
+  assert.equal(details.status, 403);
+  assert.equal(details.cloudflareChallenge, true);
+  assert.equal(details.vercelError, null);
+  assert.ok(Object.values(details.matchesExpected).every(value => value === true));
+  assert.doesNotMatch(JSON.stringify(details), /synthetic private|UNRECOGNIZED_FIXTURE|example-app/);
+});
 
 test('only an owned repository slug can derive its protected site origin', () => {
   assert.equal(targetFor('tsilva/example-app').origin, origin);
