@@ -1,0 +1,42 @@
+name: Set up Node and npm
+description: Install the declared npm version and locked dependencies with lifecycle scripts disabled.
+inputs:
+  node-version:
+    description: Node.js version for this repository
+    required: true
+  working-directory:
+    description: Directory containing package.json and package-lock.json
+    default: .
+  cache-dependency-path:
+    description: Repository-relative package-lock.json path for the optional npm download cache
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: ${{ inputs.cache-dependency-path != '' && 'npm' || '' }}
+        cache-dependency-path: ${{ inputs.cache-dependency-path }}
+        package-manager-cache: false
+
+    - name: Install npm from package.json
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        manager="$(node -p 'require("./package.json").packageManager ?? ""')"
+        if [[ ! "$manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo 'Set packageManager to an exact npm version in package.json.' >&2
+          exit 1
+        fi
+        if [[ "npm@$(npm --version)" != "$manager" ]]; then
+          npm install --global "$manager" --ignore-scripts --min-release-age=7
+        fi
+        test "npm@$(npm --version)" = "$manager"
+
+    - name: Install from lockfile
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npm ci --ignore-scripts

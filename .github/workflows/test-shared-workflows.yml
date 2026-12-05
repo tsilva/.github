@@ -48,6 +48,7 @@ jobs:
           "$RUNNER_TEMP/actionlint" -color \
             -ignore 'specifying action "\$/\.github/actions/setup-python-uv" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/setup-node-pnpm" in invalid format because ref is missing' \
+            -ignore 'specifying action "\$/\.github/actions/setup-node-npm" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/sentry-browser-assets" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/production-delivery(/(check-ci|prepare-next-sentry|promote-sentry))?" in invalid format because ref is missing'
 
@@ -102,6 +103,13 @@ jobs:
       working-directory: .github/fixtures/node-pnpm
       workspace-filters: shared-node-ci-fixture
       cache-dependency-path: .github/fixtures/node-pnpm/pnpm-lock.yaml
+      timeout-minutes: 5
+
+  node-npm:
+    uses: ./.github/workflows/node-npm-ci.yml
+    with:
+      node-version: "24"
+      working-directory: .github/fixtures/node-npm
       timeout-minutes: 5
 
   dependency-review:

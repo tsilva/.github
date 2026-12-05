@@ -1,5 +1,6 @@
 """Exercise the workflow's actual scanner wrapper without exposing real secrets."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -60,7 +61,7 @@ class SecretScanningTests(unittest.TestCase):
         )
         return result.stdout.strip()
 
-    def scan(self, *, event="push", base=None, head=None, mode="clean", full=False):
+    def scan(self, *, event="push", base=None, head=None, mode="clean", full=False, current=False, reviewed=False):
         summary = self.root / "summary.txt"
         arguments = self.root / "arguments.json"
         environment = {
@@ -72,6 +73,8 @@ class SecretScanningTests(unittest.TestCase):
             "SCAN_BASE": self.base if base is None else base,
             "SCAN_EVENT": event,
             "SCAN_FULL_HISTORY": "true" if full else "false",
+            "SCAN_CURRENT_FILES": "true" if current else "false",
+            "SCAN_REVIEWED_FIXTURES": "true" if reviewed else "false",
             "SCAN_TEST_MODE": mode,
             "SCAN_TEST_ARGS": str(arguments),
         }
@@ -134,6 +137,42 @@ class SecretScanningTests(unittest.TestCase):
         result, arguments, _ = self.scan(full=True)
         self.assertEqual(result.returncode, 0)
         self.assertIn("--log-opts=--all", arguments)
+
+    def test_explicit_snapshot_scope_preserves_snapshot_callers_on_push(self):
+        result, arguments, _ = self.scan(current=True, base="0" * 40)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("--no-git", arguments)
+        self.assertFalse(any(arg.startswith("--log-opts=") for arg in arguments))
+
+    def test_conflicting_scope_inputs_fail_before_invoking_the_scanner(self):
+        result, arguments, _ = self.scan(full=True, current=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(arguments, [])
+
+    def test_snapshot_results_count_findings_without_revealing_locations(self):
+        result, _, published = self.scan(current=True, mode="finding")
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("fixture.txt", published)
+
+    def test_only_opted_in_exact_fixture_matches_are_excluded(self):
+        path = self.repository / ".github/secret-scanning-exceptions.json"
+        path.parent.mkdir()
+        entry = {
+            "file": "fixture.txt",
+            "rule": "test-rule",
+            "match_sha256": hashlib.sha256(b"PRIVATE_MATCH_SENTINEL").hexdigest(),
+            "reason": "Fixture",
+        }
+        path.write_text(json.dumps([entry]))
+        result, _, _ = self.scan(mode="finding")
+        self.assertEqual(result.returncode, 1)
+        result, _, published = self.scan(mode="finding", reviewed=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("1 exact reviewed fixture matches excluded", published)
+        entry["file"] = "elsewhere.txt"
+        path.write_text(json.dumps([entry]))
+        result, _, _ = self.scan(mode="finding", reviewed=True)
+        self.assertEqual(result.returncode, 1)
 
     def test_findings_fail_without_publishing_source(self):
         result, _, published = self.scan(mode="finding")

@@ -82,3 +82,19 @@ class ProductionCICheckTests(unittest.TestCase):
             self.assertRaisesRegex(checker.delivery.DeliveryError, "superseded"),
         ):
             checker.main()
+
+
+    def test_shared_boundaries_check_ci_without_a_repository_checkout(self):
+        self.config_path.unlink()
+        ref = {"object": {"sha": self.sha}}
+        with (
+            patch.dict(os.environ, {"VERIFY_CALLER_BOUNDARIES": "false"}),
+            patch.object(checker.delivery, "request", side_effect=[
+                ref, {"workflow_runs": [self.run]}, ref,
+            ]) as request,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            checker.main()
+        self.assertIn(self.sha, output.getvalue())
+        self.assertEqual(request.call_count, 3)
+        self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))

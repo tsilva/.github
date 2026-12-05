@@ -2,6 +2,11 @@ name: Verify Production CI
 
 on:
   workflow_call:
+    inputs:
+      verify-caller-boundaries:
+        description: Run the caller's delivery boundary tests using its repository identity file
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -14,15 +19,18 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out the exact main commit
+        if: inputs.verify-caller-boundaries
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Test delivery boundaries without credentials
+        if: inputs.verify-caller-boundaries
         run: python3 -B -m unittest discover -s .github/scripts -p test_production_delivery.py
 
       - name: Verify this commit's completed CI
         uses: $/.github/actions/production-delivery/check-ci
         env:
           GH_TOKEN: ${{ github.token }}
+          VERIFY_CALLER_BOUNDARIES: ${{ inputs.verify-caller-boundaries }}
