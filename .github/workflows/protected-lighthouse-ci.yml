@@ -53,4 +53,5 @@ jobs:
       - name: Audit the app with its Vercel Trusted Source identity
         env:
           SAMPLE_TIMINGS: ${{ inputs.sample-timings }}
+          AUDIT_WORKFLOW_SHA: ${{ steps.source.outputs.sha }}
         run: node audit.mjs
