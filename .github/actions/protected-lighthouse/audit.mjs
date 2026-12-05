@@ -4,7 +4,9 @@ import desktopConfig from 'lighthouse/core/config/desktop-config.js';
 import puppeteer from 'puppeteer-core';
 import { identityToken, isProtectionResponse, rejectionDetails, requestHeaders, targetFor, trustedSourceHeader } from './access.mjs';
 
-const site = targetFor(process.env.GITHUB_REPOSITORY);
+const repository = process.env.GITHUB_REPOSITORY;
+const audience = targetFor(repository);
+const site = targetFor(repository, process.env.USE_VERCEL_PRODUCTION_ALIAS === 'true');
 const config = {
   ...desktopConfig,
   settings: {
@@ -31,7 +33,7 @@ async function verifyProtection(url, token) {
   }
   const authenticated = await check({ [trustedSourceHeader]: token });
   if (!authenticated.ok) {
-    console.error(`Protected Lighthouse authentication diagnostics ${JSON.stringify(rejectionDetails(authenticated, token, url))}`);
+    console.error(`Protected Lighthouse authentication diagnostics ${JSON.stringify(rejectionDetails(authenticated, token, audience))}`);
     throw new Error(`Vercel Trusted Sources did not grant access (HTTP ${authenticated.status}).`);
   }
 }
@@ -67,7 +69,7 @@ async function sample(browser, token) {
 }
 
 async function run() {
-  await verifyProtection(site, await identityToken(site.origin));
+  await verifyProtection(site, await identityToken(audience.origin));
   const browser = await puppeteer.launch({
     executablePath: '/usr/bin/google-chrome',
     headless: true,
@@ -76,7 +78,7 @@ async function run() {
   try {
     const results = [];
     for (let index = 0; index < 3; index++) {
-      results.push(await sample(browser, await identityToken(site.origin)));
+      results.push(await sample(browser, await identityToken(audience.origin)));
     }
     const scores = Object.keys(results[0].scores).map((category) => {
       const values = results.map((result) => result.scores[category]);

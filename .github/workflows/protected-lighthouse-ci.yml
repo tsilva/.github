@@ -7,6 +7,10 @@ on:
         description: Include timing measurements for each audit sample
         type: boolean
         default: false
+      use-vercel-production-alias:
+        description: Audit the protected Vercel Production alias with the existing site OIDC audience
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -53,5 +57,6 @@ jobs:
       - name: Audit the app with its Vercel Trusted Source identity
         env:
           SAMPLE_TIMINGS: ${{ inputs.sample-timings }}
+          USE_VERCEL_PRODUCTION_ALIAS: ${{ inputs.use-vercel-production-alias }}
           AUDIT_WORKFLOW_SHA: ${{ steps.source.outputs.sha }}
         run: node audit.mjs
