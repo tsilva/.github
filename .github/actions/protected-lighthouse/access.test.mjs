@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isProtectionResponse, requestHeaders, targetFor, trustedSourceHeader } from './access.mjs';
+import { identityToken, isProtectionResponse, requestHeaders, targetFor, trustedSourceHeader } from './access.mjs';
 
 const origin = 'https://example-app.tsilva.eu';
 const token = 'synthetic.audit.token';
@@ -33,4 +33,30 @@ test('the token stays on the exact HTTPS origin across requests and redirects', 
   ]) {
     assert.deepEqual(requestHeaders(target, origin, headers, token), { accept: 'text/html' });
   }
+});
+
+test('GitHub issues an identity for the exact Production origin and the issuer cannot redirect', async (t) => {
+  const key = 'ACTIONS_ID_TOKEN_REQUEST_URL';
+  const credential = 'ACTIONS_ID_TOKEN_REQUEST_TOKEN';
+  const previous = [process.env[key], process.env[credential]];
+  t.after(() => {
+    for (const [name, value] of [[key, previous[0]], [credential, previous[1]]]) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  delete process.env[key];
+  await assert.rejects(identityToken(origin), /OIDC credentials are unavailable/);
+  process.env[key] = 'https://issuer.example.test/request?api-version=2.0';
+  process.env[credential] = 'fixture';
+  const issue = t.mock.fn(async (url, options) => {
+    assert.equal(url.origin, 'https://issuer.example.test');
+    assert.equal(url.searchParams.get('api-version'), '2.0');
+    assert.equal(url.searchParams.get('audience'), origin);
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.headers.authorization, 'Bearer fixture');
+    return Response.json({ value: token });
+  });
+  assert.equal(await identityToken(origin, issue), token);
+  assert.equal(issue.mock.callCount(), 1);
 });

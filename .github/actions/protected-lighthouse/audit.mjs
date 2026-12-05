@@ -113,6 +113,7 @@ try {
 } catch (error) {
   // Lighthouse and the browser can include credential-bearing request details in errors.
   const expected = new Set([
+    'GitHub Actions OIDC credentials are unavailable.',
     'GitHub Actions could not issue an audit identity.',
     'GitHub Actions returned an invalid audit identity.',
     'The anonymous request did not encounter the expected protection response.',

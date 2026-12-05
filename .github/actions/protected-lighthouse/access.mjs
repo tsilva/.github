@@ -22,10 +22,14 @@ export function isProtectionResponse(response, url) {
 }
 
 export async function identityToken(origin, fetcher = fetch) {
-  const issuanceUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+  const issuanceUrl = URL.parse(process.env.ACTIONS_ID_TOKEN_REQUEST_URL ?? '');
+  const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  if (issuanceUrl?.protocol !== 'https:' || !requestToken) {
+    throw new Error('GitHub Actions OIDC credentials are unavailable.');
+  }
   issuanceUrl.searchParams.set('audience', origin);
   const response = await fetcher(issuanceUrl, {
-    headers: { authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` },
+    headers: { authorization: `Bearer ${requestToken}` },
     redirect: 'error',
     signal: AbortSignal.timeout(10_000),
   });
