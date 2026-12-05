@@ -189,47 +189,45 @@ the project's current setting before reading build configuration.
 Use `production-runtime-sync.yml@main` for trusted runtime synchronization.
 It passes `VERCEL_TOKEN` and accepts the existing Cloudflare token for callers
 with a Cloudflare Worker destination. For a shared prebuilt Vercel build, use
-`production-vercel-prebuilt.yml@main` or `production-sentry-prebuilt.yml@main`
-when the build requires Sentry source maps. These entry points set the sync and
-source-map settings and delegate to immutable reviewed jobs. Keep the existing
-caller CI gate, dependency order, deployment inputs and Production secret names.
+`production-vercel-prebuilt.yml@main`. For releases that upload Sentry source
+maps, use the workflow below and keep the caller's CI gate and runtime sync
+ahead of the build.
 
-EmbeddingViz uses `production-sentry-trusted-prebuilt.yml@main` to stage a
-prebuilt deployment with source maps removed. The shared workflow sends an
-encrypted copy of the JavaScript and maps to the pinned upload job. The
-existing Infisical reader supplies the CI token there, and the uploader
-verifies Sentry processing before the separate job promotes the release.
-The caller passes `VERCEL_TOKEN` and grants `actions: read`, `contents: read`
-and `id-token: write` to this reusable workflow. Only its trusted upload job
-receives OIDC permission. [Trusted workflow setup and rotation](../.github/actions/production-delivery/README.md#trusted-sentry-release-upload)
+### Shared Sentry source-map uploads
 
-Approved fleet callers use `production-sentry-fleet-prebuilt.yml` at the
-reviewed full commit SHA. Pass the public DSN in `public_environment` and keep
-runtime synchronization ahead of the build. Plain JavaScript callers pass
-`browser_sources` with the entry first. Next.js callers emit browser maps when
-`SENTRY_MAP_HANDOFF` is true and set `inject_browser_maps: true`. To include
-Next.js server maps, use `next_server_maps: true` and run the verified
-`SENTRY_HANDOFF_CLI` with `sourcemaps inject .` inside the server build
+Call `production-sentry-fleet-prebuilt.yml` at a reviewed full commit SHA
+approved in Infisical. The workflow stages the prebuilt release and passes an
+encrypted source-map artifact to `production-sentry-upload.yml`. Only that
+trusted Production upload job reads the central `SENTRY_AUTH_TOKEN` from
+the `sentry-ci-production` Infisical project using GitHub OIDC. Pass each app's
+public Sentry DSN through `public_environment` for runtime error reporting. The
+uploader resolves the Sentry project from the shared registry using the
+caller's repository ID.
+
+Pass `VERCEL_TOKEN` and allow `contents: read`, `actions: read`, and
+`id-token: write` on the reusable workflow call. Set `promote: true` when the
+workflow should promote the deployment after Sentry confirms processing for
+the exact release. Plain JavaScript callers pass `browser_sources` as a JSON
+list of paths relative to the app root, with the browser entry first. Next.js
+callers emit browser maps when `SENTRY_MAP_HANDOFF` is true and set
+`inject_browser_maps: true`. To include Next.js server maps, use
+`next_server_maps: true` and run the verified `SENTRY_HANDOFF_CLI` with
+`sourcemaps inject .` inside the server build
 directory from Next.js's `runAfterProductionCompile` hook. This keeps the
 Debug IDs identical in the encrypted bundle and the deployed functions.
 The standard server-map handoff expects the default `.next` Production
 build directory. SvelteKit callers can set `svelte_server_maps: true` and use
 the verified CLI in the adapter hook before Vercel copies the compiled
 server files. Vite callers can emit matching Debug IDs during their build
-or ask the handoff to inject browser Debug IDs. The build job seals the maps using
-the handoff recipient and stages the prebuilt deployment. The trusted uploader
-checks the immutable caller and exact run and only then requests its approved
-Infisical keys. Promotion verifies the deployment and hostname against the
-shared Sentry project registry. No Sentry token is passed to the build.
+or ask the handoff to inject browser Debug IDs. Promotion verifies the
+deployment and hostname against the shared Sentry project registry.
 
-Sites that ship browser JavaScript directly can use
-`production-sentry-static-prebuilt.yml@main`. Pass `browser_sources` as a JSON
-list of paths relative to the app root, with the browser entry first. Include
-`PUBLIC_SENTRY_DSN` in the public build-variable list. The Sentry project slug
-matches the Vercel project name. The shared action loads from the same commit
-as its build workflow, instruments the listed files, and uploads source maps
-under the exact Git commit before the prebuilt deployment. The GitHub
-Production `SENTRY_AUTH_TOKEN` is available only in the upload action.
+EmbeddingViz's `production-sentry-trusted-prebuilt.yml` wrapper also delegates
+to the pinned uploader. Callers with a repository-owned build can pass the
+encrypted artifact ID from the same run to `production-sentry-upload.yml` at
+its reviewed SHA and require upload success before promoting a new deployment.
+Follow the [trusted upload setup and rotation procedure](../.github/actions/production-delivery/README.md#trusted-sentry-release-upload)
+when adding a caller or updating the pin.
 
 Infisical requires the approved caller IDs, owner ID, main branch, Production
 environment and **this reusable workflow at its pinned SHA**. App jobs cannot
