@@ -40,8 +40,17 @@ test('authentication diagnostics contain only provider indicators and claim matc
 
 test('only an owned repository slug can derive its protected site origin', () => {
   assert.equal(targetFor('tsilva/example-app').origin, origin);
+  assert.equal(targetFor('tsilva/example-app', true).origin, 'https://example-app-tsilvas-projects.vercel.app');
   assert.throws(() => targetFor('unrelated/example-app'));
+  assert.throws(() => targetFor('unrelated/example-app', true));
   assert.throws(() => targetFor('tsilva/example-app.example.org'));
+});
+
+test('using the Vercel alias confines the identity header to that alias', () => {
+  const alias = targetFor('tsilva/example-app', true).origin;
+  const headers = { accept: 'text/html' };
+  assert.deepEqual(requestHeaders(`${alias}/`, alias, headers, token), { ...headers, [trustedSourceHeader]: token });
+  assert.deepEqual(requestHeaders(`${origin}/`, alias, headers, token), headers);
 });
 
 test('the anonymous probe recognizes the Vercel SSO redirect and rejects public pages', () => {

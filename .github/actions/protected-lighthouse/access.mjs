@@ -1,9 +1,10 @@
 export const trustedSourceHeader = 'x-vercel-trusted-oidc-idp-token';
 
-export function targetFor(repository) {
+export function targetFor(repository, useVercelProductionAlias = false) {
   const caller = /^tsilva\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)$/.exec(repository);
   if (!caller) throw new Error('Invalid repository for protected Lighthouse.');
-  return new URL(`https://${caller[1]}.tsilva.eu/`);
+  const suffix = useVercelProductionAlias ? '-tsilvas-projects.vercel.app' : '.tsilva.eu';
+  return new URL(`https://${caller[1]}${suffix}/`);
 }
 
 export function requestHeaders(url, loadOrigin, headers, token) {

@@ -169,6 +169,11 @@ audit attaches its short-lived identity only to the same origin and reports
 three runs' category scores in GitHub Actions. Set `sample-timings: true` to
 include timings. The workflow does not upload Lighthouse reports or screenshots.
 
+Set `use-vercel-production-alias: true` when the repository's protected Vercel
+alias serves the same live deployment and the public edge challenges the audit.
+The audit measures the Vercel path and still requests the public site's OIDC
+audience. The identity header is confined to the audited Vercel origin.
+
 ## PyPI Trusted Publishing
 
 Keep the publishing job in the package repository's release workflow. Give it
