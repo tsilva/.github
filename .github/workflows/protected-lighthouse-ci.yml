@@ -1,0 +1,56 @@
+name: Protected Production Lighthouse
+
+on:
+  workflow_call:
+    inputs:
+      sample-timings:
+        description: Include timing measurements for each audit sample
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  audit:
+    name: Audit the protected Production site
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: .github/actions/protected-lighthouse
+    steps:
+      - name: Require an exact reusable workflow revision
+        id: source
+        working-directory: .
+        env:
+          # Older actionlint versions do not recognize GitHub's job.workflow_sha field.
+          WORKFLOW_SHA: ${{ fromJSON(toJSON(job)).workflow_sha }}
+        shell: bash
+        run: |
+          [[ "$WORKFLOW_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          printf 'sha=%s\n' "$WORKFLOW_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the reusable workflow's source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tsilva/.github
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install locked audit tooling
+        run: npm ci --no-fund --no-audit
+
+      - name: Audit the app with its Vercel Trusted Source identity
+        env:
+          SAMPLE_TIMINGS: ${{ inputs.sample-timings }}
+        run: node audit.mjs

@@ -1,0 +1,10 @@
+{
+  "name": "protected-production-lighthouse",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "lighthouse": "13.7.0",
+    "puppeteer-core": "26.0.0"
+  }
+}

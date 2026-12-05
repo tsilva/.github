@@ -18,6 +18,7 @@ production delivery.
 | `test.yml` | Install with uv and run pytest |
 | `node-pnpm-ci.yml` | Set up Node and pnpm, install from the lockfile, and run the caller's checks |
 | `dependency-review.yml` | Check introduced dependencies for high or critical vulnerabilities |
+| `locked-dependency-review.yml` | Scan tracked lockfiles for known vulnerabilities with OSV-Scanner |
 | `secret-scanning.yml` | Scan added commits or checked-out files for committed secrets |
 | `release.yml` | Compose testing with a GitHub release |
 | `create-release.yml` | Create a GitHub release without publishing a Python package |
@@ -28,6 +29,7 @@ production delivery.
 | `production-sentry-static-prebuilt.yml` | Build a Vercel artifact with Sentry error monitoring and release source maps for browser JavaScript |
 | `production-sentry-fleet-prebuilt.yml` | Build and stage a Vercel artifact, upload its encrypted source maps through the trusted Sentry reader, then promote the verified deployment |
 | `lighthouse-ci.yml` | Audit a live public page and publish representative Lighthouse scores |
+| `protected-lighthouse-ci.yml` | Audit protected Production pages using Vercel Trusted Sources and report category scores |
 
 The composite `check-version` action reads a static or Hatch-managed project version and reports whether its Git tag already exists.
 
