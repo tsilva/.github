@@ -1,0 +1,9 @@
+{
+  "name": "shared-node-npm-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "npm@11.20.0",
+  "scripts": {
+    "preinstall": "node -e 'process.exit(1)'"
+  }
+}

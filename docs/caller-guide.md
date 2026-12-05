@@ -66,6 +66,19 @@ The [test caller](../.github/workflows/test-shared-workflows.yml) runs
 from the proposed revision on pull requests. The Node fixture checks that
 the declared toolchain was installed and the locked workspace dependency is usable.
 
+## Node and npm CI
+
+Set `packageManager` to an exact `npm@X.Y.Z` version in `package.json` and commit
+`package-lock.json`. The `node-npm-ci.yml` workflow installs that npm version and
+runs `npm ci --ignore-scripts` before invoking the caller's composite action at
+`.github/actions/node-npm-checks/action.yml`. Define the repository's audits,
+lint, tests, and build in that action. Set `cache-dependency-path` to the
+repository-relative lockfile path to enable the npm download cache.
+
+Jobs with additional setup or browser checks can call the
+`setup-node-npm` composite action directly so the checks run on the same runner
+as their dependencies.
+
 ## Dependency review and secret scanning
 
 Call `dependency-review.yml@main` as a job from CI triggered by `pull_request`,
@@ -87,7 +100,11 @@ scan. Set `on: [push, pull_request]` on the caller to scan branch pushes and pul
 requests. The scanner uses the caller's commit range, falls back to reachable
 branch history if the previous push tip is unavailable, and scans checked-out
 files for other events. Pass `full_history: true` for an explicit full-history
-scan. The job summary reports file locations and rule names with matches withheld.
+scan or `current_files: true` to preserve a caller's existing snapshot scope
+and count-only output on every event. Callers with an existing reviewed fixture
+file can pass `reviewed_fixtures: true` to match fixtures by exact path, rule,
+and SHA-256 digest. Other summaries report file locations and rule names with
+matched content withheld.
 
 ```yaml
 jobs:
@@ -172,9 +189,12 @@ successful CI before a caller-owned Production sync. Preserve the caller's
 existing event condition and job dependencies, and grant `contents: read` and
 `actions: read`. The shared job verifies the exact current `main` commit against
 the latest main-push `ci.yml` run and exercises the caller's
-`.github/scripts/test_production_delivery.py`. It reads the repository identity
-from `.github/scripts/production-delivery.json` and requires no Production
-secrets or OIDC permission. The sync and promotion jobs keep their own checks.
+`.github/scripts/test_production_delivery.py` when the caller uses its own
+delivery boundary tests. Callers that delegate their delivery boundaries to the
+shared workflows can pass `verify-caller-boundaries: false`. The verifier then
+uses the GitHub runner's repository identity and checks the same exact-commit CI
+without checking out application code. The verifier uses the caller's read-only
+GitHub token. The sync and promotion jobs keep their own checks.
 
 The reusable `vercel-prebuilt.yml` workflow builds on a standard GitHub runner
 and stages the artifact without assigning production domains. It checks the

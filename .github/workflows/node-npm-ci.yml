@@ -1,0 +1,44 @@
+name: Node and npm CI
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version for this repository
+        required: true
+        type: string
+      working-directory:
+        description: Directory containing package.json and package-lock.json
+        type: string
+        default: .
+      cache-dependency-path:
+        description: Repository-relative package-lock.json path for the optional npm download cache
+        type: string
+        default: ""
+      timeout-minutes:
+        type: number
+        default: 15
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Node and npm checks
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node and npm
+        uses: $/.github/actions/setup-node-npm
+        with:
+          node-version: ${{ inputs.node-version }}
+          working-directory: ${{ inputs.working-directory }}
+          cache-dependency-path: ${{ inputs.cache-dependency-path }}
+
+      - name: Run repository checks
+        uses: ./.github/actions/node-npm-checks

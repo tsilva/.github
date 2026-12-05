@@ -1,0 +1,10 @@
+name: Verify Node and npm fixture
+description: Verify that the shared workflow installed the declared npm version.
+runs:
+  using: composite
+  steps:
+    - name: Check the toolchain
+      shell: bash
+      working-directory: .github/fixtures/node-npm
+      run: |
+        test "npm@$(npm --version)" = "$(node -p 'require("./package.json").packageManager')"
