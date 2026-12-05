@@ -95,6 +95,12 @@ jobs:
     uses: tsilva/.github/.github/workflows/dependency-review.yml@main
 ```
 
+Private repositories can call `locked-dependency-review.yml` when the GitHub
+Dependency Review API is unavailable. Use the same `contents: read` permission
+and pin the workflow to a reviewed commit SHA. It verifies the OSV-Scanner
+binary and scans the tracked pnpm, npm, uv, Yarn, and Bun lockfiles in the
+commit GitHub would test. Any reported vulnerability or scan error fails the job.
+
 Call `secret-scanning.yml@main` from a workflow in the repository you want to
 scan. Set `on: [push, pull_request]` on the caller to scan branch pushes and pull
 requests. The scanner uses the caller's commit range, falls back to reachable
@@ -144,6 +150,24 @@ Set `sample_timings: true` under `with` to log per-sample performance timings,
 main-thread work, and up to five long tasks and script CPU sources. Attribution
 uses first-party categories and third-party hostnames. It omits resource paths
 and query strings.
+
+### Protected Vercel sites
+
+Call `protected-lighthouse-ci.yml` at a reviewed commit SHA with
+`contents: read` and `id-token: write` on the calling job. Trigger it after a
+successful Production workflow run, or dispatch it manually on `main`. The
+workflow derives the Production origin from the repository slug.
+
+In Vercel, add a [Trusted Sources rule](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources)
+for the GitHub Actions issuer. Match the repository ID, `refs/heads/main`, the
+exact caller workflow, and the full SHA of the protected reusable workflow.
+Use the site's HTTPS origin as `aud` and select Production as the destination.
+When changing the workflow pin, update the matching Vercel rule as part of the rollout.
+
+An anonymous probe must encounter Deployment Protection. The authenticated
+audit attaches its short-lived identity only to the same origin and reports
+three runs' category scores in GitHub Actions. Set `sample-timings: true` to
+include timings. The workflow does not upload Lighthouse reports or screenshots.
 
 ## PyPI Trusted Publishing
 

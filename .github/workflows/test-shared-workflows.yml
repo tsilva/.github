@@ -29,6 +29,9 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
+      - name: Test protected Lighthouse origin scoping
+        run: node --test .github/actions/protected-lighthouse/access.test.mjs
+
       - name: Test browser monitoring and source-map preparation
         working-directory: .github/actions/sentry-browser-assets
         run: |
