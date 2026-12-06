@@ -1,6 +1,7 @@
 name: Dependency review
 
 on:
+  workflow_dispatch:
   workflow_call:
     inputs:
       timeout-minutes:
@@ -21,6 +22,7 @@ permissions:
 
 jobs:
   review:
+    if: github.event_name != 'workflow_dispatch' || github.repository != 'tsilva/.github' || github.ref == 'refs/heads/main'
     name: Review dependency changes
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout-minutes }}
@@ -29,6 +31,18 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'tsilva/.github' && 2 || 1 }}
+
+      - name: Resolve the first parent for a manual review of main
+        id: manual-base
+        if: github.event_name == 'workflow_dispatch' && github.repository == 'tsilva/.github'
+        env:
+          REVIEW_HEAD: ${{ github.sha }}
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVIEW_HEAD"
+          base="$(git rev-parse --verify HEAD^1)"
+          printf 'sha=%s\n' "$base" >> "$GITHUB_OUTPUT"
 
       - name: Review dependency changes
         uses: actions/dependency-review-action@v5.0.1
@@ -37,5 +51,5 @@ jobs:
           allow-ghsas: ${{ inputs.allow-ghsas }}
           fail-on-scopes: runtime, development, unknown
           retry-on-snapshot-warnings: true
-          base-ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          base-ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || steps.manual-base.outputs.sha }}
           head-ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}

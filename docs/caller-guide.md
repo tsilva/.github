@@ -86,6 +86,9 @@ Call `dependency-review.yml@main` as a job from CI triggered by `pull_request`,
 and fails on newly introduced high or critical advisories in runtime,
 development, or unclassified dependencies.
 
+Maintainers can run Dependency review manually on `tsilva/.github`'s `main`
+branch to compare its current commit with its first parent.
+
 Pass `timeout-minutes` if the caller needs a shorter limit than the default of
 360 minutes. Set `fail-on-moderate: true` to retain a moderate severity floor.
 Use `allow-ghsas` for a comma-separated list of reviewed advisory exceptions.
