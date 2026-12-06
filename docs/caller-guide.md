@@ -96,7 +96,32 @@ Set `locked-mode: true` for the established sequence that uses `--locked` and
 `uv.toml` for every command, installs all groups, and runs Ruff, pytest and
 pip-audit in that order. This mode handles those four commands as written.
 
+## Minimum runtime dependency checks
+
+Call [minimum-gymnasium-numpy](../.github/actions/minimum-gymnasium-numpy/action.yml)
+after creating the locked test environment. Pass the Gymnasium and NumPy
+version constraints used by the caller. The action installs the lowest
+compatible direct versions into `.venv` and reports the versions from that
+interpreter. Use `working-directory` when the project is in a subdirectory.
+If the caller builds a native extension between installation and reporting,
+set `operation` to `install`, build the extension, then call the action again
+with `report`. Run the existing environment contract tests after the
+report.
+
 ## Shared release and maintenance gates
+
+Use [check-version](../.github/actions/check-version/action.yml) after checking
+out the full tag history with Python 3.11 or newer available as `python`. It
+reads a static or Hatch-managed project version and returns `version`, `tag`, and
+`tag_exists`. Enable `check-remote-tag` if the caller also verifies an absent
+tag against `origin`.
+
+Use [verify-assets](../.github/actions/publish-github-package-release/verify-assets/action.yml)
+after publishing a macOS GitHub release. Pass the tag, exact build commit,
+and DMG filename. The action resolves the published tag, checks that the
+release is published, downloads the DMG and its SHA-256 manifest, and compares
+both with the validated candidate in `dist`. Keep release creation and
+caller-specific title and notes checks in the caller.
 
 Use `publish-github-package-release` in the GitHub Release job with
 `contents: write`. Pass the tag chosen by the caller. By default the action
@@ -299,6 +324,18 @@ with a Cloudflare Worker destination. For a shared prebuilt Vercel build, use
 `production-vercel-prebuilt.yml@main`. For releases that upload Sentry source
 maps, use the workflow below and keep the caller's CI gate and runtime sync
 ahead of the build.
+
+### Vercel projects without runtime key sync
+
+DeDrive, DemoSim, and EmbeddingViz use
+[production-vercel-project-check.yml](../.github/workflows/production-vercel-project-check.yml)
+at a reviewed full commit SHA before staging. The workflow rechecks
+exact-commit CI and verifies the Vercel team, project, and linked GitHub
+repository against the shared Sentry project register. It uses the Production
+environment and the existing `VERCEL_TOKEN`, with read-only requests to GitHub
+and Vercel. These callers have empty runtime key allowlists. This job uses
+no Infisical access and makes no environment-variable changes. The separate
+Sentry upload job keeps its existing credential route.
 
 ### Shared Sentry source-map uploads
 
