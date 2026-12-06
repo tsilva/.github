@@ -1,0 +1,22 @@
+name: Publish a GitHub package release
+description: Attach the package artifacts to a GitHub release tagged at the build commit.
+inputs:
+  tag:
+    description: Release tag selected by the caller's version checks.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Download the package artifacts from this run
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: python-package-${{ github.sha }}
+        path: dist/
+
+    - name: Publish the GitHub release at the build commit
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ inputs.tag }}
+      run: python3 "$GITHUB_ACTION_PATH/publish.py"

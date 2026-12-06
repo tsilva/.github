@@ -66,3 +66,16 @@ both archives, and store them for the existing release jobs. Set
 the existing upload decision if a caller validates packages even when no
 release is due. Keep trusted publication and any additional release checks
 in the caller workflow.
+
+## GitHub releases for Python packages
+
+Call `publish-github-package-release` from the package's existing GitHub
+release job with `contents: write`. Pass the tag from the job that built and
+uploaded `python-package-${{ github.sha }}`. The action downloads that artifact
+from the current run. It creates a missing tag at the build commit, checks the
+commit behind an existing tag, and publishes only when the tag matches. Keep
+the version checks, release conditions, and PyPI publishing job in the caller.
+
+If the GitHub release job fails after creating the tag, rerun failed jobs while
+the original artifacts are available. The action can reuse a tag at the build
+commit without moving it.
