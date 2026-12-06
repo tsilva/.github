@@ -92,6 +92,21 @@ Set `preflight-first: true` to validate the lock before installation and
 audit before lint and tests. Put any package build or project-specific smoke
 checks after the shared action.
 
+## Shared release and maintenance gates
+
+Use `release-secret-scan` in an existing release scan job to check out full
+history and run Gitleaks. Set the Gitleaks environment options on the action
+step when the caller already uses them.
+
+Use `locked-uv-review` for a uv repository that checks its seven-day
+lock policy, audits frozen dependencies, and validates source declarations.
+Check out the repository before calling this action.
+
+Use `dependabot-patch-automerge` in an existing opt-in auto-merge job
+guarded by the Dependabot pull request author and sender. Supply the existing
+repository token. The action requests squash auto-merge only for patch updates.
+Keep the trigger and job permissions in the caller.
+
 ## Dependency review and secret scanning
 
 Call `dependency-review.yml@main` as a job from CI triggered by `pull_request`,
