@@ -1,0 +1,14 @@
+name: Scan release source
+description: Check the release repository history with the pinned Gitleaks action.
+runs:
+  using: composite
+  steps:
+    - name: Check out complete history
+      env:
+        GITHUB_TOKEN: ""
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Scan repository history
+      uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e

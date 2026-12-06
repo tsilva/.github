@@ -1,0 +1,21 @@
+name: Queue Dependabot patch auto-merge
+description: Request squash auto-merge when Dependabot classifies the update as a patch.
+inputs:
+  github-token:
+    description: Repository token with the existing auto-merge permissions.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Read Dependabot metadata
+      id: metadata
+      uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      with:
+        github-token: ${{ inputs.github-token }}
+    - name: Queue eligible patch update
+      if: steps.metadata.outputs.update-type == 'version-update:semver-patch'
+      shell: bash
+      run: gh pr merge --auto --squash "$PR_URL"
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_URL: ${{ github.event.pull_request.html_url }}
