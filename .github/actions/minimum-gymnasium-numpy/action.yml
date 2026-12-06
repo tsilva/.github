@@ -1,0 +1,42 @@
+name: Check minimum Gymnasium and NumPy dependencies
+description: Install the lowest compatible direct versions into an existing uv test environment and report them.
+inputs:
+  gymnasium:
+    description: Version constraints for Gymnasium, such as >=1.1,<2.
+  numpy:
+    description: Version constraints for NumPy, such as >=1.26,<3.
+  working-directory:
+    description: Directory containing the locked test environment at .venv.
+    default: "."
+  operation:
+    description: Use install or report when a caller build needs to run between the two operations.
+    default: both
+runs:
+  using: composite
+  steps:
+    - name: Check minimum runtime dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        OPERATION: ${{ inputs.operation }}
+        GYMNASIUM_CONSTRAINTS: ${{ inputs.gymnasium }}
+        NUMPY_CONSTRAINTS: ${{ inputs.numpy }}
+      run: |
+        case "$OPERATION" in
+          both|install|report) ;;
+          *) echo 'Expected operation both, install or report.' >&2; exit 1 ;;
+        esac
+
+        if [[ "$OPERATION" != report ]]; then
+          test -n "$GYMNASIUM_CONSTRAINTS" && test -n "$NUMPY_CONSTRAINTS" || {
+            echo 'Both Gymnasium and NumPy constraints are required for installation.' >&2
+            exit 1
+          }
+          uv pip install --python .venv/bin/python --upgrade \
+            --resolution lowest-direct --only-binary numpy \
+            "gymnasium$GYMNASIUM_CONSTRAINTS" "numpy$NUMPY_CONSTRAINTS"
+        fi
+
+        if [[ "$OPERATION" != install ]]; then
+          .venv/bin/python -c "from importlib.metadata import version; print('gymnasium=' + version('gymnasium')); print('numpy=' + version('numpy'))"
+        fi

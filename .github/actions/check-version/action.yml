@@ -1,6 +1,11 @@
 name: Check Version
 description: Extract version from pyproject.toml and check if git tag exists
 
+inputs:
+  check-remote-tag:
+    description: Also query origin when the tag is absent from the local checkout.
+    default: "false"
+
 outputs:
   version:
     description: Version string from pyproject.toml
@@ -53,9 +58,22 @@ runs:
     - name: Check if tag exists
       id: check
       shell: bash
+      env:
+        RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        CHECK_REMOTE_TAG: ${{ inputs.check-remote-tag }}
       run: |
-        if git rev-parse "refs/tags/${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
+        ref="refs/tags/$RELEASE_TAG"
+        if git show-ref --verify --quiet "$ref"; then
           echo "exists=true" >> "$GITHUB_OUTPUT"
+        elif [[ "$CHECK_REMOTE_TAG" == true ]]; then
+          if git ls-remote --exit-code --tags origin "$ref" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [[ $? == 2 ]]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Could not verify the tag on origin." >&2
+            exit 1
+          fi
         else
           echo "exists=false" >> "$GITHUB_OUTPUT"
         fi

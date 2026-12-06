@@ -1,0 +1,10 @@
+name: Verify the pinned Vercel project
+description: Check the exact Production CI commit and the registered Vercel destination using read-only requests.
+runs:
+  using: composite
+  steps:
+    - name: Check Production CI and Vercel linkage
+      shell: bash
+      env:
+        VERIFIER: ${{ github.action_path }}/../verify_vercel_project.py
+      run: python3 -B "$VERIFIER"

@@ -1,0 +1,28 @@
+name: Verify published macOS release assets
+description: Verify the release tag and freshly downloaded DMG against the validated build.
+inputs:
+  tag:
+    description: Published GitHub release tag.
+    required: true
+  commit:
+    description: Full SHA of the commit that built the candidate.
+    required: true
+  asset:
+    description: DMG filename in the validated candidate and in the published GitHub release.
+    required: true
+  candidate-directory:
+    description: Directory containing the validated DMG and its SHA-256 manifest.
+    default: dist
+runs:
+  using: composite
+  steps:
+    - name: Compare published assets with the validated candidate
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ inputs.tag }}
+        BUILD_COMMIT: ${{ inputs.commit }}
+        RELEASE_ASSET: ${{ inputs.asset }}
+        CANDIDATE_DIRECTORY: ${{ inputs.candidate-directory }}
+        VERIFIER: ${{ github.action_path }}/../verify_assets.py
+      run: python3 -B "$VERIFIER"

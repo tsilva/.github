@@ -1,0 +1,27 @@
+name: Verify the pinned Vercel project
+
+on:
+  workflow_call:
+    secrets:
+      VERCEL_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    name: Verify the exact Production CI commit and Vercel project
+    if: >-
+      contains(fromJSON('["1172540229","1126848827","1228841811"]'), github.repository_id) &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: Production
+    steps:
+      - uses: $/.github/actions/production-delivery/verify-vercel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
