@@ -103,6 +103,11 @@ and pin the workflow to a reviewed commit SHA. It verifies the OSV-Scanner
 binary and scans the tracked pnpm, npm, uv, Yarn, and Bun lockfiles in the
 commit GitHub would test. Any reported vulnerability or scan error fails the job.
 
+A dependency-free root pnpm project can opt in with
+`allow-empty-pnpm-lockfile: true`. The workflow accepts an empty graph only
+when the sole supported lockfile and sole tracked package manifest both
+confirm the project declares no dependencies. Other graphs go to the scanner.
+
 Call `secret-scanning.yml@main` from a workflow in the repository you want to
 scan. Set `on: [push, pull_request]` on the caller to scan branch pushes and pull
 requests. The scanner uses the caller's commit range, falls back to reachable

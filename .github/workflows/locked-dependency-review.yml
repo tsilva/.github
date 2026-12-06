@@ -7,6 +7,10 @@ on:
         description: Maximum time for the review job
         type: number
         default: 10
+      allow-empty-pnpm-lockfile:
+        description: Accept a verified dependency-free root pnpm project
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +28,8 @@ jobs:
 
       - name: Scan tracked lockfiles for known vulnerabilities
         shell: bash
+        env:
+          ALLOW_EMPTY_PNPM_LOCKFILE: ${{ inputs.allow-empty-pnpm-lockfile }}
         run: |
           set -euo pipefail
           scanner="$RUNNER_TEMP/osv-scanner"
@@ -49,6 +55,28 @@ jobs:
             fi
             args+=("--lockfile=$lockfile")
           done
+          if [[ "$ALLOW_EMPTY_PNPM_LOCKFILE" == "true" && ${#lockfiles[@]} == 1 && "${lockfiles[0]}" == "pnpm-lock.yaml" ]]; then
+            git ls-files -z -- ':(glob)**/package.json' > "$RUNNER_TEMP/dependency-review-manifests"
+            mapfile -d '' -t manifests < "$RUNNER_TEMP/dependency-review-manifests"
+            if [[ ${#manifests[@]} == 1 && "${manifests[0]}" == "package.json" && -f package.json && ! -L package.json ]] &&
+               ruby -rjson -ryaml <<'RUBY'
+          manifest = JSON.parse(File.read('package.json'))
+          lock = YAML.safe_load(File.read('pnpm-lock.yaml'), aliases: false)
+          maps = %w[dependencies devDependencies peerDependencies optionalDependencies]
+          lists = %w[bundledDependencies bundleDependencies workspaces]
+          empty_manifest = maps.all? { |key| manifest.fetch(key, {}) == {} } &&
+            lists.all? { |key| manifest.fetch(key, []) == [] }
+          empty_lock = lock.fetch('lockfileVersion') == '9.0' &&
+            lock.fetch('importers') == { '.' => {} } &&
+            lock.fetch('packages', {}) == {} && lock.fetch('snapshots', {}) == {}
+          exit(empty_manifest && empty_lock ? 0 : 1)
+          RUBY
+            then
+              echo 'Verified a dependency-free pnpm lockfile and package manifest.'
+              exit 0
+            fi
+          fi
+
           # Keep the check independent of advisory exclusions in caller files.
           printf '# Use the OSV defaults.\n' > "$RUNNER_TEMP/dependency-review.toml"
           "$scanner" scan source --config "$RUNNER_TEMP/dependency-review.toml" "${args[@]}"
