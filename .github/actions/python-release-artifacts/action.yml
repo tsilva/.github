@@ -1,0 +1,61 @@
+name: Build Python release artifacts
+description: Build and verify a wheel and source distribution, then upload them for the release jobs.
+
+inputs:
+  ignore-uv-config:
+    description: Build without user or project uv configuration when the release already uses --no-config.
+    default: "false"
+  upload:
+    description: Store the verified artifacts for downstream release jobs.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Build package
+      shell: bash
+      env:
+        IGNORE_UV_CONFIG: ${{ inputs.ignore-uv-config }}
+      run: |
+        if [[ "$IGNORE_UV_CONFIG" == 'true' ]]; then
+          uv build --no-config
+        else
+          uv build
+        fi
+
+    - name: Verify the wheel and source distribution
+      shell: bash
+      run: |
+        python3 - <<'PYVERIFY'
+        from pathlib import Path
+        import tarfile
+        import zipfile
+
+        def artifact(pattern):
+            matches = list(Path("dist").glob(pattern))
+            if len(matches) != 1 or matches[0].is_symlink() or not matches[0].is_file():
+                raise SystemExit(f"Expected exactly one regular artifact matching {pattern}")
+            return matches[0]
+
+        wheel = artifact("*.whl")
+        with zipfile.ZipFile(wheel) as archive:
+            names = archive.namelist()
+            if not all(any(name.endswith(suffix) for name in names) for suffix in (".dist-info/WHEEL", ".dist-info/METADATA")):
+                raise SystemExit("Wheel metadata is missing")
+            if archive.testzip() is not None:
+                raise SystemExit("Wheel archive integrity check failed")
+
+        source = artifact("*.tar.gz")
+        with tarfile.open(source, "r:gz") as archive:
+            if not any(member.isfile() and member.name.count("/") == 1 and member.name.endswith("/PKG-INFO") for member in archive):
+                raise SystemExit("Source distribution metadata is missing")
+        PYVERIFY
+
+    - name: Store package artifacts
+      if: inputs.upload == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: python-package-${{ github.sha }}
+        path: dist/
+        if-no-files-found: error
+        retention-days: 1
