@@ -102,7 +102,8 @@ Use `publish-github-package-release` in the GitHub Release job with
 `contents: write`. Pass the tag chosen by the caller. By default the action
 downloads `python-package-${{ github.sha }}` and generates release notes. Use
 `asset-directory` and `notes-file` for an already-downloaded package bundle
-and caller-generated notes. Set `require-existing-tag: true` for tag-triggered
+and caller-generated notes. Pass `release-title-file` if the caller supplies
+an explicit title. Set `require-existing-tag: true` for tag-triggered
 releases. The action verifies that the remote tag points to the exact build
 commit before publishing and checks it again afterward.
 Pass `require-sdist: false` for packages whose release policy ships wheels

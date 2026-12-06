@@ -28,7 +28,7 @@ def tag_commit(repository, tag):
     return target['sha']
 
 
-def publish(repository, tag, build_commit, *, asset_directory='dist', notes_file='',
+def publish(repository, tag, build_commit, *, asset_directory='dist', notes_file='', release_title_file='',
             require_existing_tag=False, require_sdist=True, check_only=False):
     if not re.fullmatch(r'[0-9a-f]{40}', build_commit):
         raise SystemExit('Expected the full GitHub Actions build commit SHA.')
@@ -46,6 +46,15 @@ def publish(repository, tag, build_commit, *, asset_directory='dist', notes_file
     notes = Path(notes_file) if notes_file else None
     if notes and (notes.is_symlink() or not notes.is_file() or not notes.stat().st_size):
         raise SystemExit('Expected a nonempty regular file for the release notes.')
+
+    title = tag
+    if release_title_file:
+        title_path = Path(release_title_file)
+        if title_path.is_symlink() or not title_path.is_file():
+            raise SystemExit('Expected a regular file for the release title.')
+        title = title_path.read_text(encoding='utf-8').rstrip('\n')
+        if not title.strip():
+            raise SystemExit('Expected a nonempty release title.')
 
     current = tag_commit(repository, tag)
     if require_existing_tag and current is None:
@@ -69,7 +78,7 @@ def publish(repository, tag, build_commit, *, asset_directory='dist', notes_file
     notes_arguments = ['--notes-file', str(notes)] if notes else ['--generate-notes']
     subprocess.run([
         'gh', 'release', 'create', '--repo', f'github.com/{repository}', '--verify-tag',
-        '--target', build_commit, '--title', tag, *notes_arguments, '--', tag,
+        '--target', build_commit, '--title', title, *notes_arguments, '--', tag,
         *(str(path) for path in artifacts),
     ], check=True)
 
@@ -83,6 +92,7 @@ if __name__ == '__main__':
         os.environ['GITHUB_REPOSITORY'], os.environ['RELEASE_TAG'], os.environ['GITHUB_SHA'],
         asset_directory=os.environ.get('ASSET_DIRECTORY') or 'dist',
         notes_file=os.environ.get('NOTES_FILE', ''),
+        release_title_file=os.environ.get('RELEASE_TITLE_FILE', ''),
         require_existing_tag=os.environ.get('REQUIRE_EXISTING_TAG') == 'true',
         require_sdist=os.environ.get('REQUIRE_SDIST') != 'false',
         check_only=os.environ.get('CHECK_ONLY') == 'true',

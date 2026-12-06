@@ -31,6 +31,7 @@ class PackageReleaseTest(unittest.TestCase):
         self.mutations = []
         self.asset_directory = 'dist'
         self.notes_file = ''
+        self.release_title = TAG
         patch_api = patch.object(publish, 'api', side_effect=self.api)
         patch_run = patch.object(publish.subprocess, 'run', side_effect=self.command)
         patch_api.start()
@@ -63,7 +64,7 @@ class PackageReleaseTest(unittest.TestCase):
             notes_args = ['--notes-file', self.notes_file] if self.notes_file else ['--generate-notes']
             self.assertEqual(command, [
                 'gh', 'release', 'create', '--repo', f'github.com/{REPO}', '--verify-tag',
-                '--target', BUILD, '--title', TAG, *notes_args, '--', TAG,
+                '--target', BUILD, '--title', self.release_title, *notes_args, '--', TAG,
                 f'{self.asset_directory}/package-1.2.3-py3-none-any.whl',
                 f'{self.asset_directory}/package-1.2.3.tar.gz',
             ])
@@ -116,6 +117,19 @@ class PackageReleaseTest(unittest.TestCase):
         publish.publish(REPO, TAG, BUILD, asset_directory=self.asset_directory,
                         notes_file=self.notes_file, require_existing_tag=True)
         self.assertEqual(self.mutations, ['publish release'])
+
+    def test_uses_the_caller_supplied_release_title(self):
+        self.ref = self.reference(BUILD)
+        self.release_title = 'Reviewed package release'
+        Path('title.txt').write_text(self.release_title + '\n')
+        publish.publish(REPO, TAG, BUILD, release_title_file='title.txt', require_existing_tag=True)
+        self.assertEqual(self.mutations, ['publish release'])
+
+    def test_empty_title_fails_before_tag_creation(self):
+        Path('title.txt').write_text('\n')
+        with self.assertRaisesRegex(SystemExit, 'nonempty release title'):
+            publish.publish(REPO, TAG, BUILD, release_title_file='title.txt')
+        self.assertEqual(self.mutations, [])
 
     def test_existing_tag_policy_rejects_missing_tag_without_writes(self):
         with self.assertRaisesRegex(SystemExit, 'must already exist'):

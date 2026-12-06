@@ -8,6 +8,9 @@ inputs:
   asset-directory:
     description: Directory containing artifacts already downloaded by the caller.
     default: ""
+  release-title-file:
+    description: File containing the release title. Empty uses the tag as the title.
+    default: ""
   notes-file:
     description: Path to the generated release notes. Empty uses GitHub-generated notes.
     default: ""
@@ -38,6 +41,7 @@ runs:
         RELEASE_TAG: ${{ inputs.tag }}
         ASSET_DIRECTORY: ${{ inputs.asset-directory }}
         NOTES_FILE: ${{ inputs.notes-file }}
+        RELEASE_TITLE_FILE: ${{ inputs.release-title-file }}
         REQUIRE_EXISTING_TAG: ${{ inputs.require-existing-tag }}
         REQUIRE_SDIST: ${{ inputs.require-sdist }}
         CHECK_ONLY: ${{ inputs.check-only }}
