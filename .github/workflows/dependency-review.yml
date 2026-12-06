@@ -7,6 +7,14 @@ on:
         description: Maximum time for the review job
         type: number
         default: 360
+      fail-on-moderate:
+        description: Fail on moderate, high, and critical advisories
+        type: boolean
+        default: false
+      allow-ghsas:
+        description: Comma-separated advisory IDs for reviewed caller exceptions
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -25,7 +33,8 @@ jobs:
       - name: Review dependency changes
         uses: actions/dependency-review-action@v5.0.1
         with:
-          fail-on-severity: high
+          fail-on-severity: ${{ inputs.fail-on-moderate && 'moderate' || 'high' }}
+          allow-ghsas: ${{ inputs.allow-ghsas }}
           fail-on-scopes: runtime, development, unknown
           retry-on-snapshot-warnings: true
           base-ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
