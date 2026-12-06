@@ -87,7 +87,9 @@ and fails on newly introduced high or critical advisories in runtime,
 development, or unclassified dependencies.
 
 Pass `timeout-minutes` if the caller needs a shorter limit than the default of
-360 minutes.
+360 minutes. Set `fail-on-moderate: true` to retain a moderate severity floor.
+Use `allow-ghsas` for a comma-separated list of reviewed advisory exceptions.
+Record the reason for each exception in the caller workflow.
 
 ```yaml
 jobs:
