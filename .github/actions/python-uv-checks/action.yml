@@ -5,6 +5,12 @@ inputs:
   preflight-first:
     description: Validate the lock before installation and audit before lint and tests.
     default: "false"
+  install-extras:
+    description: Install all project extras instead of all dependency groups.
+    default: "false"
+  use-pip-audit:
+    description: Use the project's frozen pip-audit command for its existing audit policy.
+    default: "false"
   ruff-paths:
     description: Space-separated paths to check with Ruff.
     default: "."
@@ -22,7 +28,14 @@ runs:
 
     - name: Install the locked dependency graph
       shell: bash
-      run: uv sync --config-file uv.toml --frozen --all-groups
+      env:
+        INSTALL_EXTRAS: ${{ inputs.install-extras }}
+      run: |
+        if [[ "$INSTALL_EXTRAS" == 'true' ]]; then
+          uv sync --config-file uv.toml --frozen --all-extras
+        else
+          uv sync --config-file uv.toml --frozen --all-groups
+        fi
 
     - name: Validate the portable lock after installation
       if: inputs.preflight-first != 'true'
@@ -32,7 +45,14 @@ runs:
     - name: Audit the locked environment before tests
       if: inputs.preflight-first == 'true'
       shell: bash
-      run: uv audit --frozen
+      env:
+        USE_PIP_AUDIT: ${{ inputs.use-pip-audit }}
+      run: |
+        if [[ "$USE_PIP_AUDIT" == 'true' ]]; then
+          uv run --frozen pip-audit
+        else
+          uv audit --frozen
+        fi
 
     - name: Lint
       shell: bash
@@ -53,4 +73,11 @@ runs:
     - name: Audit the locked environment after tests
       if: inputs.preflight-first != 'true'
       shell: bash
-      run: uv audit --frozen
+      env:
+        USE_PIP_AUDIT: ${{ inputs.use-pip-audit }}
+      run: |
+        if [[ "$USE_PIP_AUDIT" == 'true' ]]; then
+          uv run --frozen pip-audit
+        else
+          uv audit --frozen
+        fi

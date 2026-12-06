@@ -29,3 +29,40 @@ When onboarding another workflow, add it to the verifier's workflow list. Review
 Keep the PyPI publish job in each package's top-level release workflow and maintain its existing `pypi` environment. Run builds in a job with read-only permissions. Download the built distributions in the publish job and call `pypa/gh-action-pypi-publish` directly with `id-token: write`. Reuse toolchain setup or standard build and artifact steps where the package's checks match.
 
 The `publish-pypi.yml` reusable workflow and the PyPI mode of `release.yml` are legacy entry points. [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/troubleshooting/#reusable-workflows-on-github) requires a top-level workflow. Existing GitHub-only release callers can continue using `publish_to_pypi: false`.
+
+## Site CI with a setup-node pnpm cache
+
+Use the `corepack-pnpm` composite after Node setup when a caller needs to keep
+the setup-node pnpm cache or explicitly activate the package's pnpm version.
+Pass the existing cache key paths and choose `prefer-offline` for callers that
+already use it. Leave `cache-dependency-path` empty to skip cache restoration.
+The composite always installs from a frozen lockfile with scripts disabled.
+
+## Lighthouse reports tied to a deployment
+
+Use the `deployment-lighthouse` composite in an existing read-only audit job
+when each sample must attest to the same deployment. Check out the successful
+Production workflow's exact commit, install locked dependencies, and pass the
+deployment ID from that workflow's run and attempt. The caller implements
+`scripts/lighthouse-ci.mjs`, including URL and deployment validation, scoring,
+and redaction before writing any file under `.internal/evidence/lighthouse-ci/`.
+Use `if: always()` on the composite and pass `job.status == 'success'` as `run-audit` so it
+can collect evidence after a failure. The action uploads those files to GitHub
+Actions for seven days.
+
+## Python CI with project extras
+
+If the existing CI job installs optional project extras and audits with
+`pip-audit`, set `install-extras` and `use-pip-audit` on `python-uv-checks`.
+Keep the caller's extras and audit tools in the frozen lockfile. A caller can
+continue running import checks and package builds after the shared steps.
+
+## Python release artifacts
+
+After the repository's version checks and uv setup, call
+`python-release-artifacts` to build a wheel and source distribution, validate
+both archives, and store them for the existing release jobs. Set
+`ignore-uv-config` for callers that already use `uv build --no-config`. Pass
+the existing upload decision if a caller validates packages even when no
+release is due. Keep trusted publication and any additional release checks
+in the caller workflow.

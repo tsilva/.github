@@ -1,0 +1,56 @@
+name: Install Corepack pnpm dependencies
+description: Activate the approved pnpm version and install the frozen lockfile without lifecycle scripts.
+inputs:
+  working-directory:
+    description: Package directory relative to the repository root
+    default: .
+  pnpm-version:
+    description: Exact pnpm version override for callers with an explicit CI version
+    default: ''
+  cache-dependency-path:
+    description: Optional newline-delimited repository paths for the setup-node pnpm cache
+    default: ''
+  prefer-offline:
+    description: Prefer packages already present in the pnpm store
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Enable pinned pnpm
+      shell: bash
+      env:
+        PNPM_VERSION: ${{ inputs.pnpm-version }}
+        PACKAGE_DIRECTORY: ${{ inputs.working-directory }}
+      run: |
+        corepack enable
+        if [[ -z "$PNPM_VERSION" ]]; then
+          PNPM_VERSION="$(jq -er '.packageManager' "$PACKAGE_DIRECTORY/package.json")"
+        fi
+        if [[ ! "$PNPM_VERSION" =~ ^pnpm@[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.+-]+)?$ ]]; then
+          echo 'Expected an exact pnpm version.' >&2
+          exit 1
+        fi
+        corepack prepare "$PNPM_VERSION" --activate
+
+    - name: Restore pnpm downloads
+      if: inputs.cache-dependency-path != ''
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        cache: pnpm
+        cache-dependency-path: ${{ inputs.cache-dependency-path }}
+
+    - name: Install from lockfile
+      shell: bash
+      env:
+        PACKAGE_DIRECTORY: ${{ inputs.working-directory }}
+        PREFER_OFFLINE: ${{ inputs.prefer-offline }}
+      run: |
+        args=(--frozen-lockfile --ignore-scripts)
+        if [[ "$PREFER_OFFLINE" == 'true' ]]; then
+          args+=(--prefer-offline)
+        fi
+        if [[ "$PACKAGE_DIRECTORY" != '.' ]]; then
+          pnpm --dir "$PACKAGE_DIRECTORY" install "${args[@]}"
+        else
+          pnpm install "${args[@]}"
+        fi
