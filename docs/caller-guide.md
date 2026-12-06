@@ -92,7 +92,23 @@ Set `preflight-first: true` to validate the lock before installation and
 audit before lint and tests. Put any package build or project-specific smoke
 checks after the shared action.
 
+Set `locked-mode: true` for the established sequence that uses `--locked` and
+`uv.toml` for every command, installs all groups, and runs Ruff, pytest and
+pip-audit in that order. This mode handles those four commands as written.
+
 ## Shared release and maintenance gates
+
+Use `publish-github-package-release` in the GitHub Release job with
+`contents: write`. Pass the tag chosen by the caller. By default the action
+downloads `python-package-${{ github.sha }}` and generates release notes. Use
+`asset-directory` and `notes-file` for an already-downloaded package bundle
+and caller-generated notes. Set `require-existing-tag: true` for tag-triggered
+releases. The action verifies that the remote tag points to the exact build
+commit before publishing and checks it again afterward.
+
+Use `check-only: true` with `contents: read` to validate release inputs
+without creating tags or releases. Keep PyPI and registry publishing in the
+calling repository.
 
 Use `release-secret-scan` in an existing release scan job to check out full
 history and run Gitleaks. Set the Gitleaks environment options on the action

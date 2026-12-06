@@ -29,6 +29,8 @@ class PackageReleaseTest(unittest.TestCase):
         self.competing_target = None
         self.fail_upload = False
         self.mutations = []
+        self.asset_directory = 'dist'
+        self.notes_file = ''
         patch_api = patch.object(publish, 'api', side_effect=self.api)
         patch_run = patch.object(publish.subprocess, 'run', side_effect=self.command)
         patch_api.start()
@@ -58,10 +60,12 @@ class PackageReleaseTest(unittest.TestCase):
             if self.competing_target:
                 return subprocess.CompletedProcess(command, 1)
         else:
+            notes_args = ['--notes-file', self.notes_file] if self.notes_file else ['--generate-notes']
             self.assertEqual(command, [
                 'gh', 'release', 'create', '--repo', f'github.com/{REPO}', '--verify-tag',
-                '--target', BUILD, '--title', TAG, '--generate-notes', '--', TAG,
-                'dist/package-1.2.3-py3-none-any.whl', 'dist/package-1.2.3.tar.gz',
+                '--target', BUILD, '--title', TAG, *notes_args, '--', TAG,
+                f'{self.asset_directory}/package-1.2.3-py3-none-any.whl',
+                f'{self.asset_directory}/package-1.2.3.tar.gz',
             ])
             self.mutations.append('publish release')
             if self.fail_upload:
@@ -102,6 +106,36 @@ class PackageReleaseTest(unittest.TestCase):
         self.fail_upload = False
         publish.publish(REPO, TAG, BUILD)
         self.assertEqual(self.mutations, ['create tag', 'publish release', 'publish release'])
+
+    def test_prepared_assets_and_notes_preserve_an_existing_tag(self):
+        self.ref = self.reference(TAG_OBJECT, 'tag')
+        self.asset_directory = 'release-assets'
+        self.notes_file = 'notes.md'
+        Path('dist').rename(self.asset_directory)
+        Path(self.notes_file).write_text('Reviewed notes')
+        publish.publish(REPO, TAG, BUILD, asset_directory=self.asset_directory,
+                        notes_file=self.notes_file, require_existing_tag=True)
+        self.assertEqual(self.mutations, ['publish release'])
+
+    def test_existing_tag_policy_rejects_missing_tag_without_writes(self):
+        with self.assertRaisesRegex(SystemExit, 'must already exist'):
+            publish.publish(REPO, TAG, BUILD, require_existing_tag=True)
+        self.assertEqual(self.mutations, [])
+
+    def test_missing_notes_fail_before_tag_creation(self):
+        with self.assertRaisesRegex(SystemExit, 'nonempty regular file'):
+            publish.publish(REPO, TAG, BUILD, notes_file='missing.md')
+        self.assertEqual(self.mutations, [])
+
+    def test_check_only_validates_without_creating_a_tag(self):
+        publish.publish(REPO, TAG, BUILD, check_only=True)
+        self.assertEqual(self.mutations, [])
+
+    def test_check_only_rejects_a_tag_for_another_commit(self):
+        self.ref = self.reference(OTHER)
+        with self.assertRaisesRegex(SystemExit, 'Expected tag target'):
+            publish.publish(REPO, TAG, BUILD, check_only=True)
+        self.assertEqual(self.mutations, [])
 
     def test_missing_artifact_fails_before_tag_creation(self):
         Path('dist/package-1.2.3.tar.gz').unlink()
