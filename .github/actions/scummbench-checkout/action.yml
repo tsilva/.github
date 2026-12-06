@@ -1,0 +1,7 @@
+name: Check out the pinned ScummBench commit
+description: Fetch ScummBench with a read-only token in the protected AgentSCUMM job
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/scummbench-checkout.py"

@@ -24,6 +24,9 @@ jobs:
       - name: Test exact GitHub package release tags
         run: python3 -B -m unittest discover -s .github/actions/publish-github-package-release -p 'test_*.py'
 
+      - name: Test the protected ScummBench checkout
+        run: python3 -B -m unittest discover -s .github/actions/scummbench-checkout -p 'test_*.py'
+
       - name: Test Production delivery credential boundaries
         run: python3 -B -m unittest discover -s .github/actions/production-delivery -p 'test_*.py'
 
@@ -56,6 +59,7 @@ jobs:
             -ignore 'specifying action "\$/\.github/actions/setup-node-pnpm" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/setup-node-npm" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/sentry-browser-assets" in invalid format because ref is missing' \
+            -ignore 'specifying action "\$/\.github/actions/scummbench-checkout" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/production-delivery(/(check-ci|prepare-next-sentry|promote-sentry))?" in invalid format because ref is missing'
 
   python-uv:
