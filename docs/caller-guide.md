@@ -105,6 +105,9 @@ downloads `python-package-${{ github.sha }}` and generates release notes. Use
 and caller-generated notes. Set `require-existing-tag: true` for tag-triggered
 releases. The action verifies that the remote tag points to the exact build
 commit before publishing and checks it again afterward.
+Pass `require-sdist: false` for packages whose release policy ships wheels
+without a source distribution. This option still requires a wheel and checks
+all included files.
 
 Use `check-only: true` with `contents: read` to validate release inputs
 without creating tags or releases. Keep PyPI and registry publishing in the

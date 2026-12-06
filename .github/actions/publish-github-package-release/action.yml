@@ -14,6 +14,9 @@ inputs:
   require-existing-tag:
     description: Require the caller's existing tag at the build commit.
     default: "false"
+  require-sdist:
+    description: Require a source distribution in addition to a wheel.
+    default: "true"
   check-only:
     description: Validate artifacts, notes and tag state without writing to GitHub.
     default: "false"
@@ -36,5 +39,6 @@ runs:
         ASSET_DIRECTORY: ${{ inputs.asset-directory }}
         NOTES_FILE: ${{ inputs.notes-file }}
         REQUIRE_EXISTING_TAG: ${{ inputs.require-existing-tag }}
+        REQUIRE_SDIST: ${{ inputs.require-sdist }}
         CHECK_ONLY: ${{ inputs.check-only }}
       run: python3 "$GITHUB_ACTION_PATH/publish.py"

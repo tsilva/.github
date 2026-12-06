@@ -137,6 +137,19 @@ class PackageReleaseTest(unittest.TestCase):
             publish.publish(REPO, TAG, BUILD, check_only=True)
         self.assertEqual(self.mutations, [])
 
+    def test_check_only_accepts_a_wheel_and_parity_evidence_without_sdist(self):
+        Path('dist/package-1.2.3.tar.gz').unlink()
+        Path('dist/parity-exact.json').write_text('{}')
+        self.ref = self.reference(BUILD)
+        publish.publish(REPO, TAG, BUILD, require_sdist=False, require_existing_tag=True, check_only=True)
+        self.assertEqual(self.mutations, [])
+
+    def test_wheel_is_required_even_without_an_sdist(self):
+        Path('dist/package-1.2.3-py3-none-any.whl').unlink()
+        with self.assertRaisesRegex(SystemExit, 'including a wheel'):
+            publish.publish(REPO, TAG, BUILD, require_sdist=False, check_only=True)
+        self.assertEqual(self.mutations, [])
+
     def test_missing_artifact_fails_before_tag_creation(self):
         Path('dist/package-1.2.3.tar.gz').unlink()
         with self.assertRaisesRegex(SystemExit, 'Expected regular package files'):

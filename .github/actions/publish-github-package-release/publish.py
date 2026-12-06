@@ -29,7 +29,7 @@ def tag_commit(repository, tag):
 
 
 def publish(repository, tag, build_commit, *, asset_directory='dist', notes_file='',
-            require_existing_tag=False, check_only=False):
+            require_existing_tag=False, require_sdist=True, check_only=False):
     if not re.fullmatch(r'[0-9a-f]{40}', build_commit):
         raise SystemExit('Expected the full GitHub Actions build commit SHA.')
     subprocess.run(['git', 'check-ref-format', f'refs/tags/{tag}'], check=True)
@@ -39,8 +39,9 @@ def publish(repository, tag, build_commit, *, asset_directory='dist', notes_file
     artifacts = sorted(item for item in directory.glob('*') if not item.name.startswith('.'))
     if (not artifacts or any(not item.is_file() or item.is_symlink() for item in artifacts)
             or not any(item.suffix == '.whl' for item in artifacts)
-            or not any(item.name.endswith('.tar.gz') for item in artifacts)):
-        raise SystemExit('Expected regular package files including a wheel and source distribution.')
+            or (require_sdist and not any(item.name.endswith('.tar.gz') for item in artifacts))):
+        expected = 'a wheel and source distribution' if require_sdist else 'a wheel'
+        raise SystemExit(f'Expected regular package files including {expected}.')
 
     notes = Path(notes_file) if notes_file else None
     if notes and (notes.is_symlink() or not notes.is_file() or not notes.stat().st_size):
@@ -83,5 +84,6 @@ if __name__ == '__main__':
         asset_directory=os.environ.get('ASSET_DIRECTORY') or 'dist',
         notes_file=os.environ.get('NOTES_FILE', ''),
         require_existing_tag=os.environ.get('REQUIRE_EXISTING_TAG') == 'true',
+        require_sdist=os.environ.get('REQUIRE_SDIST') != 'false',
         check_only=os.environ.get('CHECK_ONLY') == 'true',
     )
