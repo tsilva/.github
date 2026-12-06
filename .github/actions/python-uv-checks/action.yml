@@ -2,6 +2,9 @@ name: Python and uv checks
 description: Validate, install, audit, lint, and test a frozen uv project.
 
 inputs:
+  locked-mode:
+    description: Run the existing strict uv sequence with uv.toml, all groups and pip-audit.
+    default: "false"
   preflight-first:
     description: Validate the lock before installation and audit before lint and tests.
     default: "false"
@@ -21,12 +24,22 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Check the project with strict uv lock enforcement
+      if: inputs.locked-mode == 'true'
+      shell: bash
+      run: |
+        uv sync --locked --all-groups --config-file uv.toml
+        uv run --locked --config-file uv.toml ruff check .
+        uv run --locked --config-file uv.toml pytest -q
+        uv run --locked --config-file uv.toml pip-audit
+
     - name: Validate the portable lock before installation
-      if: inputs.preflight-first == 'true'
+      if: inputs.locked-mode != 'true' && inputs.preflight-first == 'true'
       shell: bash
       run: uv lock --config-file uv.toml --check
 
     - name: Install the locked dependency graph
+      if: inputs.locked-mode != 'true'
       shell: bash
       env:
         INSTALL_EXTRAS: ${{ inputs.install-extras }}
@@ -38,12 +51,12 @@ runs:
         fi
 
     - name: Validate the portable lock after installation
-      if: inputs.preflight-first != 'true'
+      if: inputs.locked-mode != 'true' && inputs.preflight-first != 'true'
       shell: bash
       run: uv lock --config-file uv.toml --check
 
     - name: Audit the locked environment before tests
-      if: inputs.preflight-first == 'true'
+      if: inputs.locked-mode != 'true' && inputs.preflight-first == 'true'
       shell: bash
       env:
         USE_PIP_AUDIT: ${{ inputs.use-pip-audit }}
@@ -55,6 +68,7 @@ runs:
         fi
 
     - name: Lint
+      if: inputs.locked-mode != 'true'
       shell: bash
       env:
         RUFF_PATHS: ${{ inputs.ruff-paths }}
@@ -63,6 +77,7 @@ runs:
         uv run --frozen ruff check "${paths[@]}"
 
     - name: Test
+      if: inputs.locked-mode != 'true'
       shell: bash
       env:
         PYTEST_PATHS: ${{ inputs.pytest-paths }}
@@ -71,7 +86,7 @@ runs:
         uv run --frozen pytest "${paths[@]}" -q
 
     - name: Audit the locked environment after tests
-      if: inputs.preflight-first != 'true'
+      if: inputs.locked-mode != 'true' && inputs.preflight-first != 'true'
       shell: bash
       env:
         USE_PIP_AUDIT: ${{ inputs.use-pip-audit }}
