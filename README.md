@@ -50,6 +50,7 @@ Keep the PyPI Trusted Publishing job in the package's own release workflow.
 - [Maintaining shared workflows and pins](docs/workflow-maintenance.md)
 - [Lighthouse audits](docs/caller-guide.md#lighthouse-ci)
 - [Python and uv setup](docs/caller-guide.md#python-and-uv-setup)
+- [Locked Python checks](docs/caller-guide.md#locked-python-checks)
 - [Node and pnpm CI](docs/caller-guide.md#node-and-pnpm-ci)
 - [Dependency review and secret scanning](docs/caller-guide.md#dependency-review-and-secret-scanning)
 - [Trusted production delivery](docs/caller-guide.md#trusted-production-delivery)

@@ -79,6 +79,19 @@ Jobs with additional setup or browser checks can call the
 `setup-node-npm` composite action directly so the checks run on the same runner
 as their dependencies.
 
+## Locked Python checks
+
+Use the `python-uv-checks` composite action in an existing CI job after
+checking out the repository and setting up Python and uv. It checks the
+portable lock with `uv.toml`, installs all groups with the frozen lock,
+runs Ruff and pytest, and audits the locked environment.
+
+Ruff checks the current directory and pytest uses normal discovery by default.
+Pass `ruff-paths` or `pytest-paths` for space-separated repository paths.
+Set `preflight-first: true` to validate the lock before installation and
+audit before lint and tests. Put any package build or project-specific smoke
+checks after the shared action.
+
 ## Dependency review and secret scanning
 
 Call `dependency-review.yml@main` as a job from CI triggered by `pull_request`,

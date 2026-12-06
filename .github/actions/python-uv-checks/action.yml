@@ -1,0 +1,56 @@
+name: Python and uv checks
+description: Validate, install, audit, lint, and test a frozen uv project.
+
+inputs:
+  preflight-first:
+    description: Validate the lock before installation and audit before lint and tests.
+    default: "false"
+  ruff-paths:
+    description: Space-separated paths to check with Ruff.
+    default: "."
+  pytest-paths:
+    description: Space-separated paths to test. Leave empty for pytest discovery.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Validate the portable lock before installation
+      if: inputs.preflight-first == 'true'
+      shell: bash
+      run: uv lock --config-file uv.toml --check
+
+    - name: Install the locked dependency graph
+      shell: bash
+      run: uv sync --config-file uv.toml --frozen --all-groups
+
+    - name: Validate the portable lock after installation
+      if: inputs.preflight-first != 'true'
+      shell: bash
+      run: uv lock --config-file uv.toml --check
+
+    - name: Audit the locked environment before tests
+      if: inputs.preflight-first == 'true'
+      shell: bash
+      run: uv audit --frozen
+
+    - name: Lint
+      shell: bash
+      env:
+        RUFF_PATHS: ${{ inputs.ruff-paths }}
+      run: |
+        read -r -a paths <<< "$RUFF_PATHS"
+        uv run --frozen ruff check "${paths[@]}"
+
+    - name: Test
+      shell: bash
+      env:
+        PYTEST_PATHS: ${{ inputs.pytest-paths }}
+      run: |
+        read -r -a paths <<< "$PYTEST_PATHS"
+        uv run --frozen pytest "${paths[@]}" -q
+
+    - name: Audit the locked environment after tests
+      if: inputs.preflight-first != 'true'
+      shell: bash
+      run: uv audit --frozen
