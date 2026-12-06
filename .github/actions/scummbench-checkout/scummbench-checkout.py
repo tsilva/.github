@@ -1,4 +1,4 @@
-"""Draft for the pinned, owner-reviewed AgentSCUMM CI workflow."""
+"""Fetch the pinned ScummBench commit in an owner-reviewed AgentSCUMM run."""
 
 import base64
 import hashlib
@@ -9,7 +9,6 @@ import re
 import subprocess
 import tempfile
 import time
-import urllib.parse
 import urllib.request
 
 AGENTSCUMM = "tsilva/agentscumm"
@@ -18,18 +17,9 @@ OWNER_ID = 26742
 SCUMMBENCH = "tsilva/scummbench"
 SCUMMBENCH_ID = 1453828526
 SCUMMBENCH_COMMIT = "8b7473d19cd3cf2c75c9d1a09f7e33b8dfc4cb7d"
-ENVIRONMENT = "scummbench-ci"
-SUBJECT = f"repo:tsilva@{OWNER_ID}/agentscumm@{AGENTSCUMM_ID}:environment:{ENVIRONMENT}"
-INFISICAL = "https://app.infisical.com"
 GITHUB = "https://api.github.com"
-ISSUER = "https://token.actions.githubusercontent.com"
-KEY_NAME = "SCUMMBENCH_CI_GITHUB_APP_KEY"
-KEY_ENV = "ci"
-KEY_PATH = "/github/agentscumm"
-CALLER = AGENTSCUMM + "/.github/workflows/ci.yml@"
-SHARED = "tsilva/.github/.github/workflows/agentscumm-ci.yml@"
+KEY_ENV = "SCUMMBENCH_CI_GITHUB_APP_KEY"
 FULL_SHA = re.compile(r"[a-f0-9]{40}")
-UUID = re.compile(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
 
 
 class CheckoutError(Exception):
@@ -48,8 +38,8 @@ def github_id(value):
     return int(text)
 
 
-def run_context(env, event):
-    """Check GitHub's immutable identifiers before asking for an identity token."""
+def verify_run_context(env, event):
+    """Require the owner and the expected AgentSCUMM repository and refs."""
     if (
         env.get("GITHUB_REPOSITORY") != AGENTSCUMM
         or event.get("repository", {}).get("id") != AGENTSCUMM_ID
@@ -61,110 +51,38 @@ def run_context(env, event):
 
     name = env.get("GITHUB_EVENT_NAME")
     if name == "push" and env.get("GITHUB_REF") == "refs/heads/main":
-        ref = "refs/heads/main"
-    elif name == "pull_request":
-        pr = event.get("pull_request", {})
-        ref = f"refs/pull/{github_id(event.get('number', ''))}/merge"
-        if (
-            pr.get("base", {}).get("ref") != "main"
-            or (pr.get("base", {}).get("repo") or {}).get("id") != AGENTSCUMM_ID
-            or (pr.get("head", {}).get("repo") or {}).get("id") != AGENTSCUMM_ID
-            or pr.get("user", {}).get("id") != OWNER_ID
-            or env.get("GITHUB_REF") != ref
-        ):
-            raise CheckoutError("Private integration requires an owner-authored same-repo PR to main.")
-    else:
+        return
+    if name != "pull_request":
         raise CheckoutError("This event cannot read the private ScummBench checkout.")
-    return name, ref, env["GITHUB_SHA"]
 
-
-def verify_claims(claims, context, now):
-    event, ref, sha = context
-    expected = {
-        "iss": ISSUER,
-        "aud": INFISICAL,
-        "sub": SUBJECT,
-        "repository_id": str(AGENTSCUMM_ID),
-        "repository_owner_id": str(OWNER_ID),
-        "actor_id": str(OWNER_ID),
-        "event_name": event,
-        "ref": ref,
-        "sha": sha,
-        "environment": ENVIRONMENT,
-    }
-    trusted_ref = claims.get("job_workflow_ref", "")
+    pr = event.get("pull_request", {})
+    ref = f"refs/pull/{github_id(event.get('number', ''))}/merge"
     if (
-        any(claims.get(k) != v for k, v in expected.items())
-        or claims.get("workflow_ref") not in {CALLER + ref, CALLER + "refs/heads/main"}
-        or not trusted_ref.startswith(SHARED)
-        or not FULL_SHA.fullmatch(trusted_ref.removeprefix(SHARED))
-        or not now < claims.get("exp", 0) <= now + 900
+        pr.get("base", {}).get("ref") != "main"
+        or (pr.get("base", {}).get("repo") or {}).get("id") != AGENTSCUMM_ID
+        or (pr.get("head", {}).get("repo") or {}).get("id") != AGENTSCUMM_ID
+        or pr.get("user", {}).get("id") != OWNER_ID
+        or env.get("GITHUB_REF") != ref
     ):
-        raise CheckoutError("GitHub OIDC claims do not identify the reviewed checkout job.")
+        raise CheckoutError("Private integration requires an owner-authored same-repo PR to main.")
 
 
 def request(method, url, bearer, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
-    headers = {"Accept": "application/json", "User-Agent": "AgentSCUMM-ScummBench-CI"}
-    if bearer:
-        headers["Authorization"] = "Bearer " + bearer
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": "Bearer " + bearer,
+        "User-Agent": "AgentSCUMM-ScummBench-CI",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
     if data:
         headers["Content-Type"] = "application/json"
-    if urllib.parse.urlsplit(url).hostname == "api.github.com":
-        headers["Accept"] = "application/vnd.github+json"
-        headers["X-GitHub-Api-Version"] = "2022-11-28"
     ask = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.build_opener(NoRedirect()).open(ask, timeout=30) as reply:
             return {} if reply.status == 204 else json.loads(reply.read(1_048_576))
     except (OSError, ValueError):
         raise CheckoutError("The approved checkout service request failed.") from None
-
-
-def identity_token(env, context, http):
-    endpoint = urllib.parse.urlsplit(env["ACTIONS_ID_TOKEN_REQUEST_URL"])
-    if (
-        endpoint.scheme != "https"
-        or not (endpoint.hostname or "").endswith(".actions.githubusercontent.com")
-        or endpoint.username is not None
-        or endpoint.password is not None
-        or endpoint.port not in (443, None)
-        or endpoint.fragment
-    ):
-        raise CheckoutError("Unexpected GitHub OIDC endpoint.")
-    query = urllib.parse.parse_qsl(endpoint.query, keep_blank_values=True)
-    if any(key == "audience" for key, _ in query):
-        raise CheckoutError("Unexpected GitHub OIDC audience override.")
-    query.append(("audience", INFISICAL))
-    url = urllib.parse.urlunsplit(endpoint._replace(query=urllib.parse.urlencode(query)))
-    jwt = http("GET", url, env["ACTIONS_ID_TOKEN_REQUEST_TOKEN"])["value"]
-    _, claims, _ = jwt.split(".")
-    decoded = base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4))
-    verify_claims(json.loads(decoded), context, time.time())
-    return jwt
-
-
-def read_signing_key(env, jwt, http):
-    identity = env["SCUMMBENCH_CI_IDENTITY_ID"]
-    project = env["SCUMMBENCH_CI_PROJECT_ID"]
-    if not UUID.fullmatch(identity) or not UUID.fullmatch(project):
-        raise CheckoutError("The dedicated Infisical configuration is incomplete.")
-    # Infisical must independently enforce the exact full shared workflow SHA.
-    result = http("POST", INFISICAL + "/api/v1/auth/oidc-auth/login", "",
-                  {"identityId": identity, "jwt": jwt})
-    query = urllib.parse.urlencode({
-        "projectId": project, "environment": KEY_ENV, "secretPath": KEY_PATH,
-        "type": "shared", "viewSecretValue": "true", "includeImports": "false",
-        "expandSecretReferences": "false",
-    })
-    secret = http("GET", f"{INFISICAL}/api/v4/secrets/{KEY_NAME}?{query}", result["accessToken"])["secret"]
-    if (
-        secret.get("secretKey") != KEY_NAME or secret.get("workspace") != project
-        or secret.get("environment") != KEY_ENV or secret.get("type") != "shared"
-        or not isinstance(secret.get("secretValue"), str)
-    ):
-        raise CheckoutError("Infisical returned an unexpected signing key.")
-    return secret["secretValue"].encode()
 
 
 def base64url(value):
@@ -221,7 +139,7 @@ def fetch_private_commit(token, dest):
         raise CheckoutError("The private checkout destination must be empty.")
     clean = {k: v for k, v in os.environ.items()
              if not k.startswith(("GIT_", "ACTIONS_ID_TOKEN_REQUEST_"))
-             and k not in {"GH_TOKEN", "GITHUB_TOKEN"}}
+             and k not in {"GH_TOKEN", "GITHUB_TOKEN", KEY_ENV}}
     clean.update({
         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0",
     })
@@ -245,14 +163,13 @@ def fetch_private_commit(token, dest):
         raise CheckoutError("ScummBench did not resolve to the pinned commit.")
 
 
-def prepare(env, event, *, http=request, signer=sign_app_jwt, fetch=fetch_private_commit):
-    context = run_context(env, event)
-    jwt = identity_token(env, context, http)
-    # Infisical verifies the signature and the exact reusable-workflow SHA.
-    key = read_signing_key(env, jwt, http)
+def prepare(env, event, key, *, http=request, signer=sign_app_jwt, fetch=fetch_private_commit):
+    verify_run_context(env, event)
+    if not key:
+        raise CheckoutError("The protected environment signing key is missing.")
     with tempfile.TemporaryDirectory(dir=env["RUNNER_TEMP"]) as td:
         response = mint_checkout_token(env, key, Path(td), http, signer)
-    del key, jwt
+    del key
     token = response["token"]
     try:
         verify_installation_scope(response)
@@ -263,7 +180,8 @@ def prepare(env, event, *, http=request, signer=sign_app_jwt, fetch=fetch_privat
 
 if __name__ == "__main__":
     try:
-        prepare(os.environ, json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
+        prepare(os.environ, json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()),
+                os.environ.pop(KEY_ENV, "").encode())
     except (CheckoutError, AttributeError, KeyError, ValueError, TypeError, IndexError, OSError,
             subprocess.SubprocessError):
         raise SystemExit("Protected ScummBench checkout failed. No checkout credential or private source was logged.") from None

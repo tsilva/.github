@@ -2,6 +2,10 @@ name: AgentSCUMM protected integration
 
 on:
   workflow_call:
+    secrets:
+      SCUMMBENCH_CI_GITHUB_APP_KEY:
+        description: The authorized App signing key in the caller's scummbench-ci environment.
+        required: true
 
 permissions:
   contents: read
@@ -24,13 +28,24 @@ jobs:
     environment: scummbench-ci
     permissions:
       contents: read
-      id-token: write
     steps:
+      - name: Verify the reviewed workflow revision
+        shell: bash
+        env:
+          APPROVED_WORKFLOW_SHA: ${{ vars.SCUMMBENCH_CI_WORKFLOW_SHA }}
+          # actionlint 1.7.12 predates the workflow identity fields in the job context.
+          RUNNING_WORKFLOW_SHA: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          RUNNING_WORKFLOW_REPOSITORY: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          RUNNING_WORKFLOW_PATH: ${{ fromJSON(toJSON(job)).workflow_file_path }}
+        run: |
+          [[ "$APPROVED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$RUNNING_WORKFLOW_SHA" = "$APPROVED_WORKFLOW_SHA"
+          test "$RUNNING_WORKFLOW_REPOSITORY" = "tsilva/.github"
+          test "$RUNNING_WORKFLOW_PATH" = ".github/workflows/agentscumm-ci.yml"
       - name: Check out only the pinned ScummBench gateway
         uses: $/.github/actions/scummbench-checkout
         env:
-          SCUMMBENCH_CI_IDENTITY_ID: ${{ vars.SCUMMBENCH_CI_IDENTITY_ID }}
-          SCUMMBENCH_CI_PROJECT_ID: ${{ vars.SCUMMBENCH_CI_PROJECT_ID }}
+          SCUMMBENCH_CI_GITHUB_APP_KEY: ${{ secrets.SCUMMBENCH_CI_GITHUB_APP_KEY }}
           SCUMMBENCH_CI_APP_ID: ${{ vars.SCUMMBENCH_CI_APP_ID }}
           SCUMMBENCH_CI_INSTALLATION_ID: ${{ vars.SCUMMBENCH_CI_INSTALLATION_ID }}
           SCUMMBENCH_CI_APP_FINGERPRINT: ${{ vars.SCUMMBENCH_CI_APP_FINGERPRINT }}
@@ -78,7 +93,6 @@ jobs:
       - name: Check syntax, audit the lockfile and run tests
         working-directory: agentscumm
         run: |
-          unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
           log=$(mktemp "$RUNNER_TEMP/agentscumm-tests.XXXXXX")
           trap 'rm -f -- "$log"' EXIT
           if ! pnpm check >"$log" 2>&1; then
