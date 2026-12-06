@@ -1,0 +1,100 @@
+name: AgentSCUMM protected integration
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    if: >-
+      github.repository_id == '1437490232' &&
+      github.repository_owner_id == '26742' &&
+      github.actor_id == '26742' &&
+      (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'pull_request' &&
+         github.base_ref == 'main' &&
+         github.event.pull_request.head.repo.id == 1437490232 &&
+         github.event.pull_request.user.id == 26742)
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: scummbench-ci
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out only the pinned ScummBench gateway
+        uses: $/.github/actions/scummbench-checkout
+        env:
+          SCUMMBENCH_CI_IDENTITY_ID: ${{ vars.SCUMMBENCH_CI_IDENTITY_ID }}
+          SCUMMBENCH_CI_PROJECT_ID: ${{ vars.SCUMMBENCH_CI_PROJECT_ID }}
+          SCUMMBENCH_CI_APP_ID: ${{ vars.SCUMMBENCH_CI_APP_ID }}
+          SCUMMBENCH_CI_INSTALLATION_ID: ${{ vars.SCUMMBENCH_CI_INSTALLATION_ID }}
+          SCUMMBENCH_CI_APP_FINGERPRINT: ${{ vars.SCUMMBENCH_CI_APP_FINGERPRINT }}
+      - name: Check out AgentSCUMM
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: agentscumm
+          persist-credentials: false
+      - name: Check out the ScummWEB backbone
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tsilva/scummweb
+          ref: c499e244e5cf9a5691714a670e470aef7e03e4ff
+          path: scummweb
+          sparse-checkout: |
+            agent-backbone
+            scripts
+            patches/dependencies
+          persist-credentials: false
+      - name: Install AgentSCUMM dependencies
+        uses: tsilva/.github/.github/actions/setup-node-pnpm@c337e3e7ba08df069c2d8ec79c824792d9f0bccf
+        with:
+          working-directory: agentscumm
+          cache-dependency-path: agentscumm/pnpm-lock.yaml
+      - name: Install ScummWEB backbone dependencies
+        uses: tsilva/.github/.github/actions/setup-node-pnpm@c337e3e7ba08df069c2d8ec79c824792d9f0bccf
+        with:
+          working-directory: scummweb
+          workspace-filters: scummweb-agent-backbone
+          cache-dependency-path: scummweb/pnpm-lock.yaml
+      - name: Set up the gateway CLI and offline test journals
+        run: |
+          install -d "$RUNNER_TEMP/scummbench-bin" "$RUNNER_TEMP/scummbench-runs"
+          printf '#!/bin/bash\nPYTHONPATH=%q SCUMMBENCH_RUNS_DIR=%q exec python3 -c %q "$@"\n' \
+            "$GITHUB_WORKSPACE/scummbench/python" "$RUNNER_TEMP/scummbench-runs" \
+            'from scummbench.cli import main; main()' > "$RUNNER_TEMP/scummbench-bin/scummbench"
+          chmod +x "$RUNNER_TEMP/scummbench-bin/scummbench"
+          echo "$RUNNER_TEMP/scummbench-bin" >> "$GITHUB_PATH"
+      - name: Install the AgentSCUMM headless test browser
+        working-directory: agentscumm
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Install the ScummWEB headless test browser
+        working-directory: scummweb
+        run: pnpm --filter scummweb-agent-backbone exec playwright-core install --only-shell chromium
+      - name: Check syntax, audit the lockfile and run tests
+        working-directory: agentscumm
+        run: |
+          unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+          log=$(mktemp "$RUNNER_TEMP/agentscumm-tests.XXXXXX")
+          trap 'rm -f -- "$log"' EXIT
+          if ! pnpm check >"$log" 2>&1; then
+            echo "::error::AgentSCUMM syntax checks failed. Reproduce in an authorized checkout."
+            exit 1
+          fi
+          if ! pnpm audit >>"$log" 2>&1; then
+            echo "::error::AgentSCUMM lockfile audit failed. Reproduce in an authorized checkout."
+            exit 1
+          fi
+          if ! pnpm test >>"$log" 2>&1; then
+            echo "::error::Private integration tests failed. Reproduce in an authorized checkout."
+            exit 1
+          fi
+          echo "AgentSCUMM tests passed."
+      - name: Remove the private checkout before post-job actions
+        if: always()
+        shell: bash
+        run: rm -rf -- "${GITHUB_WORKSPACE:?}/scummbench"

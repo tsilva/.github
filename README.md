@@ -20,6 +20,7 @@ production delivery.
 | `dependency-review.yml` | Check introduced dependencies for high or critical vulnerabilities |
 | `locked-dependency-review.yml` | Scan tracked lockfiles for known vulnerabilities with OSV-Scanner |
 | `secret-scanning.yml` | Scan added commits or checked-out files for committed secrets |
+| `agentscumm-ci.yml` | Run owner-reviewed AgentSCUMM integration checks against the pinned private ScummBench gateway |
 | `release.yml` | Compose testing with a GitHub release |
 | `create-release.yml` | Create a GitHub release without publishing a Python package |
 | `sync-description.yml` | Validate the marked README tagline and sync the repository description |
