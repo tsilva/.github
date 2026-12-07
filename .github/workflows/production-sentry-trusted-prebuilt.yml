@@ -18,7 +18,7 @@ jobs:
     if: github.repository_id == '1228841811' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
-    uses: tsilva/.github/.github/workflows/vercel-prebuilt.yml@d4983c0d5de5b7e35b271916095fea43e649806c
+    uses: tsilva/.github/.github/workflows/vercel-prebuilt.yml@68c58730521d6e816c62926c3c0d77616f60cb70
     with:
       project_id: prj_2Nu7WItUtZ7nUkLlQawAdsdi9zyt
       project_name: embeddingviz
