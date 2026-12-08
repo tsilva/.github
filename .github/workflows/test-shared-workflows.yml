@@ -41,7 +41,7 @@ jobs:
       - name: Test browser monitoring and source-map preparation
         working-directory: .github/actions/sentry-browser-assets
         run: |
-          npm ci --ignore-scripts --min-release-age=7
+          npm ci --ignore-scripts --min-release-age=1
           npm test
 
       - name: Run actionlint 1.7.12

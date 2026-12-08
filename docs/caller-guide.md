@@ -143,8 +143,8 @@ Use `release-secret-scan` in an existing release scan job to check out full
 history and run Gitleaks. Set the Gitleaks environment options on the action
 step when the caller already uses them.
 
-Use `locked-uv-review` for a uv repository that checks its seven-day
-lock policy, audits frozen dependencies, and validates source declarations.
+Use `locked-uv-review` for a uv repository that checks its locked dependency cooldown against the 24-hour
+minimum, audits frozen dependencies, and validates source declarations.
 Check out the repository before calling this action.
 
 Use `dependabot-patch-automerge` in an existing opt-in auto-merge job
