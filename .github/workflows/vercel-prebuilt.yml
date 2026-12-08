@@ -128,7 +128,7 @@ jobs:
 
       - name: Install the pinned Vercel CLI
         run: |
-          npm install --prefix "$RUNNER_TEMP/vercel-cli" --no-save --ignore-scripts --min-release-age=7 vercel@65.4.0
+          npm install --prefix "$RUNNER_TEMP/vercel-cli" --no-save --ignore-scripts --min-release-age=1 vercel@65.4.0
           echo "$RUNNER_TEMP/vercel-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Verify the target and load public build settings
@@ -257,7 +257,7 @@ jobs:
             if [[ "$NODE_MAJOR" == 26 ]]; then
               # Node.js 26 no longer bundles Corepack.
               pnpm_dir="$RUNNER_TEMP/pnpm"
-              npm install --prefix "$pnpm_dir" --no-save --ignore-scripts --min-release-age=7 "$package_manager"
+              npm install --prefix "$pnpm_dir" --no-save --ignore-scripts --min-release-age=1 "$package_manager"
               export PATH="$pnpm_dir/node_modules/.bin:$PATH"
               echo "$pnpm_dir/node_modules/.bin" >> "$GITHUB_PATH"
             else
@@ -266,7 +266,7 @@ jobs:
             fi
             pnpm install --frozen-lockfile --ignore-scripts
           elif [[ -f package-lock.json ]]; then
-            npm ci --ignore-scripts --min-release-age=7
+            npm ci --ignore-scripts --min-release-age=1
           elif [[ -f package.json ]]; then
             echo 'A supported lockfile is required' >&2
             exit 1

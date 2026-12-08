@@ -1,5 +1,5 @@
 name: Review locked uv dependencies
-description: Verify the seven-day lock policy, audit frozen dependencies, and check package sources.
+description: Verify the 24-hour minimum release age, audit frozen dependencies, and check package sources.
 runs:
   using: composite
   steps:
@@ -21,7 +21,24 @@ runs:
     - name: Review locked dependencies
       shell: bash
       run: |
-        uv lock --check --no-config --exclude-newer "7 days"
+        cutoff="$(python - <<'PYUV'
+        import re
+        import tomllib
+
+        with open("uv.lock", "rb") as handle:
+            options = tomllib.load(handle).get("options", {})
+        span = options.get("exclude-newer-span", "")
+        days = re.fullmatch(r"P([1-9][0-9]*)D", span)
+        hours = re.fullmatch(r"PT([0-9]+)H", span)
+        if days:
+            print(f"{days[1]} days")
+        elif hours and int(hours[1]) >= 24:
+            print(f"{hours[1]} hours")
+        else:
+            raise SystemExit("uv.lock must specify a release age of at least 24 hours.")
+        PYUV
+        )"
+        uv lock --check --no-config --exclude-newer "$cutoff"
         uv audit --frozen --no-config
         python - <<'PY'
         import tomllib

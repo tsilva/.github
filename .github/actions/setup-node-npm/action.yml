@@ -32,7 +32,7 @@ runs:
           exit 1
         fi
         if [[ "npm@$(npm --version)" != "$manager" ]]; then
-          npm install --global "$manager" --ignore-scripts --min-release-age=7
+          npm install --global "$manager" --ignore-scripts --min-release-age=1
         fi
         test "npm@$(npm --version)" = "$manager"
 

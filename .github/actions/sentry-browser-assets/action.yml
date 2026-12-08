@@ -17,7 +17,7 @@ runs:
   steps:
     - name: Install locked browser build tools
       shell: bash
-      run: npm --prefix "$GITHUB_ACTION_PATH" ci --ignore-scripts --min-release-age=7
+      run: npm --prefix "$GITHUB_ACTION_PATH" ci --ignore-scripts --min-release-age=1
     - name: Build monitored assets and upload source maps
       shell: bash
       env:
