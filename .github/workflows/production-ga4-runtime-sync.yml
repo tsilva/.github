@@ -17,7 +17,7 @@ jobs:
       contains(fromJSON('["tsilva/biginjapan","tsilva/shelfer","tsilva/tubescribe","tsilva/waldofinder"]'),
       github.repository)
     # The inner job's immutable reference must match the Infisical OIDC policy.
-    uses: tsilva/.github/.github/workflows/production-delivery.yml@d1b7e580319cf6024116468bb5f06d55157cf773
+    uses: tsilva/.github/.github/workflows/production-delivery.yml@1200a2d61e36f6fefac17b73ed61b747d6304eb1
     with:
       sync_only: true
     secrets:
