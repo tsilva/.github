@@ -34,7 +34,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@9232c295d5e052657a118b72e47db05ca7e6869e
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@1200a2d61e36f6fefac17b73ed61b747d6304eb1
     with:
       artifact_id: ${{ needs.stage.outputs.sentry_artifact }}
 
