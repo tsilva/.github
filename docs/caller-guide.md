@@ -192,8 +192,9 @@ files for other events. Pass `full_history: true` for an explicit full-history
 scan or `current_files: true` to preserve a caller's existing snapshot scope
 and count-only output on every event. Callers with an existing reviewed fixture
 file can pass `reviewed_fixtures: true` to match fixtures by exact path, rule,
-and SHA-256 digest. Other summaries report file locations and rule names with
-matched content withheld.
+and SHA-256 digest. This repository's own scans always use
+`.github/secret-scanning-exceptions.json`. Other summaries report file
+locations and rule names with matched content withheld.
 
 ```yaml
 jobs:
