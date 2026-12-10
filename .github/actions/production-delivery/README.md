@@ -53,6 +53,12 @@ Prebuilt callers can use the shared entry points at `@main`:
   promotion job with source-map uploads disabled.
 - `production-sentry-prebuilt.yml` delegates to the pinned Vercel build and
   promotion job with source maps enabled.
+- `production-prebuilt-pipeline.yml` runs the whole standard sequence: CI
+  check, secret scan, runtime sync and the Sentry prebuilt release, which it
+  calls at a reviewed SHA admitted in Infisical. It applies the event
+  condition to every stage itself, so its callers keep a single job. Reusable
+  workflows inherit the caller's event, repository and `workflow_ref`, so the
+  OIDC claims checked by Infisical are unchanged.
 
 Keep the caller's existing workflow filename, permissions, triggers, inputs,
 secret names and dependency order. The entry points set `sync_only` and
