@@ -1,0 +1,137 @@
+name: Production prebuilt pipeline
+
+# One entry point for the standard prebuilt Production sequence:
+# verify CI, scan committed secrets, sync runtime keys, then build, upload
+# source maps and promote. Callers use @main. Both credential-bearing stages stay
+# pinned to reviewed SHAs that Infisical already admits: the runtime sync entry
+# point pins the trusted delivery job, and the prebuilt stage is pinned below.
+# Advance a pin here only after Infisical admits the new revision.
+
+on:
+  workflow_call:
+    inputs:
+      project_id:
+        type: string
+        required: true
+      project_name:
+        type: string
+        required: true
+      production_domains:
+        type: string
+        required: true
+      public_environment:
+        type: string
+        required: true
+      root_directory:
+        type: string
+        default: ''
+      inject_browser_maps:
+        type: boolean
+        default: false
+      next_server_maps:
+        type: boolean
+        default: false
+      svelte_server_maps:
+        type: boolean
+        default: false
+      verify_clerk_runtime:
+        type: boolean
+        default: false
+      reviewed_fixtures:
+        description: Pass reviewed secret-scanner fixtures to the committed-secret scan.
+        type: boolean
+        default: false
+      stage_prebuilt:
+        description: Stage and verify the artifact without changing Production domains.
+        type: boolean
+        default: false
+    secrets:
+      VERCEL_TOKEN:
+        required: true
+
+permissions: {}
+
+jobs:
+  checks:
+    name: Verify the exact Production CI run
+    # Every gate reads the caller's own event; reusable workflows inherit it.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        github.event.workflow_run.repository.id == github.repository_id &&
+        github.event.workflow_run.head_repository.id == github.repository_id))
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/production-ci-check.yml
+    with:
+      verify-caller-boundaries: false
+
+  secrets:
+    needs: checks
+    name: Check committed secrets before production delivery
+    permissions:
+      contents: read
+    uses: ./.github/workflows/secret-scanning.yml
+    with:
+      reviewed_fixtures: ${{ inputs.reviewed_fixtures }}
+
+  deliver:
+    needs: secrets
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        github.event.workflow_run.repository.id == github.repository_id &&
+        github.event.workflow_run.head_repository.id == github.repository_id))
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/production-runtime-sync.yml
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+  publish:
+    needs: deliver
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        github.event.workflow_run.repository.id == github.repository_id &&
+        github.event.workflow_run.head_repository.id == github.repository_id))
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    # Pinned: its Sentry upload job logs in to Infisical with this exact revision.
+    uses: tsilva/.github/.github/workflows/production-sentry-fleet-prebuilt.yml@c1ffc9df7375af1128910a069a0d1262e138546f
+    with:
+      project_id: ${{ inputs.project_id }}
+      project_name: ${{ inputs.project_name }}
+      root_directory: ${{ inputs.root_directory }}
+      production_domains: ${{ inputs.production_domains }}
+      public_environment: ${{ inputs.public_environment }}
+      inject_browser_maps: ${{ inputs.inject_browser_maps }}
+      next_server_maps: ${{ inputs.next_server_maps }}
+      svelte_server_maps: ${{ inputs.svelte_server_maps }}
+      verify_clerk_runtime: ${{ inputs.verify_clerk_runtime }}
+      promote: ${{ !inputs.stage_prebuilt }}
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

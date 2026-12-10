@@ -326,6 +326,49 @@ with a Cloudflare Worker destination. For a shared prebuilt Vercel build, use
 maps, use the workflow below and keep the caller's CI gate and runtime sync
 ahead of the build.
 
+### Standard prebuilt pipeline
+
+Callers whose Production delivery is exactly CI check, secret scan, runtime
+sync, then a Sentry prebuilt release can replace those four jobs with one call
+to `production-prebuilt-pipeline.yml@main`. The pipeline applies the
+`workflow_run` event condition to each stage, runs the shared secret scan
+before any credentialed job, and passes only `VERCEL_TOKEN`. Its two
+credentialed stages stay pinned to reviewed SHAs that Infisical already admits:
+the runtime sync entry point pins the trusted delivery job, and the pipeline
+pins `production-sentry-fleet-prebuilt.yml`. Moving that pin updates every
+pipeline caller at once, so authorize the new revision in Infisical first.
+
+Keep the caller's `production-delivery.yml` filename, triggers,
+`stage_prebuilt` input, `contents: read` default and concurrency group. Grant
+`contents: read`, `actions: read` and `id-token: write` on the calling job.
+
+```yaml
+jobs:
+  production:
+    name: Production
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/production-prebuilt-pipeline.yml@main
+    with:
+      project_id: prj_example
+      project_name: example
+      production_domains: '["example.tsilva.eu"]'
+      public_environment: '["NEXT_PUBLIC_SENTRY_DSN","SENTRY_ORG","SENTRY_PROJECT"]'
+      inject_browser_maps: true
+      next_server_maps: true
+      stage_prebuilt: ${{ inputs.stage_prebuilt == true }}
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+```
+
+The pipeline accepts the prebuilt inputs `root_directory`,
+`inject_browser_maps`, `next_server_maps`, `svelte_server_maps` and
+`verify_clerk_runtime`, plus `reviewed_fixtures` for the secret scan. Callers
+with extra jobs between stages, a Cloudflare destination, `browser_sources`
+or a custom build keep their explicit jobs.
+
 ### Vercel projects without runtime key sync
 
 DeDrive, DemoSim, and EmbeddingViz use
