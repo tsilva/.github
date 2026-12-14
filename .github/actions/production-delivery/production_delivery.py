@@ -77,7 +77,7 @@ def mask(value):
     print("::add-mask::" + value, flush=True)
 
 
-def configuration(*, ga4_config_only=False):
+def configuration(*, ga4_config_only=False, tubescribe_providers_only=False):
     # Caller-controlled files and inputs never select the vault or destination.
     registry = "ga4-apps.json" if ga4_config_only else "apps.json"
     apps = json.loads(Path(__file__).with_name(registry).read_text())
@@ -92,6 +92,21 @@ def configuration(*, ga4_config_only=False):
     revision = required("SHARED_DELIVERY_REVISION")
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise DeliveryError("Invalid trusted deployment revision.")
+    if tubescribe_providers_only:
+        if (
+            config["githubRepositoryId"] != 1411588422
+            or config["repository"] != "tsilva/tubescribe"
+            or config["infisicalProjectId"] != "1f9874ad-12bc-44a6-b0aa-59027a494b70"
+            or config["vercelProjectId"] != "prj_2O9aw5ukOM9mfDR1wSRM90sewBih"
+        ):
+            raise DeliveryError("Only TubeScribe may sync the scoped provider keys.")
+        return {
+            **config,
+            "secretNames": ["OPENROUTER_API_KEY", "APIFY_TOKEN"],
+            "secretPaths": {"OPENROUTER_API_KEY": "/openrouter", "APIFY_TOKEN": "/apify"},
+            "configNames": [],
+            "syncOnly": True,
+        }
     if not ga4_config_only:
         return config
     key = "PUBLIC_GA_MEASUREMENT_ID"
@@ -854,13 +869,18 @@ def deploy_vercel(config, sha):
 def main():
     if len(sys.argv) != 2 or sys.argv[1] not in {
         "sync", "deploy", "check", "worker-health", "complete", "check-ga4-config", "sync-ga4-config",
+        "check-tubescribe-providers", "sync-tubescribe-providers",
     }:
         raise DeliveryError("Use only the fixed check, sync, deploy or complete operation.")
     operation = sys.argv[1]
     ga4_only = operation in ("check-ga4-config", "sync-ga4-config")
-    config = configuration(ga4_config_only=True) if ga4_only else configuration()
-    if ga4_only:
-        operation = "check" if operation == "check-ga4-config" else "sync"
+    tubescribe_only = operation in ("check-tubescribe-providers", "sync-tubescribe-providers")
+    if tubescribe_only:
+        config = configuration(tubescribe_providers_only=True)
+    else:
+        config = configuration(ga4_config_only=True) if ga4_only else configuration()
+    if ga4_only or tubescribe_only:
+        operation = "check" if operation.startswith("check-") else "sync"
     if config.get("syncOnly") and operation not in ("check", "sync"):
         raise DeliveryError("This caller is approved for Production configuration sync only.")
     sha = context(config)

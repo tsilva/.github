@@ -326,3 +326,13 @@ until every live caller has moved; archived disabled callers remain disabled.
 Existing prebuilt and Worker delivery jobs keep their dependency ordering and
 receive no Infisical reader access. CI caches and artifacts are never consumed
 by the trusted credential job.
+
+### TubeScribe provider sync
+
+For TubeScribe's staged Runvault rollout, the pinned delivery caller sets
+`tubescribe_provider_keys_only`. The sync reads exactly `OPENROUTER_API_KEY`
+from Production `/openrouter` and `APIFY_TOKEN` from Production `/apify`.
+It verifies the TubeScribe repository and Vercel project and writes both keys
+as sensitive Production variables. This operation does not deploy the site.
+The separately pinned prebuilt workflow supports `tubescribe_runvault` to
+build and verify the packaged executable in the web and Workflow functions.

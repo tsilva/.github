@@ -43,6 +43,32 @@ class DeliveryTests(unittest.TestCase):
             "CLOUDFLARE_API_TOKEN": "fake-cloudflare",
         }
 
+    def test_tubescribe_provider_sync_uses_only_two_pinned_production_secrets(self):
+        env = {
+            "GITHUB_REPOSITORY": "tsilva/tubescribe",
+            "GITHUB_REPOSITORY_ID": "1411588422",
+            "GITHUB_REPOSITORY_OWNER_ID": "26742",
+            "SHARED_DELIVERY_REVISION": "a" * 40,
+        }
+        with patch.dict(os.environ, env, clear=True):
+            regular = d.configuration()
+            provider = d.configuration(tubescribe_providers_only=True)
+            self.assertEqual(provider["identityId"], regular["identityId"])
+            self.assertEqual(provider["vercelTeamId"], regular["vercelTeamId"])
+            self.assertEqual(provider["productionDomains"], ["tubescribe.tsilva.eu"])
+            self.assertEqual(provider["secretNames"], ["OPENROUTER_API_KEY", "APIFY_TOKEN"])
+            self.assertEqual(provider["secretPaths"], {
+                "OPENROUTER_API_KEY": "/openrouter", "APIFY_TOKEN": "/apify",
+            })
+            self.assertEqual(provider["configNames"], [])
+            self.assertTrue(provider["syncOnly"])
+            self.assertNotIn("OPENROUTER_API_KEY", regular["secretNames"])
+        with patch.dict(os.environ, env | {
+            "GITHUB_REPOSITORY_ID": "1325113680", "GITHUB_REPOSITORY": "tsilva/biginjapan",
+        }, clear=True):
+            with self.assertRaises(d.DeliveryError):
+                d.configuration(tubescribe_providers_only=True)
+
     def test_fork_branch_event_and_workflow_fail_before_network(self):
         cases = {
             "GITHUB_REPOSITORY": "attacker/example",
