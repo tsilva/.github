@@ -51,6 +51,10 @@ on:
         description: Require a native Production Clerk runtime binding for Reshoot
         type: boolean
         default: false
+      tubescribe_runvault:
+        description: Include the reviewed hosted Runvault runtime for TubeScribe.
+        type: boolean
+        default: false
       promote:
         type: boolean
         default: false
@@ -284,6 +288,15 @@ jobs:
         if: inputs.sentry_next_server_maps || inputs.sentry_svelte_server_maps
         uses: $/.github/actions/production-delivery/prepare-next-sentry
 
+      - name: Build the scoped TubeScribe Runvault executable
+        if: inputs.tubescribe_runvault
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = tsilva/tubescribe
+          test "$VERCEL_PROJECT_ID" = prj_2O9aw5ukOM9mfDR1wSRM90sewBih
+          test "$APP_ROOT" = .
+          bash scripts/build-runvault-for-vercel
+
       - name: Build the deployment artifact
         env:
           VERCEL: '1'
@@ -296,11 +309,16 @@ jobs:
           REQUIRE_SOURCE_MAPS: ${{ inputs.source_maps && inputs.sentry_browser_sources == '' }}
           SENTRY_MAP_HANDOFF: ${{ inputs.sentry_handoff }}
           RESHOOT_BUILD_FIXTURES: ${{ inputs.verify_clerk_runtime }}
+          TUBESCRIBE_RUNVAULT: ${{ inputs.tubescribe_runvault }}
           SENTRY_AUTH_TOKEN: ${{ inputs.source_maps && inputs.sentry_browser_sources == '' && secrets.SENTRY_AUTH_TOKEN || '' }}
         run: |
           set -euo pipefail
           # The repository link gives build and upload the same trace root.
           artifact_dir="$GITHUB_WORKSPACE/$APP_ROOT/.vercel/output"
+          build_args=()
+          if [[ "$TUBESCRIBE_RUNVAULT" == true ]]; then
+            build_args+=(--standalone)
+          fi
           if [[ "$RESHOOT_BUILD_FIXTURES" == true ]]; then
             # Match Reshoot CI's inert import-time fixtures. Vercel provides real
             # database and storage credentials only to the deployed functions.
@@ -309,16 +327,22 @@ jobs:
           fi
           if [[ "$REQUIRE_SOURCE_MAPS" == true ]]; then
             test -n "$SENTRY_AUTH_TOKEN" || { echo 'Missing Production SENTRY_AUTH_TOKEN' >&2; exit 1; }
-            vercel build --prod --non-interactive --output "$artifact_dir" 2>&1 | awk '
+            vercel build --prod --non-interactive --output "$artifact_dir" "${build_args[@]}" 2>&1 | awk '
               { print }
               /Successfully uploaded source maps to Sentry/ { uploaded=1 }
               END { if (!uploaded) { print "Sentry source-map upload was not confirmed" > "/dev/stderr"; exit 1 } }
             '
           else
-            vercel build --prod --non-interactive --output "$artifact_dir"
+            vercel build --prod --non-interactive --output "$artifact_dir" "${build_args[@]}"
           fi
           jq -e '.version == 3' "$artifact_dir/config.json"
           test -n "$(find "$artifact_dir/static" "$artifact_dir/functions" -type f -print -quit 2>/dev/null || true)"
+
+      - name: Verify the TubeScribe functions include executable Runvault
+        if: inputs.tubescribe_runvault
+        run: |
+          set -euo pipefail
+          python3 scripts/package-runvault.py --app-root . verify --output .vercel/output --restore-execute
 
       - name: Seal source maps and remove them from the prebuilt deployment
         if: inputs.sentry_handoff

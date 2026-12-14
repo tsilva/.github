@@ -40,6 +40,10 @@ on:
       verify_clerk_runtime:
         type: boolean
         default: false
+      tubescribe_runvault:
+        description: Include the reviewed hosted Runvault runtime for TubeScribe.
+        type: boolean
+        default: false
       promote:
         type: boolean
         default: false
@@ -62,6 +66,7 @@ jobs:
       production_domains: ${{ inputs.production_domains }}
       public_environment: ${{ inputs.public_environment }}
       sentry_handoff: true
+      tubescribe_runvault: ${{ inputs.tubescribe_runvault }}
       sentry_browser_sources: ${{ inputs.browser_sources }}
       sentry_inject_browser_maps: ${{ inputs.inject_browser_maps }}
       sentry_next_server_maps: ${{ inputs.next_server_maps }}
