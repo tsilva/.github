@@ -1,0 +1,157 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
+import { appendFile, lstat, readFile, realpath } from "node:fs/promises";
+import { join } from "node:path";
+import { immutableCacheControl, publicReleaseAsset, nextAddress, sha256Of } from "./assets.mjs";
+import { findMissing, pool, retryRequest, verifyDelivery } from "./delivery.mjs";
+import { projectFor } from "./projects.mjs";
+
+async function getIdentity(request, tokenAudience, env = process.env) {
+  const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
+  assert.ok(url.protocol === "https:" && url.hostname.endsWith(".actions.githubusercontent.com") &&
+    !url.username && !url.password && !url.port, "Unexpected GitHub OIDC endpoint");
+  url.searchParams.set("audience", tokenAudience);
+  const response = await request(url, {
+    headers: { Authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` },
+    redirect: "error", signal: AbortSignal.timeout(20_000),
+  });
+  assert.equal(response.status, 200, "GitHub refused the site-assets OIDC identity");
+  const { value } = await response.json();
+  assert.ok(typeof value === "string" && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(value), "Invalid OIDC response");
+  return value;
+}
+
+export async function publishSiteAssets(directory, project, expectedDigest, request = fetch, identity = getIdentity,
+  { mode = "full", verifiedManifest, confirmChallenges } = {}) {
+  assert.ok(mode === "full" || mode === "storage", "Unknown asset verification mode");
+  const { publisher, cdn, site, minObjects = 1 } = project;
+  const started = Date.now();
+  const root = await realpath(directory);
+  // Local artifact only. Bound the file before reading and reject links in any path component.
+  async function readAsset(key, size) {
+    const file = join(root, key);
+    const [stat, resolved] = await Promise.all([lstat(file), realpath(file)]);
+    assert.ok(stat.isFile() && stat.size <= 16 * 1024 * 1024 &&
+      (size === undefined || stat.size === size) && resolved === file, "Invalid release file: " + key);
+    return readFile(file);
+  }
+  const manifest = await readAsset("publication.json");
+  const manifestSha256 = sha256Of(manifest);
+  assert.ok(manifestSha256 === expectedDigest, "Staged manifest digest mismatch");
+  const plan = JSON.parse(manifest);
+  assert.deepEqual(Object.keys(plan), ["objects"]);
+  const { objects } = plan;
+  assert.ok(Array.isArray(objects) && objects.length >= minObjects && objects.length <= 1024, "Invalid release asset count");
+  const seen = new Set();
+  for (const asset of objects) {
+    const tail = asset.key?.match(/^site-assets\/[a-f0-9]{64}(\/.+)$/)?.[1];
+
+    assert.deepEqual(Object.keys(asset).sort(), ["cacheControl", "contentType", "key", "sha256", "size", "url"]);
+    assert.match(asset.contentType, /^[a-z0-9.+-]+\/[a-z0-9.+-]+(?:; charset=utf-8)?$/i);
+    const address = tail ? publicReleaseAsset(tail, asset.sha256, cdn) :
+      nextAddress(asset.key, asset.sha256, project);
+    if (!tail) assert.equal(asset.contentType, address.contentType);
+    assert.equal(asset.key, address.key);
+    assert.equal(asset.url, address.url);
+    assert.ok(!seen.has(asset.key) && Number.isSafeInteger(asset.size) &&
+      asset.size >= 0 && asset.size <= 16 * 1024 * 1024, "Invalid size or duplicate release asset");
+    assert.equal(asset.cacheControl, immutableCacheControl);
+    seen.add(asset.key);
+  }
+  // Validate the full plan before making the first conditional write.
+  await pool(objects, async (asset) => {
+    const body = await readAsset(asset.key, asset.size);
+    assert.equal(body.byteLength, asset.size, asset.key);
+    assert.equal(sha256Of(body), asset.sha256, asset.key);
+  }, 8);
+  const record = {
+    ...publicReleaseAsset("/publication.json", manifestSha256, cdn),
+    contentType: "application/json", size: manifest.length, sha256: manifestSha256,
+  };
+  assert.ok(!seen.has(record.key));
+  let token, expires = 0;
+  const fetchWithRetry = (url, options) => retryRequest(request, url, options);
+  async function send(path, method, contentType, body, digest) {
+    if (Date.now() >= expires) {
+      expires = Date.now() + 120_000;
+      token = identity(fetchWithRetry, publisher);
+    }
+    const response = await fetchWithRetry(publisher + "/" + path, {
+      method, body, redirect: "error", signal: AbortSignal.timeout(60_000),
+      headers: { Authorization: "Bearer " + await token, "Content-Type": contentType,
+        ...(method === "PUT" && { "X-Asset-SHA256": digest }) },
+    });
+    assert.ok(method === "POST" ? response.status === 200 : [201, 204].includes(response.status),
+      `Publisher returned ${response.status} for ${path}`);
+    return response;
+  }
+  const missing = await findMissing([...objects, record], async (batch) =>
+    (await send("verify", "POST", "application/json", JSON.stringify(batch))).json());
+  // Store the exact public dependency list independently of expiring CI artifacts.
+  if (missing.delete(record.key)) await send(record.key, "PUT", record.contentType, manifest, manifestSha256);
+  const uploads = objects.filter((asset) => missing.has(asset.key));
+  await pool(uploads, async (asset) => {
+    const body = await readAsset(asset.key, asset.size);
+    assert.equal(sha256Of(body), asset.sha256, asset.key);
+    await send(asset.key, "PUT", asset.contentType, body, asset.sha256);
+  });
+  const exact = verifiedManifest === manifestSha256;
+  const checks = mode === "full" ? objects : [];
+  const challenged = await verifyDelivery(checks, fetchWithRetry, exact || Boolean(confirmChallenges), site);
+  if (challenged && !exact) await confirmChallenges(manifestSha256);
+  return {
+    manifestSha256, assets: objects.length, reused: objects.length - uploads.length,
+    uploaded: uploads.length, uploadedBytes: uploads.reduce((n, file) => n + file.size, 0),
+    mode, publicChecks: checks.length, challenged, elapsedMs: Date.now() - started,
+  };
+}
+
+// An independent verifier can attest to this exact build while the original
+// job is still running. A rebuild would change the deployment ID and digest.
+export async function waitForReceipt(digest, project, env = process.env, request = fetch, pause = sleep) {
+  const { repository: repo, receiptWorkflow: workflow } = project;
+  const title = "R2 " + env.GITHUB_RUN_ID + " " + digest;
+  console.log("Cloudflare challenged verification. Waiting for " + title);
+  const api = "https://api.github.com/repos/" + repo + "/actions/workflows/" + workflow +
+    "/runs?branch=main&event=workflow_dispatch&status=success&per_page=10";
+  const deadline = Date.now() + 480_000;
+  do {
+    const response = await retryRequest(request, api, {
+      headers: { Authorization: "Bearer " + env.GH_TOKEN },
+      redirect: "error", signal: AbortSignal.timeout(15_000),
+    });
+    assert.equal(response.status, 200, "Could not read independent verification receipts");
+    const { workflow_runs: runs } = await response.json();
+    if (runs.some((run) => run.head_repository?.full_name === repo && run.repository?.full_name === repo &&
+      run.head_sha === env.GITHUB_SHA && run.head_branch === "main" && run.conclusion === "success" &&
+      run.event === "workflow_dispatch" && run.path === ".github/workflows/" + workflow &&
+      run.display_title === title)) return;
+    await pause(12_000);
+  } while (Date.now() < deadline);
+  throw new Error("Missing independent CDN receipt for " + digest);
+}
+
+if (import.meta.main) {
+  try {
+    const project = projectFor(process.env);
+    const confirm = project.receiptWorkflow && process.env.GH_TOKEN
+      ? (digest) => waitForReceipt(digest, project) : undefined;
+    const receipt = await publishSiteAssets(process.env.RELEASE_DIRECTORY, project,
+      process.env.EXPECTED_MANIFEST, fetch, getIdentity, {
+        mode: process.env.ASSET_VERIFICATION,
+        verifiedManifest: process.env.VERIFIED_MANIFEST,
+        confirmChallenges: confirm,
+      });
+    console.log(JSON.stringify(receipt));
+    if (process.env.GITHUB_OUTPUT) {
+      await appendFile(process.env.GITHUB_OUTPUT, `receipt=${JSON.stringify(receipt)}\n`);
+    }
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      await appendFile(process.env.GITHUB_STEP_SUMMARY, `### R2 delivery\n\n    ${JSON.stringify(receipt)}\n`);
+    }
+  } catch (error) {
+    console.error(`R2 asset publication stopped: ${error.message}`);
+    process.exitCode = 1;
+  }
+}

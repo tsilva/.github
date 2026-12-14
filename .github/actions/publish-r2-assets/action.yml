@@ -1,0 +1,51 @@
+name: Publish immutable R2 assets
+description: Verify a staged public asset manifest and create missing objects through the repository's approved OIDC publisher.
+inputs:
+  artifact-id:
+    description: Numeric ID of the public asset artifact from this run
+    required: true
+  manifest:
+    description: SHA-256 of publication.json from the staging job
+    required: true
+  verification:
+    description: "full checks the public CDN as well as storage. Use storage only for reviewed routine releases."
+    default: full
+    required: false
+outputs:
+  receipt:
+    description: Verified manifest digest and publication metrics as JSON
+    value: ${{ steps.publish.outputs.receipt }}
+runs:
+  using: composite
+  steps:
+    - name: Validate the staged artifact reference
+      id: plan
+      shell: bash
+      env:
+        ARTIFACT_ID: ${{ inputs.artifact-id }}
+        DIGEST: ${{ inputs.manifest }}
+        MODE: ${{ inputs.verification }}
+      run: |
+        set -euo pipefail
+        [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+        [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+        [[ "$MODE" == full || "$MODE" == storage ]]
+        echo "directory=$(mktemp -d "$RUNNER_TEMP/r2-release.XXXXXXXX")" >> "$GITHUB_OUTPUT"
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: "24"
+        package-manager-cache: false
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: ${{ steps.plan.outputs.directory }}
+        merge-multiple: true
+    - name: Verify the artifact and publish immutable assets
+      id: publish
+      shell: bash
+      env:
+        RELEASE_DIRECTORY: ${{ steps.plan.outputs.directory }}
+        EXPECTED_MANIFEST: ${{ inputs.manifest }}
+        ASSET_VERIFICATION: ${{ inputs.verification }}
+        GH_TOKEN: ${{ inputs.verification == 'full' && github.token || '' }}
+      run: node "$GITHUB_ACTION_PATH/publish.mjs"

@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+
+export const immutableCacheControl = "public, max-age=31536000, immutable";
+export const sha256Of = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+export function publicReleaseAsset(path, sha256, cdn) {
+  if (!/^\/[a-z\d][a-z\d._/-]*$/i.test(path) ||
+      path.split("/").slice(1).some((part) => !part || part === "." || part === "..") ||
+      !/^[a-f\d]{64}$/.test(sha256)) {
+    throw new Error(`Invalid public release asset: ${path}`);
+  }
+  const key = `site-assets/${sha256}${path}`;
+  return { key, url: `${cdn}/${key}?v=${sha256}` };
+}
+
+function nextType(key) {
+  if (!/^site-assets\/next\/_next\/static\/(?:chunks\/[\w-]{8,100}\.(?:js|css)|media\/[a-f0-9]{16}-s\.[\w-]{8,60}\.woff2|[\w-]{8,80}\/_(?:buildManifest|clientMiddlewareManifest|ssgManifest)\.js)$/.test(key)) return null;
+  return key.endsWith(".woff2") ? "font/woff2" : key.endsWith(".css") ? "text/css" : "text/javascript";
+}
+
+export function nextAddress(key, sha256, { deploymentId, cdn, allowNext }) {
+  const contentType = allowNext && nextType(key);
+  assert.ok(contentType && /^[a-f0-9]{64}$/.test(sha256), "Invalid Next asset");
+  assert.match(deploymentId, /^gha-\d+-\d+$/);
+  const query = contentType === "font/woff2" ? "v=" + sha256 : "dpl=" + deploymentId;
+  return { key, url: cdn + "/" + key + "?" + query, contentType };
+}
+
+export class PublicAssetChallenge extends Error {}
+
+function assertUnchallenged(response, url) {
+  if (response.status === 403 && response.headers.get("cf-mitigated") === "challenge") {
+    throw new PublicAssetChallenge(`Cloudflare challenged verification for ${url}`);
+  }
+}
+
+export async function verifyPublicReleaseAsset(asset, request, { site, range }) {
+  const { url, sha256, size, contentType } = asset;
+  const headers = { Origin: site };
+  const response = await request(url, {
+    redirect: "error", headers, signal: AbortSignal.timeout(45_000),
+  });
+  const verifyCors = (reply) => {
+    const cors = reply.headers.get("access-control-allow-origin");
+    assert.ok(cors === site || cors === "*", `Missing CORS access for ${url}`);
+  };
+  try {
+    assertUnchallenged(response, url);
+    assert.equal(response.status, 200, `Expected 200, received ${response.status} for ${url}`);
+    verifyCors(response);
+    assert.equal(response.headers.get("content-type")?.split(";")[0], contentType.split(";")[0], url);
+    const cache = response.headers.get("cache-control")?.toLowerCase().split(",").map((part) => part.trim()) ?? [];
+    assert.ok(immutableCacheControl.split(", ").every((directive) => cache.includes(directive)) &&
+      cache.filter((directive) => directive.startsWith("max-age=")).length === 1 &&
+      !cache.some((directive) => /^(?:private|no-store|no-cache|s-maxage)\b/.test(directive)),
+    `Expected one-year immutable caching for ${url}`);
+    const hash = createHash("sha256");
+    let length = 0;
+    for await (const chunk of response.body) {
+      length += chunk.length;
+      assert.ok(length <= size, `Oversized response for ${url}`);
+      hash.update(chunk);
+    }
+    assert.equal(length, size, url);
+    assert.equal(hash.digest("hex"), sha256, `Incorrect bytes for ${url}`);
+  } finally {
+    await response.body?.cancel().catch(() => {});
+  }
+  if (range && size > 1) {
+    const reply = await request(url, {
+      redirect: "error", headers: { ...headers, Range: "bytes=0-0" }, signal: AbortSignal.timeout(15_000),
+    });
+    try {
+      assertUnchallenged(reply, url);
+      verifyCors(reply);
+      assert.equal(reply.status, 206, `Expected byte ranges for ${url}`);
+      assert.equal(reply.headers.get("content-range"), `bytes 0-0/${size}`, url);
+    } finally {
+      await reply.body?.cancel().catch(() => {});
+    }
+  }
+}

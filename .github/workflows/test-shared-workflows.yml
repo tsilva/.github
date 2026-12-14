@@ -35,6 +35,9 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
+      - name: Test immutable R2 publication
+        run: node --test .github/actions/publish-r2-assets/*.test.mjs
+
       - name: Test protected Lighthouse origin scoping
         run: node --test .github/actions/protected-lighthouse/access.test.mjs
 
