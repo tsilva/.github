@@ -27,10 +27,11 @@ runs:
         MODE: ${{ inputs.verification }}
       run: |
         set -euo pipefail
-        [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
-        [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
-        [[ "$MODE" == full || "$MODE" == storage ]]
-        echo "directory=$(mktemp -d "$RUNNER_TEMP/r2-release.XXXXXXXX")" >> "$GITHUB_OUTPUT"
+        [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+        [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
+        [[ "$MODE" == full || "$MODE" == storage ]] || exit 1
+        directory=$(mktemp -d "$RUNNER_TEMP/r2-release.XXXXXXXX")
+        echo "directory=$directory" >> "$GITHUB_OUTPUT"
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: "24"
