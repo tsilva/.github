@@ -326,6 +326,70 @@ with a Cloudflare Worker destination. For a shared prebuilt Vercel build, use
 maps, use the workflow below and keep the caller's CI gate and runtime sync
 ahead of the build.
 
+### Publish immutable R2 assets
+
+Use [publish-r2-assets](../.github/actions/publish-r2-assets/action.yml) in a
+dedicated GitHub-hosted Production job when an application already prepares
+immutable public files. Pin the action to the reviewed full commit SHA.
+Keep the existing job identity if the project's Worker checks the signed
+`job_workflow_ref`. The action does not check out the caller or run its scripts.
+The standard prebuilt pipeline does not enable this action automatically.
+
+```yaml
+publish:
+  needs: stage
+  runs-on: ubuntu-24.04
+  timeout-minutes: 15
+  environment:
+    name: Production
+    deployment: false
+  permissions:
+    actions: read
+    contents: read
+    id-token: write
+  outputs:
+    receipt: ${{ steps.publish.outputs.receipt }}
+  steps:
+    - id: publish
+      uses: tsilva/.github/.github/actions/publish-r2-assets@REVIEWED_FULL_SHA
+      with:
+        artifact-id: ${{ needs.stage.outputs.public-assets }}
+        manifest: ${{ needs.stage.outputs.manifest }}
+        verification: full
+```
+
+Register the immutable repository ID, exact repo, public site, asset hostname
+and OIDC publisher in [projects.mjs](../.github/actions/publish-r2-assets/projects.mjs).
+Each project needs isolated storage and a publisher that validates the signed
+GitHub identity, allows only conditional creates, verifies stored checksums
+and metadata, and implements the same batch verification protocol. A caller
+cannot choose a bucket, credentials or endpoint. No R2 secrets go to the job.
+
+The build job stages only public bytes. Upload one artifact containing
+`publication.json` and files at their exact object keys. Supply its numeric
+artifact ID and the SHA-256 of the original manifest bytes. The JSON has one
+`objects` array of up to 1,024 entries. Each entry has exactly `key`, `url`,
+`sha256`, `size`, `contentType` and `cacheControl`. Use lowercase SHA-256 hex,
+at most 16 MiB per object, and `public, max-age=31536000, immutable`.
+Use `site-assets/<sha256>/<path>` with a matching `?v=<sha256>` on the registered
+CDN. Projects approved for Next.js can also use the validated native keys
+and deployment queries in [assets.mjs](../.github/actions/publish-r2-assets/assets.mjs).
+Exclude secrets, user data, server code and source maps.
+
+Run publication alongside deployment verification and Sentry upload.
+Require successful publication before promotion and bind the manifest digest
+to the deployment. The JSON receipt includes uploaded and reused counts.
+A missing object triggers upload. A conflict or failed check stops the job.
+The action saves the manifest before uploading missing assets and never deletes
+objects. Keep prior versions available for rollback and existing clients.
+
+The default `full` mode also verifies public responses. Only use `storage`
+when a reviewed change filter rules out delivery changes. Both modes validate
+local bytes and every stored object. For Cloudflare challenges only, a registered
+receipt workflow can attest to the same commit, run and digest. Set
+`VERIFIED_MANIFEST` only from a trusted independent verification record.
+Never use the staging output itself as that record.
+
 ### Standard prebuilt pipeline
 
 Callers whose Production delivery is exactly CI check, secret scan, runtime
