@@ -243,6 +243,69 @@ main-thread work, and up to five long tasks and script CPU sources. Attribution
 uses first-party categories and third-party hostnames. It omits resource paths
 and query strings.
 
+### Daily Production audits
+
+For Next.js callers using the shared promotion pattern, put the schedule
+in `.github/workflows/lighthouse-ci.yml` on main. Replace each placeholder
+with a reviewed full commit SHA.
+
+```yaml
+name: Lighthouse CI
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: production-lighthouse
+  cancel-in-progress: false
+jobs:
+  audit:
+    uses: tsilva/.github/.github/workflows/daily-lighthouse.yml@REVIEWED_FULL_SHA
+    with:
+      url: https://example.com/
+```
+
+The selector reads up to 100 recent main runs of `production-delivery.yml`.
+It matches the successful `publish / promote` job to the run, attempt and
+commit, walking past explicit delivery skips. Use deployment IDs of the form
+`gha-RUN-ATTEMPT`. Ambiguous successful runs or a release in progress stop
+the audit. Dispatch on main to force a new measurement. The caller supplies
+an exact pnpm version, frozen dependencies and `scripts/lighthouse-ci.mjs`
+using the [deployment audit contract](../.github/actions/deployment-lighthouse/action.yml).
+Require three version-checked samples in `.internal/evidence/lighthouse-ci/summary.json`
+with `deployment`, `samples[].representative` and numeric category `scores`.
+
+Scheduled runs skip installation and measurement when a retained successful
+receipt for that URL matches the deployment. Browser reports expire after
+seven days. A separate small receipt lasts up to 90 days. Missing history
+triggers measurement. A decrease in a representative category score emits
+a warning. Review the report for measurement noise.
+
+After each promotion, call the project's separately approved, immutable
+Cloudflare purge workflow with fixed canonical URLs. Give only that job
+OIDC access. Once the purge succeeds, use a separate job with only
+`contents: read` and this step. Keep the purge list and pages identical.
+
+```yaml
+- uses: tsilva/.github/.github/actions/release-audit/verify@REVIEWED_FULL_SHA
+  with:
+    pages: |
+      https://example.com/
+      https://example.com/compatibility
+    asset-prefix: https://cdn.example.com/site-assets/next
+```
+
+Omit `asset-prefix` for same-origin assets. The hosted check uses the
+caller's locked Lighthouse browser dependencies, requests each canonical
+URL without a query and verifies the HTML deployment ID and actual Next
+script and stylesheet versions, statuses and content types. A persistent
+challenge or stale page fails the check after traffic has moved. Retry the
+targeted purge and verification for the live release or roll back and
+refresh the restored pages.
+
 ### Protected Vercel sites
 
 Call `protected-lighthouse-ci.yml` at a reviewed commit SHA with
