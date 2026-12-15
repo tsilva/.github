@@ -1,0 +1,36 @@
+name: Verify promoted Next.js pages
+description: Check canonical HTML and actual versioned JS and CSS responses in a hosted browser.
+inputs:
+  pages:
+    description: Canonical HTTPS pages, one per line
+    required: true
+  deployment:
+    description: Confirmed promotion ID, preserved across post-promotion retries
+    required: true
+  asset-prefix:
+    description: Absolute Next asset prefix, empty for same-origin assets
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        sparse-checkout-cone-mode: false
+        sparse-checkout: |
+          /package.json
+          /pnpm-lock.yaml
+          /pnpm-workspace.yaml
+          /.npmrc
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: '22'
+        package-manager-cache: false
+    - uses: tsilva/.github/.github/actions/corepack-pnpm@8d641bed8870649b574620247d080acac86c9208
+    - name: Verify the promoted release on every cached page
+      shell: bash
+      env:
+        EXPECTED: ${{ inputs.deployment }}
+        PAGES: ${{ inputs.pages }}
+        ASSET_PREFIX: ${{ inputs.asset-prefix }}
+      run: node "$GITHUB_ACTION_PATH/pages.mjs"

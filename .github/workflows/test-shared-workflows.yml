@@ -38,6 +38,11 @@ jobs:
       - name: Test immutable R2 publication
         run: node --test .github/actions/publish-r2-assets/*.test.mjs .github/actions/r2-prebuilt/*.test.mjs
 
+      - name: Test release checks and daily Lighthouse selection
+        run: |
+          python3 -B -m unittest discover -s .github/actions/release-audit
+          node --test .github/actions/release-audit/*.test.mjs
+
       - name: Test protected Lighthouse origin scoping
         run: node --test .github/actions/protected-lighthouse/access.test.mjs
 
@@ -63,6 +68,7 @@ jobs:
             -ignore 'specifying action "\$/\.github/actions/setup-node-npm" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/sentry-browser-assets" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/scummbench-checkout" in invalid format because ref is missing' \
+            -ignore 'specifying action "\$/\.github/actions/release-audit" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/r2-prebuilt" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/production-delivery(/(check-ci|prepare-next-sentry|promote-sentry|verify-vercel))?" in invalid format because ref is missing'
 

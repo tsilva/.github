@@ -1,0 +1,27 @@
+name: Select a Production audit
+description: Find the last promoted release and successful Lighthouse receipt for the URL.
+inputs:
+  url:
+    description: Canonical HTTPS page
+    required: true
+outputs:
+  deployment:
+    description: Deployment ID to require in every sample
+    value: ${{ steps.plan.outputs.deployment }}
+  audit:
+    description: Whether to collect a new report
+    value: ${{ steps.plan.outputs.audit }}
+  tools:
+    description: Directory containing the comparison script
+    value: ${{ steps.plan.outputs.tools }}
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        AUDIT_URL: ${{ inputs.url }}
+      run: |
+        python3 "$GITHUB_ACTION_PATH/audit.py" plan
+        echo "tools=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
