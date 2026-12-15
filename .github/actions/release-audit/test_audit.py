@@ -2,6 +2,7 @@ import io
 import json
 import unittest
 import zipfile
+from pathlib import Path
 
 from audit import CATEGORIES, RECEIPT, compare, plan, previous, promoted
 
@@ -14,6 +15,14 @@ class Audit(unittest.TestCase):
                         head_sha="ab", conclusion="success")
         self.get = lambda path: (dict(workflow_runs=[self.run]) if path.startswith("workflows/")
                                  else dict(total_count=1, jobs=[self.job]))
+
+    def test_sparse_installs_include_the_patch_tree_and_locked_inputs(self):
+        actions = Path(__file__).resolve().parent
+        for path in [actions / "verify/action.yml", actions.parents[1] / "workflows/daily-lighthouse.yml"]:
+            patterns = path.read_text().split("sparse-checkout: |", 1)[1].split("\n\n")[0]
+            paths = {line.strip() for line in patterns.splitlines()}
+            self.assertTrue({"/package.json", "/pnpm-lock.yaml", "/pnpm-workspace.yaml",
+                             "/.npmrc", "/patches/"}.issubset(paths), path)
 
     def test_exact_promotion_including_failure_after_traffic_moved(self):
         self.assertEqual(promoted(self.get), "gha-45-2")
