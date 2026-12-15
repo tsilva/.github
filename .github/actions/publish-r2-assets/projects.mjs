@@ -9,6 +9,7 @@ const projects = new Map([
     site: "https://yomiru.tsilva.eu",
     cdn: "https://assets-yomiru.tsilva.eu",
     allowVite: true,
+    receiptWorkflow: "public-asset-receipt.yml",
     minObjects: 4,
   }],
   ["1194484994", {

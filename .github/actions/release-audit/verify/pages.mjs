@@ -310,6 +310,8 @@ export async function verifyVite({html,deployment,manifest,refs,prefix,log,read}
   }
   const app = refs.filter(href => {
     const url = new URL(href);
+    if (url.origin === "https://static.cloudflareinsights.com" &&
+        url.pathname.startsWith("/beacon.min.js/")) return false;
     return url.origin !== "https://fonts.googleapis.com" && !cloudflareDetection(url);
   });
   for (const href of app) assert(seen.has(href),"Missing Vite response");

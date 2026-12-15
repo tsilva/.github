@@ -1,3 +1,4 @@
+import { verifyViteAudit } from "../release-audit/browser/vite-audit.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises";
@@ -78,10 +79,23 @@ test("Cloudflare detection is separate from application delivery and cannot repl
   const log = [...refs, injected].flatMap(events);
   const input = {html:'<html data-dpl-id="gha-12-1">', deployment:"gha-12-1", prefix:"", refs, log};
   await verifyVite(input);
-  await verifyVite({...input, refs:[...refs,injected]});
+  await verifyVite({...input, refs:[...refs,injected,"https://static.cloudflareinsights.com/beacon.min.js/version"]});
+  await assert.rejects(verifyVite({...input,refs:[...refs,"https://static.cloudflareinsights.com/unexpected.js"]}));
   await assert.rejects(verifyVite({...input, html:"<html>Just a moment</html>"}));
   await assert.rejects(verifyVite({...input, refs:[injected,refs[1]]}));
   for (const path of ["/cdn-cgi/untrusted.js", "/other/old.js", "/cdn-cgi/challenge-platform/app.css"]) {
     await assert.rejects(verifyVite({...input, log:[...log,...events(site + path,10)]}));
   }
+});
+
+test("Lighthouse accepts the injected 302 but rejects missing app responses", () => {
+  const site = "https://yomiru.tsilva.eu";
+  const script = {url:site+"/assets/app.js",statusCode:200};
+  const style = {url:site+"/assets/app.css",statusCode:200};
+  const detection = {url:site+"/cdn-cgi/challenge-platform/scripts/jsd/main.js",statusCode:302};
+  const check = items => verifyViteAudit({releaseId:"gha-12-1",audits:{"network-requests":{details:{items}}}});
+  check([script,style,detection]);
+  assert.throws(()=>check([style,detection]));
+  assert.throws(()=>check([script,detection]));
+  assert.throws(()=>check([script,style,{...script,statusCode:302}]));
 });

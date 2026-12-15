@@ -55,6 +55,13 @@ def promoted(get=api):
                         raise ValueError("Invalid promotion timestamp")
                     continue
                 names = {job["name"] for job in result["jobs"]}
+                # A nested release may be skipped on an already-live retry.
+                # Only look back in this exact run, never invent a promotion.
+                if (os.environ.get("GITHUB_REPOSITORY") == "tsilva/yomiru" and attempt > 1
+                        and any(job["name"] == "inspect" for job in jobs)
+                        and any(job["name"] == "publish" and job["conclusion"] == "skipped"
+                                for job in result["jobs"])):
+                    continue
                 if "publish / promote" in names or "publish / verify-pages" not in names:
                     break
             if run["conclusion"] == "success" and not any(
