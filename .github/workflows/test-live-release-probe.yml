@@ -1,0 +1,79 @@
+name: Check current public ScummWEB pages
+on:
+  push:
+    branches: [codex/fast-page-checks-20261215]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  promotion:
+    name: publish / promote
+    runs-on: ubuntu-24.04
+    steps:
+      - run: sleep 8
+  refresh:
+    name: publish / refresh-pages / purge
+    needs: promotion
+    runs-on: ubuntu-24.04
+    steps:
+      - run: sleep 4
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [old, fast]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tsilva/scummweb
+          ref: 0e253b6d4df92912846e2818e4278bb46169f7f3
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /pnpm-lock.yaml
+            /pnpm-workspace.yaml
+            /patches/
+            /.npmrc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: shared
+          ref: ${{ matrix.version == 'old' && 'b73add01d35808ff022ee7e5c0c60912a996d574' || github.sha }}
+          sparse-checkout: .github/actions/release-audit
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: tsilva/.github/.github/actions/corepack-pnpm@8d641bed8870649b574620247d080acac86c9208
+        with:
+          cache-dependency-path: ${{ matrix.version == 'fast' && 'pnpm-lock.yaml' || '' }}
+          prefer-offline: ${{ matrix.version == 'fast' }}
+      - name: Require the version currently live on both canonical URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          set -eo pipefail
+          if [[ "$VERSION" == fast ]]; then
+            node shared/.github/actions/release-audit/verify/wait.mjs | env -u GH_TOKEN node --input-type=module -e '
+              import { checkPages, canonical, confirmedVersion } from "./shared/.github/actions/release-audit/verify/pages.mjs";
+              const urls = ["https://scummweb.tsilva.eu/", "https://scummweb.tsilva.eu/compatibility"].map(canonical);
+              await checkPages(urls, "https://games.scummweb.tsilva.eu/site-assets/next", async () => {
+                let proof = "";
+                for await (const chunk of process.stdin) proof += chunk;
+                await confirmedVersion(proof.trim(), process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT);
+                return "gha-49605363940-1";
+              }, true);
+            '
+            exit
+          fi
+          env -u GH_TOKEN node --input-type=module <<'JS'
+          import { checkPages, canonical } from "./shared/.github/actions/release-audit/verify/pages.mjs";
+          const urls = ["https://scummweb.tsilva.eu/", "https://scummweb.tsilva.eu/compatibility"].map(canonical);
+          await checkPages(urls, "https://games.scummweb.tsilva.eu/site-assets/next", "gha-49605363940-1");
+          JS

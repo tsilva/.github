@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+
+const promotion = "publish / promote";
+const purge = "publish / refresh-pages / purge";
+
+function completed(jobs, name, run, attempt, sha) {
+  const found = jobs.filter(job => job.name === name);
+  assert(found.length <= 1, "Ambiguous " + name);
+  const job = found[0];
+  if (!job) return;
+  assert(job.run_id === run && job.run_attempt === attempt && job.head_sha === sha, "Wrong release job");
+  if (job.status !== "completed") return;
+  assert.equal(job.conclusion, "success", name + " did not succeed");
+  assert(job.started_at && job.completed_at >= job.started_at, "Invalid job timestamps");
+  return job;
+}
+
+export async function inspect({run, attempt, sha}, get) {
+  const base = "runs/" + run + "/attempts/";
+  const list = async n => {
+    const result = await get(base + n + "/jobs?per_page=100");
+    assert(result.total_count <= 100, "Too many jobs for the release verifier");
+    return result.total_count === result.jobs.length ? result.jobs : null;
+  };
+  const jobs = await list(attempt);
+  if (!jobs) return;
+  const promoted = completed(jobs, promotion, run, attempt, sha);
+  const refreshed = completed(jobs, purge, run, attempt, sha);
+  if (!promoted || !refreshed) return;
+  assert(refreshed.started_at >= promoted.completed_at, "Purge predates promotion");
+  // Partial retries copy already successful jobs into the new attempt.
+  // Match their actual execution times before accepting an older version.
+  for (let n = attempt; n > Math.max(0, attempt - 10); n--) {
+    if (n !== attempt) {
+      const earlier = await list(n);
+      if (!earlier) return;
+      const original = completed(earlier, promotion, run, n, sha);
+      assert(original && original.started_at === promoted.started_at &&
+        original.completed_at === promoted.completed_at, "Unconfirmed original promotion");
+    }
+    const start = (await get(base + n)).run_started_at;
+    assert(start, "Missing attempt start");
+    if (promoted.started_at >= start) return "gha-" + run + "-" + n;
+  }
+  throw Error("No matching promotion attempt");
+}
+
+export async function waitForPurge(identity, get, pause = sleep, now = Date.now) {
+  const start = now();
+  let polls = 0;
+  while (now() - start < 660000) {
+    polls++;
+    try {
+      const version = await inspect(identity, get);
+      if (version) {
+        console.error("Confirmed promotion and purge", version, "polls", polls, "elapsed ms", now() - start);
+        return version;
+      }
+    } catch (error) {
+      if (!error.transient) throw error;
+      console.error("Temporary GitHub status lookup failure");
+    }
+    await pause(polls < 20 ? 1500 : 5000);
+  }
+  throw Error("Timed out waiting for confirmed promotion and purge");
+}
+
+async function get(path) {
+  try {
+    const { stdout } = await promisify(execFile)("gh",
+      ["api", "repos/" + process.env.GITHUB_REPOSITORY + "/actions/" + path],
+      { timeout: 10000, maxBuffer: 4194304 });
+    return JSON.parse(stdout);
+  } catch (error) {
+    if (/HTTP (401|403|404)/.test(error.stderr || "")) throw Error("Cannot read this workflow attempt");
+    throw Object.assign(Error("GitHub status unavailable"), { transient: true });
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_SHA } = process.env;
+  // Only this line goes to the browser process. An error closes the pipe empty.
+  console.log(await waitForPurge({run: Number(GITHUB_RUN_ID), attempt: Number(GITHUB_RUN_ATTEMPT), sha: GITHUB_SHA}, get));
+}
