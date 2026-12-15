@@ -10,8 +10,8 @@ from audit import CATEGORIES, RECEIPT, compare, plan, previous, promoted
 class Audit(unittest.TestCase):
     def setUp(self):
         self.run = dict(id=45, head_branch="main", event="workflow_run", run_attempt=2,
-                        head_sha="ab", status="completed", conclusion="success")
-        self.job = dict(name="publish / promote", run_id=45, run_attempt=2,
+                        run_started_at="2026-12-15T17:16:43Z", head_sha="ab", status="completed", conclusion="success")
+        self.job = dict(started_at="2026-12-15T17:20:08Z", name="publish / promote", run_id=45, run_attempt=2,
                         head_sha="ab", conclusion="success")
         self.get = lambda path: (dict(workflow_runs=[self.run]) if path.startswith("workflows/")
                                  else dict(total_count=1, jobs=[self.job]))
@@ -41,8 +41,21 @@ class Audit(unittest.TestCase):
     def test_retrying_only_the_page_probe_keeps_the_promoted_attempt(self):
         self.run["run_attempt"] = 3
         def get(path):
+            if path == "runs/45/attempts/2":
+                return self.run
             if "attempts/3/" in path:
                 return dict(total_count=1, jobs=[dict(self.job, name="publish / verify-pages", run_attempt=3)])
+            return self.get(path)
+        self.assertEqual(promoted(get), "gha-45-2")
+
+    def test_copied_jobs_with_the_new_attempt_number_keep_original_release(self):
+        def get(path):
+            if path.startswith("workflows/"):
+                return dict(workflow_runs=[dict(self.run, run_attempt=3, run_started_at="2026-12-15T17:21:54Z")])
+            if "attempts/3/" in path:
+                return dict(total_count=1, jobs=[dict(self.job, run_attempt=3, id=112)])
+            if path == "runs/45/attempts/2":
+                return self.run
             return self.get(path)
         self.assertEqual(promoted(get), "gha-45-2")
 

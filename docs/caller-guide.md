@@ -302,7 +302,8 @@ depending on both jobs with only
 ```
 
 Omit `asset-prefix` for same-origin assets. The hosted check uses the
-caller's locked Lighthouse browser dependencies, requests each canonical
+caller's locked Lighthouse desktop navigation collector without scoring or
+saving browser traces. It requests each canonical
 URL without a query and verifies the HTML deployment ID and actual Next
 script and stylesheet versions, statuses and content types. A persistent
 challenge or stale page fails the check after traffic has moved. Retry the

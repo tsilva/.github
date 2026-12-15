@@ -32,15 +32,24 @@ def promoted(get=api):
             if run["status"] != "completed":
                 raise ValueError("Production delivery in progress. Retry after it completes.")
             # Retrying just a failed page check does not create a new deployment.
-            # Only look behind an attempt which omitted the promotion job.
+            # GitHub can copy earlier jobs into a new attempt with a new job ID
+            # and run_attempt, but their original execution times are preserved.
+            start = run["run_started_at"]
             for attempt in range(attempt, max(0, attempt - 10), -1):
                 result = get(f"runs/{rid}/attempts/{attempt}/jobs?per_page=100")
                 if result["total_count"] != len(result["jobs"]):
                     raise ValueError("Incomplete promotion evidence")
                 jobs = [job for job in result["jobs"] if job["run_id"] == rid and job["run_attempt"] == attempt
                         and job["head_sha"] == run["head_sha"] and job["conclusion"] == "success"]
-                if any(job["name"] == "publish / promote" for job in jobs):
-                    return f"gha-{rid}-{attempt}"
+                promotion = next((job for job in jobs if job["name"] == "publish / promote"), None)
+                if promotion:
+                    if attempt != run["run_attempt"]:
+                        start = get(f"runs/{rid}/attempts/{attempt}")["run_started_at"]
+                    if promotion["started_at"] >= start:
+                        return f"gha-{rid}-{attempt}"
+                    if attempt == 1:
+                        raise ValueError("Invalid promotion timestamp")
+                    continue
                 names = {job["name"] for job in result["jobs"]}
                 if "publish / promote" in names or "publish / verify-pages" not in names:
                     break

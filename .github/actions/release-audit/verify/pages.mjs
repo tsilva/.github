@@ -35,44 +35,49 @@ export function verify({ page, deployment, prefix, html, assets, responses }) {
   assert.equal(types.size, 2, "Expected both Next scripts and stylesheets");
 }
 
-async function probe(browser, url, prefix, deployment) {
-  const context = await browser.createBrowserContext();
-  try {
-    const page = await context.newPage();
-    const responses = new Map();
-    const requested = new Set();
-    await page.setCacheEnabled(false);
-    await page.setRequestInterception(true);
-    page.on("request", request => {
-      const target = new URL(request.url());
-      const type = request.resourceType();
-      if (target.pathname.includes("/_next/static/") && /\.(js|css)$/.test(target.pathname)) {
-        requested.add(target.href);
-      }
-      // Avoid loading the entire gallery or sending third-party analytics.
-      if (["image", "media", "font"].includes(type) ||
-          ![url.origin, prefix && new URL(prefix).origin].includes(target.origin)) {
-        void request.abort();
-      } else {
-        void request.continue();
-      }
-    });
-    page.on("response", response => responses.set(response.url(), {
+export function navigationConfig(desktop) {
+  // Select just the network gatherers. navigationGather does not execute
+  // audits. Do not enable gatherMode, which persists raw browser artifacts.
+  return { ...desktop, settings: {
+    ...desktop.settings,
+    onlyAudits: ["network-requests"],
+    disableFullPageScreenshot: true,
+    blockedUrlPatterns: [
+      "https://www.googletagmanager.com/gtag/js*", "https://www.googletagmanager.com/gtm.js*",
+      "https://*.google-analytics.com/*", "https://analytics.google.com/g/collect*",
+      "https://stats.g.doubleclick.net/g/collect*",
+    ],
+  } };
+}
+
+export async function probe(page, url, prefix, deployment, collect, config) {
+  const responses = new Map();
+  const requested = new Set();
+  let mainResponse;
+  page.on("request", request => {
+    const target = new URL(request.url());
+    if (target.pathname.includes("/_next/static/") && /\.(js|css)$/.test(target.pathname)) {
+      requested.add(target.href);
+    }
+  });
+  page.on("response", response => {
+    if (response.request().resourceType() === "document" && response.frame() === page.mainFrame()) {
+      mainResponse = response;
+    }
+    responses.set(response.url(), {
       status: response.status(), mime: response.headers()["content-type"] ?? "",
-    }));
-    const response = await page.goto(url.href, { waitUntil: "load", timeout: 25000 });
-    assert.equal(response?.status(), 200, "Expected an available public page");
-    assert.equal(response.url(), url.href, "Unexpected redirect");
-    await page.waitForNetworkIdle({ idleTime: 500, timeout: 10000 });
-    const html = await response.text();
-    const references = await page.evaluate(() => Array.from(
-      document.querySelectorAll('script[src],link[rel="stylesheet"][href]'), el => el.src || el.href
-    ).filter(href => new URL(href).pathname.includes("/_next/static/")));
-    verify({ page: url.href, prefix, deployment, html, assets: [...references, ...requested], responses });
-    console.log("Verified", url.href, deployment, requested.size, "Next assets. Edge", response.headers()["cf-cache-status"]);
-  } finally {
-    await context.close();
-  }
+    });
+  });
+  await collect(page, url.href, { config, flags: { logLevel: "error", channel: "cli" } });
+  assert.equal(mainResponse?.status(), 200, "Expected an available public page");
+  assert.equal(mainResponse.url(), url.href, "Unexpected redirect");
+  assert.equal(page.url(), url.href, "Unexpected navigation");
+  const html = await mainResponse.text();
+  const references = await page.evaluate(() => Array.from(
+    document.querySelectorAll('script[src],link[rel="stylesheet"][href]'), el => el.src || el.href
+  ).filter(href => new URL(href).pathname.includes("/_next/static/")));
+  verify({ page: url.href, prefix, deployment, html, assets: [...references, ...requested], responses });
+  console.log("Verified", url.href, deployment, requested.size, "Next assets. Edge", mainResponse.headers()["cf-cache-status"]);
 }
 
 async function main() {
@@ -88,19 +93,24 @@ async function main() {
   const locked = createRequire(local.resolve("lighthouse"));
   const { launch } = await import(pathToFileURL(locked.resolve("chrome-launcher")).href);
   const { connect } = await import(pathToFileURL(locked.resolve("puppeteer-core")).href);
+  const { navigationGather } = await import(pathToFileURL(local.resolve("lighthouse/core/gather/navigation-runner.js")).href);
+  const { default: desktop } = await import(pathToFileURL(local.resolve("lighthouse/core/config/desktop-config.js")).href);
   const instance = await launch({ chromeFlags: ["--headless", "--no-sandbox", "--disable-dev-shm-usage"] });
   try {
-    const browser = await connect({ browserURL: "http://127.0.0.1:" + instance.port });
+    const browser = await connect({ browserURL: "http://127.0.0.1:" + instance.port, defaultViewport: null });
     for (const url of pages) {
       for (let attempt = 1; ; attempt++) {
+        const page = await browser.newPage();
         try {
-          await probe(browser, url, ASSET_PREFIX, deployment);
+          await probe(page, url, ASSET_PREFIX, deployment, navigationGather, navigationConfig(desktop));
           break;
         } catch (error) {
           if (attempt === 3) throw error;
           console.warn("Retrying canonical page after propagation", url.href, error.message);
-          await sleep(2000 * attempt);
+        } finally {
+          await page.close();
         }
+        await sleep(2000 * attempt);
       }
     }
   } finally {
@@ -108,4 +118,4 @@ async function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
