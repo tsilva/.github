@@ -163,13 +163,22 @@ async function fromGate() {
   return input.trim();
 }
 
+export function assetPrefix(value, framework) {
+  if (!value) return "";
+  if (framework !== "vite") return canonical(value).href;
+  const { origin, protocol } = new URL(value);
+  assert(protocol === "https:" && (value === origin || value === origin + "/"),
+    "Require a canonical HTTPS origin for Vite assets");
+  return origin;
+}
+
 async function main() {
   const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, PAGES, ASSET_PREFIX, EXPECTED } = process.env;
   const pages = PAGES.trim().split(/\r?\n/).map(canonical);
-  if (ASSET_PREFIX) canonical(ASSET_PREFIX);
+  const prefix = assetPrefix(ASSET_PREFIX, process.env.FRAMEWORK);
   const fast = process.argv[2] === "--wait";
   const version = () => confirmedVersion(fast ? fromGate() : EXPECTED, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT);
-  await checkPages(pages, ASSET_PREFIX, fast ? version : await version(), fast);
+  await checkPages(pages, prefix, fast ? version : await version(), fast);
 }
 
 export async function eachPage(pages, fast, visit) {

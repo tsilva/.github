@@ -9,7 +9,7 @@ import { selectHandoff } from "./observe.mjs";
 import { viteAddress, publicReleaseAsset, sha256Of } from "../publish-r2-assets/assets.mjs";
 import { projectFor } from "../publish-r2-assets/projects.mjs";
 import { serve, viteType } from "../publish-r2-assets/yomiru-worker.mjs";
-import { verifyVite } from "../release-audit/verify/pages.mjs";
+import { assetPrefix, verifyVite } from "../release-audit/verify/pages.mjs";
 
 const env = { GITHUB_REPOSITORY: "tsilva/yomiru", GITHUB_REPOSITORY_ID:"1462854175",
   GITHUB_REF:"refs/heads/main", GITHUB_RUN_ATTEMPT:"1", GITHUB_RUN_ID:"12", GITHUB_SHA:"a".repeat(40),
@@ -61,7 +61,12 @@ test("package sealed relative imports and verify actual Vite responses", async t
   ]);
   const input={html,log,deployment:project.deploymentId,manifest:html.match(/release-manifest" content="([^"]+)/)[1],
     prefix:project.cdn,refs:chunks.map(c=>c.url),read:async()=>plan};
-  await verifyVite(input);
+  for (const value of [project.cdn, project.cdn + "/"]) {
+    const prefix = assetPrefix(value, "vite");
+    assert.equal(prefix, "https://assets-yomiru.tsilva.eu");
+    assert.equal(input.manifest, prefix + "/site-assets/" + sha256Of(plan) + "/publication.json?v=" + sha256Of(plan));
+    await verifyVite({...input, prefix});
+  }
   for(const change of [{log:log.slice(0,-1)},{deployment:"gha-12-2"},{read:async()=>plan+" "},
     {refs:[...input.refs,"https://other.invalid/app.js"]}]) await assert.rejects(verifyVite({...input,...change}));
 });
@@ -98,4 +103,15 @@ test("Lighthouse accepts the injected 302 but rejects missing app responses", ()
   assert.throws(()=>check([style,detection]));
   assert.throws(()=>check([script,detection]));
   assert.throws(()=>check([script,style,{...script,statusCode:302}]));
+});
+
+test("only Vite accepts the bare HTTPS origin spelling", () => {
+  assert.equal(assetPrefix("", "vite"), "");
+  for (const url of ["https://user@cdn.example/", "http://cdn.example", "https://cdn.example:443",
+      "https://cdn.example/path", "https://cdn.example/..", "https://cdn.example//",
+      "https://cdn.example/?", "https://cdn.example/#hash", "https://cdn.example?key=value"]) {
+    assert.throws(() => assetPrefix(url, "vite"));
+  }
+  assert.throws(() => assetPrefix(project.cdn, "next"));
+  assert.equal(assetPrefix(project.cdn + "/site-assets/next", "next"), project.cdn + "/site-assets/next");
 });
