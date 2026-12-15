@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Use only complete, stable installations from the hosted tool cache.
+set -euo pipefail
+
+if [[ ${RUNNER_ENVIRONMENT:-} != github-hosted || ${RUNNER_OS:-} != Linux ||
+      ${RUNNER_ARCH:-} != X64 || -z ${RUNNER_TOOL_CACHE:-} ]]; then
+  exit 0
+fi
+
+while IFS= read -r path; do
+  version=${path##*/}
+  [[ "$version" =~ ^24\.([0-9]+)\.[0-9]+$ ]] || continue
+  # The publisher entry point uses import.meta.main.
+  (( BASH_REMATCH[1] >= 2 )) || continue
+  root="$RUNNER_TOOL_CACHE/node/$version/x64"
+  [[ -f "$root.complete" && -x "$root/bin/node" ]] || continue
+  if [[ $("$root/bin/node" --version) == "v$version" ]]; then
+    echo "$root/bin" >> "$GITHUB_PATH"
+    echo "found=true" >> "$GITHUB_OUTPUT"
+    echo "Using hosted Node $version"
+    exit 0
+  fi
+done < <(printf '%s\n' "$RUNNER_TOOL_CACHE"/node/24.* | sort -Vr)

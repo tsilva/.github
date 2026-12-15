@@ -333,6 +333,9 @@ dedicated GitHub-hosted Production job when an application already prepares
 immutable public files. Pin the action to the reviewed full commit SHA.
 Keep the existing job identity if the project's Worker checks the signed
 `job_workflow_ref`. The action does not check out the caller or run its scripts.
+On GitHub-hosted Linux x64 the publisher reuses a complete Node 24 installation
+from the runner tool cache. Other runners and cache misses use the pinned
+setup action. Both paths verify Node 24 and entry point support before download.
 The standard prebuilt pipeline does not enable this action automatically.
 
 ```yaml
