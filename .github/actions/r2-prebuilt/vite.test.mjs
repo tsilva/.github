@@ -64,3 +64,24 @@ test("package sealed relative imports and verify actual Vite responses", async t
   for(const change of [{log:log.slice(0,-1)},{deployment:"gha-12-2"},{read:async()=>plan+" "},
     {refs:[...input.refs,"https://other.invalid/app.js"]}]) await assert.rejects(verifyVite({...input,...change}));
 });
+
+test("Cloudflare detection is separate from application delivery and cannot replace it", async () => {
+  const site = "https://yomiru.tsilva.eu";
+  const injected = site + "/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=example";
+  const refs = [site + "/assets/index-12345678.js", site + "/assets/index-12345678.css"];
+  const events = (url, requestId) => [
+    {method:"Network.requestWillBeSent", params:{requestId,request:{url}}},
+    {method:"Network.responseReceived", params:{requestId,response:{url,status:200,
+      mimeType:url.endsWith(".css") ? "text/css" : "application/javascript"}}},
+    {method:"Network.loadingFinished", params:{requestId}},
+  ];
+  const log = [...refs, injected].flatMap(events);
+  const input = {html:'<html data-dpl-id="gha-12-1">', deployment:"gha-12-1", prefix:"", refs, log};
+  await verifyVite(input);
+  await verifyVite({...input, refs:[...refs,injected]});
+  await assert.rejects(verifyVite({...input, html:"<html>Just a moment</html>"}));
+  await assert.rejects(verifyVite({...input, refs:[injected,refs[1]]}));
+  for (const path of ["/cdn-cgi/untrusted.js", "/other/old.js", "/cdn-cgi/challenge-platform/app.css"]) {
+    await assert.rejects(verifyVite({...input, log:[...log,...events(site + path,10)]}));
+  }
+});
