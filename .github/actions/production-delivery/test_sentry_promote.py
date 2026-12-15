@@ -63,6 +63,7 @@ class SentryPromotionTests(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
             sentry_promote.promote()
+        self.assertIn("(polls=1)", output.getvalue())
         self.assertEqual(request.call_args_list[2].kwargs, {"read_json": False})
         self.assertEqual(request.call_args_list[-1].args[1:], ("GET", f"/v4/aliases/{domain}"))
         self.assertIn(f"is serving {deployment} for commit {sha}", output.getvalue())
@@ -116,6 +117,38 @@ class SentryPromotionTests(unittest.TestCase):
             *aliases,
             *aliases,
         ])
-        sleep.assert_called_once_with(5)
+        sleep.assert_called_once_with(1)
+        self.assertIn("(polls=2)", output.getvalue())
         for domain in domains:
             self.assertIn(f"{domain} is serving {deployment} for commit {sha}", output.getvalue())
+
+    def test_unpropagated_alias_times_out_without_repeating_promotion(self):
+        config = sentry_project.PROJECTS["1228841811"]
+        project = config["vercelProjectId"]
+        domain, = config["productionDomains"]
+        sha, deployment = "b" * 40, "dpl_verified"
+        staged = {
+            "id": deployment, "projectId": project, "readyState": "READY",
+            "target": "production", "prebuilt": True, "alias": [],
+            "meta": {"prebuiltCommit": sha, "prebuiltRun": "100", "prebuiltAttempt": "1"},
+        }
+        stale = {"alias": domain, "projectId": project, "deploymentId": "dpl_old"}
+        with (
+            patch.dict(os.environ, {"GITHUB_RUN_ID": "100", "GITHUB_RUN_ATTEMPT": "1",
+                                    "SENTRY_STAGED_DEPLOYMENT": deployment}, clear=True),
+            patch.object(sentry_project, "configuration", return_value=config),
+            patch.object(delivery, "context", return_value=sha),
+            patch.object(delivery, "verify_ci"),
+            patch.object(delivery, "verify_vercel"),
+            patch.object(sentry_promote.time, "sleep") as sleep,
+            patch.object(delivery, "vercel_request", side_effect=[staged, stale, {}, *([stale] * 24)]) as request,
+            contextlib.redirect_stdout(io.StringIO()) as output,
+            self.assertRaisesRegex(delivery.DeliveryError, "Timed out"),
+        ):
+            sentry_promote.promote()
+        self.assertEqual(sum(call.args[1] == "POST" for call in request.call_args_list), 1)
+        self.assertEqual(request.call_count, 27)
+        waits = [call.args[0] for call in sleep.call_args_list]
+        self.assertEqual(waits[:2], [1, 2])
+        self.assertEqual(sum(waits), 115)
+        self.assertIn("(polls=24)", output.getvalue())
