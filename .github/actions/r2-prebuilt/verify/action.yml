@@ -1,0 +1,7 @@
+name: Verify the exact unaliased R2 deployment
+description: Verify Vercel readiness, deployment metadata and the registered function inventory without a checkout.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/verify.sh"

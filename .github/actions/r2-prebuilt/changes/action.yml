@@ -1,0 +1,36 @@
+name: Classify a Production release
+description: Compare with the last confirmed promotion and verify snapshot evidence for this CI attempt.
+inputs:
+  extra-test-pattern:
+    description: Optional additional anchored test-only paths (jq regex)
+    default: ""
+    required: false
+  full-check-pattern:
+    description: Additional project paths requiring public verification (jq regex). Omit to always verify publicly.
+    required: false
+    default: ""
+outputs:
+  base:
+    description: Last confirmed promotion SHA
+    value: ${{ steps.diff.outputs.base }}
+  skip_delivery:
+    description: Only documentation or direct test files changed
+    value: ${{ steps.diff.outputs.skip_delivery }}
+  storage_only:
+    description: Eligible for verification against storage
+    value: ${{ steps.diff.outputs.storage_only }}
+  verified:
+    description: Exact snapshot scan passed
+    value: ${{ steps.diff.outputs.verified }}
+runs:
+  using: composite
+  steps:
+    - id: diff
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CI_RUN: ${{ github.event.workflow_run.id }}
+        CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        EXTRA_TEST_PATTERN: ${{ inputs.extra-test-pattern }}
+        FULL_CHECK_PATTERN: ${{ inputs.full-check-pattern }}
+      run: bash "$GITHUB_ACTION_PATH/classify.sh"

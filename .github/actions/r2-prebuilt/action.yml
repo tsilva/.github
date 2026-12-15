@@ -1,0 +1,29 @@
+name: Resolve the registered R2 staging project
+description: Bind a main-branch caller to the reviewed staging tools and Vercel destination.
+inputs:
+  promote:
+    description: Whether this is the production release workflow
+    required: true
+outputs:
+  tools:
+    description: Directory of the pinned staging scripts
+    value: ${{ steps.resolve.outputs.tools }}
+  project:
+    description: Registered project name
+    value: ${{ steps.resolve.outputs.project }}
+  runtime:
+    description: Require an additional runtime manifest
+    value: ${{ steps.resolve.outputs.runtime }}
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        PROMOTE: ${{ inputs.promote }}
+      run: |
+        set -euo pipefail
+        policy=$(bash "$GITHUB_ACTION_PATH/identity.sh")
+        echo "tools=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+        jq -r '"project=\(.project)", "runtime=\(.runtime)"' <<< "$policy" >> "$GITHUB_OUTPUT"
+        jq -r '"VERCEL_PROJECT_ID=\(.projectId)", "VERCEL_ORG_ID=\(.team)"' <<< "$policy" >> "$GITHUB_ENV"
