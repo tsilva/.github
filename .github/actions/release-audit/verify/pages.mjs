@@ -263,6 +263,14 @@ if (!isMainThread) {
   parentPort.postMessage({ href, deployment });
 } else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
 
+// Cloudflare loads JS detection in an iframe. Only its reserved path on the
+// canonical host is independent of the Vite graph. Never exempt application
+// scripts on that host or CDN resources with a similar name.
+function cloudflareDetection(url) {
+  return url.origin === "https://yomiru.tsilva.eu" &&
+    url.pathname.startsWith("/cdn-cgi/challenge-platform/") && url.pathname.endsWith(".js");
+}
+
 export async function verifyVite({html,deployment,manifest,refs,prefix,log,read}) {
   assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],deployment,"Wrong HTML release");
   const files = new Set();
@@ -289,6 +297,7 @@ export async function verifyVite({html,deployment,manifest,refs,prefix,log,read}
     if (!resource) continue;
     const url = new URL(resource.url);
     if (!/\.(css|js)$/.test(url.pathname)) continue;
+    if (cloudflareDetection(url)) continue;
     if (url.origin !== prefix && url.origin !== "https://yomiru.tsilva.eu") continue;
     assert(prefix && url.origin === prefix ? files.has(url.href) : url.pathname.startsWith("/assets/") &&
       ![...files].some(item=>item.includes("/site-assets/vite/")), "Foreign or mixed Vite asset");
@@ -299,7 +308,10 @@ export async function verifyVite({html,deployment,manifest,refs,prefix,log,read}
     assert.match(resource.mimeType,url.pathname.endsWith(".js") ? /^(text|application)\/javascript/ : /^text\/css/);
     seen.add(url.href);
   }
-  const app = refs.filter(href=>new URL(href).origin !== "https://fonts.googleapis.com");
+  const app = refs.filter(href => {
+    const url = new URL(href);
+    return url.origin !== "https://fonts.googleapis.com" && !cloudflareDetection(url);
+  });
   for (const href of app) assert(seen.has(href),"Missing Vite response");
   for (const ext of [".js",".css"]) assert(app.some(href=>new URL(href).pathname.endsWith(ext)));
 }
