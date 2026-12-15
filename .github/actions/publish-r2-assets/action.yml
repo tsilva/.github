@@ -7,6 +7,10 @@ inputs:
   manifest:
     description: SHA-256 of publication.json from the staging job
     required: true
+  incremental:
+    description: Allow absent local files only when verified against immutable R2 metadata
+    default: "false"
+    required: false
   verification:
     description: "full checks the public CDN as well as storage. Use storage only for reviewed routine releases."
     default: full
@@ -25,17 +29,19 @@ runs:
         ARTIFACT_ID: ${{ inputs.artifact-id }}
         DIGEST: ${{ inputs.manifest }}
         MODE: ${{ inputs.verification }}
+        INCREMENTAL: ${{ inputs.incremental }}
       run: |
         set -euo pipefail
         [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
         [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
         [[ "$MODE" == full || "$MODE" == storage ]] || exit 1
+        [[ "$INCREMENTAL" == true || "$INCREMENTAL" == false ]] || exit 1
         directory=$(mktemp -d "$RUNNER_TEMP/r2-release.XXXXXXXX")
         echo "directory=$directory" >> "$GITHUB_OUTPUT"
     - name: Find a compatible hosted Node installation
       id: runtime
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/runner-node.sh"
+      run: bash "$GITHUB_ACTION_PATH/../hosted-node/runner-node.sh"
     - if: steps.runtime.outputs.found != 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
@@ -57,5 +63,6 @@ runs:
         RELEASE_DIRECTORY: ${{ steps.plan.outputs.directory }}
         EXPECTED_MANIFEST: ${{ inputs.manifest }}
         ASSET_VERIFICATION: ${{ inputs.verification }}
+        INCREMENTAL: ${{ inputs.incremental }}
         GH_TOKEN: ${{ inputs.verification == 'full' && github.token || '' }}
       run: node "$GITHUB_ACTION_PATH/publish.mjs"

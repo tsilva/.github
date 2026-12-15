@@ -7,6 +7,14 @@ on:
         description: Node.js release with bundled Corepack, such as 22 or 24
         type: string
         default: "22"
+      reuse-hosted-node:
+        description: Reuse a compatible hosted Linux Node 22 or 24 tool cache
+        type: boolean
+        default: false
+      sparse-checkout:
+        description: Optional newline-separated non-cone checkout patterns
+        type: string
+        default: ""
       working-directory:
         description: Directory containing package.json and pnpm-lock.yaml
         type: string
@@ -36,11 +44,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: ${{ inputs.sparse-checkout }}
+          sparse-checkout-cone-mode: false
 
       - name: Set up Node and pnpm
         uses: $/.github/actions/setup-node-pnpm
         with:
           node-version: ${{ inputs.node-version }}
+          reuse-hosted-node: ${{ inputs.reuse-hosted-node }}
           working-directory: ${{ inputs.working-directory }}
           workspace-filters: ${{ inputs.workspace-filters }}
           cache-dependency-path: ${{ inputs.cache-dependency-path }}

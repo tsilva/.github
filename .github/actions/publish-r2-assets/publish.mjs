@@ -23,7 +23,7 @@ async function getIdentity(request, tokenAudience, env = process.env) {
 }
 
 export async function publishSiteAssets(directory, project, expectedDigest, request = fetch, identity = getIdentity,
-  { mode = "full", verifiedManifest, confirmChallenges } = {}) {
+  { mode = "full", verifiedManifest, confirmChallenges, incremental = false } = {}) {
   assert.ok(mode === "full" || mode === "storage", "Unknown asset verification mode");
   const { publisher, cdn, site, minObjects = 1 } = project;
   const started = Date.now();
@@ -59,8 +59,19 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
     assert.equal(asset.cacheControl, immutableCacheControl);
     seen.add(asset.key);
   }
-  // Validate the full plan before making the first conditional write.
+  // Absence is only a hint. Every omitted key must pass the same authenticated
+  // storage check as a supplied file before the first conditional write.
+  const omitted = new Set();
   await pool(objects, async (asset) => {
+    if (incremental === true) {
+      try {
+        await lstat(join(root, asset.key));
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        omitted.add(asset.key);
+        return;
+      }
+    }
     const body = await readAsset(asset.key, asset.size);
     assert.equal(body.byteLength, asset.size, asset.key);
     assert.equal(sha256Of(body), asset.sha256, asset.key);
@@ -88,6 +99,9 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   }
   const missing = await findMissing([...objects, record], async (batch) =>
     (await send("verify", "POST", "application/json", JSON.stringify(batch))).json());
+  for (const key of omitted) {
+    assert.ok(!missing.has(key), "Required R2 object missing. Retry with a complete artifact: " + key);
+  }
   // Store the exact public dependency list independently of expiring CI artifacts.
   if (missing.delete(record.key)) await send(record.key, "PUT", record.contentType, manifest, manifestSha256);
   const uploads = objects.filter((asset) => missing.has(asset.key));
@@ -101,7 +115,7 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   const challenged = await verifyDelivery(checks, fetchWithRetry, exact || Boolean(confirmChallenges), site);
   if (challenged && !exact) await confirmChallenges(manifestSha256);
   return {
-    manifestSha256, assets: objects.length, reused: objects.length - uploads.length,
+    manifestSha256, assets: objects.length, ...(incremental ? { omitted: omitted.size } : {}), reused: objects.length - uploads.length,
     uploaded: uploads.length, uploadedBytes: uploads.reduce((n, file) => n + file.size, 0),
     mode, publicChecks: checks.length, challenged, elapsedMs: Date.now() - started,
   };
@@ -140,6 +154,7 @@ if (import.meta.main) {
     const receipt = await publishSiteAssets(process.env.RELEASE_DIRECTORY, project,
       process.env.EXPECTED_MANIFEST, fetch, getIdentity, {
         mode: process.env.ASSET_VERIFICATION,
+        incremental: process.env.INCREMENTAL === "true",
         verifiedManifest: process.env.VERIFIED_MANIFEST,
         confirmChallenges: confirm,
       });
