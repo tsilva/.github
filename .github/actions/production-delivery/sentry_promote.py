@@ -6,7 +6,8 @@ import time
 import production_delivery as delivery
 import sentry_project
 
-
+# Keep 24 reads per hostname and the last poll at 115 seconds of total sleep.
+ALIAS_DELAYS = (0, 1, 2) + (5,) * 14 + (6,) * 7
 
 def promote():
     config = sentry_project.configuration()
@@ -44,10 +45,15 @@ def promote():
     delivery.context(config)
     # Vercel accepts this request with an empty 201 or 202 response. The
     # Production alias below is the confirmation that promotion completed.
+    started = time.monotonic()
     delivery.vercel_request(
         config, "POST", f"/v10/projects/{project}/promote/{deployment}", read_json=False
     )
-    for _ in range(24):
+    accepted = time.monotonic()
+    print(f"Promotion accepted in {accepted - started:.2f}s.")
+    for poll, delay in enumerate(ALIAS_DELAYS, start=1):
+        if delay:
+            time.sleep(delay)
         aliases = {
             domain: delivery.vercel_request(config, "GET", f"/v4/aliases/{domain}")
             for domain in domains
@@ -58,10 +64,11 @@ def promote():
             and alias.get("projectId") == project
             for domain, alias in aliases.items()
         ):
+            print(f"Verified all aliases in {time.monotonic() - accepted:.2f}s (polls={poll}).")
             for domain in domains:
                 print(f"{domain} is serving {deployment} for commit {sha}.")
             return
-        time.sleep(5)
+    print(f"Aliases still pending after {time.monotonic() - accepted:.2f}s (polls={len(ALIAS_DELAYS)}).")
     raise delivery.DeliveryError("Timed out verifying all Production hostnames.")
 
 

@@ -226,6 +226,13 @@ release before the separate promotion job can verify and promote the staged
 deployment. Neither credential is available to the build, Vercel or the
 running application.
 
+The promotion action checks all aliases immediately after Vercel accepts
+promotion, then waits one second and two seconds before backing off to
+five and six seconds. It reports acceptance time, alias verification time
+and poll count. The limit remains 24 checks per hostname and 115 seconds
+of scheduled waiting before the last check. A timeout fails the job
+without resubmitting promotion.
+
 `production-sentry-fleet-prebuilt.yml` keeps plain JavaScript maps in runner
 scratch storage and verifies that the prebuilt deployment contains no maps.
 Framework callers that emit browser maps without Debug IDs inject them before
