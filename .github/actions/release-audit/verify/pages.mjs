@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { Worker, isMainThread, workerData } from "node:worker_threads";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -165,31 +167,30 @@ export async function eachPage(pages, fast, visit) {
   }
 }
 
-export async function checkPages(pages, prefix, version, fast = false) {
-  const start = performance.now();
+function dependencies() {
   const local = createRequire(resolve("package.json"));
   const locked = createRequire(local.resolve("lighthouse"));
   const load = (resolver, name) => import(pathToFileURL(resolver.resolve(name)).href);
-  const [{ launch }, { connect }, { navigationGather }, { default: desktop }] = await Promise.all([
-    load(locked, "chrome-launcher"), load(locked, "puppeteer-core"),
-    load(local, "lighthouse/core/gather/navigation-runner.js"), load(local, "lighthouse/core/config/desktop-config.js"),
+  return { local, locked, load };
+}
+
+async function visit(browserURL, urls, prefix, deployment, fast) {
+  const { local, locked, load } = dependencies();
+  const [{ connect }, { navigationGather }, { default: desktop }] = await Promise.all([
+    load(locked, "puppeteer-core"), load(local, "lighthouse/core/gather/navigation-runner.js"),
+    load(local, "lighthouse/core/config/desktop-config.js"),
   ]);
-  const loaded = performance.now();
-  const instance = await launch({ chromeFlags: ["--headless", "--no-sandbox", "--disable-dev-shm-usage"] });
+  const browser = await connect({ browserURL, defaultViewport: null });
   try {
-    const browser = await connect({ browserURL: "http://127.0.0.1:" + instance.port, defaultViewport: null });
-    const ready = performance.now();
-    console.log("Verifier imports ms", Math.round(loaded - start), "browser startup ms", Math.round(ready - loaded));
-    const deployment = typeof version === "function" ? await version() : version;
-    console.log("Verifier ready", deployment, "wait after startup ms", Math.round(performance.now() - ready));
-    await eachPage(pages, fast, async url => {
+    for (const href of urls) {
+      const url = canonical(href);
       for (let attempt = 1; ; attempt++) {
         const context = fast ? await browser.createBrowserContext() : browser.defaultBrowserContext();
         let page;
         try {
           page = await context.newPage();
           await probe(page, url, prefix, deployment, navigationGather, navigationConfig(desktop, fast));
-          return;
+          break;
         } catch (error) {
           if (attempt === 3) throw error;
           console.warn("Retrying canonical page after propagation", url.href, error.message);
@@ -199,10 +200,47 @@ export async function checkPages(pages, prefix, version, fast = false) {
         }
         await sleep(2000 * attempt);
       }
+    }
+  } finally {
+    await browser.disconnect();
+  }
+}
+
+// Lighthouse clears performance marks process-wide within a JS isolate.
+// Give each concurrent collector its own runtime and browser context.
+function isolatedVisit(browserURL, href, prefix, deployment) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), {
+      workerData: { browserURL, href, prefix, deployment }, execArgv: [],
     });
+    worker.once("error", reject);
+    worker.once("exit", code => code === 0 ? resolve() : reject(Error("Page collector exited with " + code)));
+  });
+}
+
+export async function checkPages(pages, prefix, version, fast = false) {
+  const start = performance.now();
+  const { locked, load } = dependencies();
+  const { launch } = await load(locked, "chrome-launcher");
+  const chromePath = fast && existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined;
+  const instance = await launch({ chromePath, chromeFlags: ["--headless", "--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const browserURL = "http://127.0.0.1:" + instance.port;
+    const ready = performance.now();
+    console.log("Verifier browser startup ms", Math.round(ready - start));
+    const deployment = typeof version === "function" ? await version() : version;
+    console.log("Verifier ready", deployment, "wait after startup ms", Math.round(performance.now() - ready));
+    if (fast) {
+      await eachPage(pages, true, url => isolatedVisit(browserURL, url.href, prefix, deployment));
+    } else {
+      await visit(browserURL, pages.map(url => url.href), prefix, deployment, false);
+    }
   } finally {
     await instance.kill();
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (!isMainThread) {
+  const { browserURL, href, prefix, deployment } = workerData;
+  await visit(browserURL, [href], prefix, deployment, true);
+} else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
