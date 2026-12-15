@@ -1,3 +1,4 @@
+import { verifyViteAudit } from "./vite-audit.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -27,11 +28,7 @@ function measuredDeployment(report) {
   if (report.runtimeError || report.configSettings.formFactor !== "desktop" ||
       !Number.isFinite(report.categories.performance.score)) throw new Error("Invalid desktop audit.");
   if (report.requestedUrl === "https://yomiru.tsilva.eu/") {
-    const resources = report.audits["network-requests"].details.items.filter(r =>
-      ["https://assets-yomiru.tsilva.eu","https://yomiru.tsilva.eu"].includes(new URL(r.url).origin) &&
-      /\.(js|css)$/.test(new URL(r.url).pathname));
-    if (!/^gha-\d+-\d+$/.test(report.releaseId) || !resources.length ||
-        resources.some(r => r.statusCode !== 200)) throw Error("Invalid Vite release or asset");
+    verifyViteAudit(report);
     return report.releaseId;
   }
   const ids = new Set(report.audits["network-requests"].details.items.flatMap(request => {

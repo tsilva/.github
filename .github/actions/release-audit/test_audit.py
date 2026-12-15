@@ -2,6 +2,7 @@ import io
 import json
 import unittest
 import zipfile
+from unittest.mock import patch
 from pathlib import Path
 
 from audit import CATEGORIES, RECEIPT, compare, plan, previous, promoted
@@ -15,6 +16,27 @@ class Audit(unittest.TestCase):
                         head_sha="ab", conclusion="success")
         self.get = lambda path: (dict(workflow_runs=[self.run]) if path.startswith("workflows/")
                                  else dict(total_count=1, jobs=[self.job]))
+
+    @patch.dict("os.environ", GITHUB_REPOSITORY="tsilva/yomiru")
+    def test_yomiru_already_live_retry_requires_an_original_promotion(self):
+        self.run.update(display_title="Release Yomiru " + "a" * 40, event="workflow_dispatch",
+                        head_sha="a" * 40)
+        self.job.update(head_sha=self.run["head_sha"])
+
+        def get(path):
+            if path == "runs/45/attempts/1":
+                return {"run_started_at": "2026-12-15T17:01:00Z"}
+            if "attempts/2/" in path:
+                return dict(total_count=2, jobs=[dict(self.job, name="inspect"),
+                                                dict(self.job, name="publish", conclusion="skipped")])
+            if "attempts/1/" in path:
+                return dict(total_count=1, jobs=[dict(self.job, run_attempt=1)])
+            return self.get(path)
+
+        self.assertEqual(promoted(get), "gha-45-1")
+        self.job["name"] = "unrelated"
+        with self.assertRaises(ValueError):
+            promoted(get)
 
     def test_sparse_installs_include_the_patch_tree_and_locked_inputs(self):
         actions = Path(__file__).resolve().parent
