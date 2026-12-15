@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { appendFile, lstat, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { immutableCacheControl, publicReleaseAsset, nextAddress, sha256Of } from "./assets.mjs";
+import { immutableCacheControl, publicReleaseAsset, nextAddress, viteAddress, sha256Of } from "./assets.mjs";
 import { findMissing, pool, retryRequest, verifyDelivery } from "./delivery.mjs";
 import { projectFor } from "./projects.mjs";
 
@@ -50,7 +50,7 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
     assert.deepEqual(Object.keys(asset).sort(), ["cacheControl", "contentType", "key", "sha256", "size", "url"]);
     assert.match(asset.contentType, /^[a-z0-9.+-]+\/[a-z0-9.+-]+(?:; charset=utf-8)?$/i);
     const address = tail ? publicReleaseAsset(tail, asset.sha256, cdn) :
-      nextAddress(asset.key, asset.sha256, project);
+      project.allowVite ? viteAddress(asset.key, asset.sha256, project) : nextAddress(asset.key, asset.sha256, project);
     if (!tail) assert.equal(asset.contentType, address.contentType);
     assert.equal(asset.key, address.key);
     assert.equal(asset.url, address.url);

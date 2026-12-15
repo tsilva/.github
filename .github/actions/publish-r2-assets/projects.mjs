@@ -3,6 +3,14 @@ import assert from "node:assert/strict";
 // Each origin pair must own an isolated site-assets/ namespace. The Worker
 // independently verifies the signed repository, environment, caller and job.
 const projects = new Map([
+  ["1462854175", {
+    repository: "tsilva/yomiru",
+    publisher: "https://yomiru-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://yomiru.tsilva.eu",
+    cdn: "https://assets-yomiru.tsilva.eu",
+    allowVite: true,
+    minObjects: 4,
+  }],
   ["1194484994", {
     repository: "tsilva/scummweb",
     publisher: "https://scummweb-site-asset-publisher.eng-tiago-silva.workers.dev",
@@ -16,7 +24,8 @@ const projects = new Map([
 
 export function projectFor(env) {
   const project = projects.get(env.GITHUB_REPOSITORY_ID);
-  assert.ok(project && env.GITHUB_REPOSITORY === project.repository &&
+  assert.ok(project && (!project.allowVite || (env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
+    env.GITHUB_ACTOR_ID === "26742" && env.GITHUB_TRIGGERING_ACTOR === "tsilva")) && env.GITHUB_REPOSITORY === project.repository &&
     env.GITHUB_REF === "refs/heads/main" &&
     env.GITHUB_WORKFLOW_REF === project.repository + "/.github/workflows/production-delivery.yml@refs/heads/main" &&
     ["workflow_run", "workflow_dispatch"].includes(env.GITHUB_EVENT_NAME) &&

@@ -29,6 +29,10 @@ def promoted(get=api):
             if run["head_branch"] != "main" or run["event"] not in ("workflow_run", "workflow_dispatch"):
                 continue
             rid, attempt = int(run["id"]), int(run["run_attempt"])
+            # Yomiru's automatic runs sync configuration only.
+            if os.environ.get("GITHUB_REPOSITORY") == "tsilva/yomiru" and not re.fullmatch(
+                    r"Release Yomiru [0-9a-f]{40}", run.get("display_title", "")):
+                continue
             if run["status"] != "completed":
                 raise ValueError("Production delivery in progress. Retry after it completes.")
             # Retrying just a failed page check does not create a new deployment.

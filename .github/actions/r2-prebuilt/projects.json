@@ -19,5 +19,23 @@
       "compatibility",
       "beneath-a-steel-sky"
     ]
+  },
+  "1462854175": {
+    "repository": "tsilva/yomiru",
+    "project": "yomiru",
+    "projectId": "prj_XOoHoudrOS7bHy5wrqPSGJivsKXM",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "required": [
+      "out/api/netflix-chat",
+      "out/api/retired-subtitles"
+    ],
+    "forbidden": [
+      "out/api/catalogue"
+    ],
+    "staticRoutes": [
+      "index"
+    ]
   }
 }

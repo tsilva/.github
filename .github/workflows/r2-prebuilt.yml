@@ -78,6 +78,26 @@ jobs:
         with:
           node-version: 24
 
+      - name: Restore reviewed staging tools for Vite
+        if: steps.policy.outputs.project == 'yomiru'
+        id: cli-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/verified-vercel-cli/node_modules
+          key: verified-vercel-cli-linux-x64-node24-65.4.0-v1
+      - name: Verify the Vite staging CLI
+        if: steps.policy.outputs.project == 'yomiru'
+        id: install
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+        run: bash "$TOOLS/install-cli.sh"
+      - name: Save verified CLI
+        if: steps.install.outputs.save == 'true' && steps.cli-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/verified-vercel-cli/node_modules
+          key: verified-vercel-cli-linux-x64-node24-65.4.0-v1
+
       - name: Prepare the caller's locked build tools and assets
         uses: ./.github/actions/prepare-prebuilt
         with:
@@ -87,7 +107,7 @@ jobs:
 
       - name: Restore only the last successful release's public manifest
         id: previous
-        if: inputs.assets && inputs.promote && inputs.previous-release != '' && github.event_name == 'workflow_run' && github.run_attempt == 1
+        if: inputs.assets && inputs.promote && inputs.previous-release != '' && (github.event_name == 'workflow_run' || (github.repository_id == '1462854175' && github.event_name == 'workflow_dispatch')) && github.run_attempt == 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -130,11 +150,15 @@ jobs:
           PROJECT: ${{ steps.policy.outputs.project }}
           ASSETS: ${{ inputs.assets }}
           NEXT: ${{ inputs.next }}
+          MODE: ${{ inputs.asset-mode }}
           PROMOTE: ${{ inputs.promote }}
         shell: bash
         run: |
           set -euo pipefail
           directory="$RUNNER_TEMP/$PROJECT-release-assets"
+          if [[ "$PROJECT" == yomiru && "$ASSETS" == true ]]; then
+            node "$TOOLS/package-vite.mjs" "$directory" "$MODE"
+          fi
           if [[ "$NEXT" == true ]]; then
             [[ "$ASSETS" == true && "$PROMOTE" == true ]] || exit 1
             node "$TOOLS/package.mjs" "$directory"
@@ -173,7 +197,7 @@ jobs:
         env:
           TOOLS: ${{ steps.policy.outputs.tools }}
           PROJECT: ${{ steps.policy.outputs.project }}
-          INCREMENTAL: ${{ inputs.promote && steps.previous.outputs.cache-hit == 'true' && github.event_name == 'workflow_run' && github.run_attempt == 1 }}
+          INCREMENTAL: ${{ inputs.promote && steps.previous.outputs.cache-hit == 'true' && (github.event_name == 'workflow_run' || (github.repository_id == '1462854175' && github.event_name == 'workflow_dispatch')) && github.run_attempt == 1 }}
         run: |
           node "$TOOLS/asset-handoff.mjs" "$RUNNER_TEMP/$PROJECT-release-assets" \
             "$RUNNER_TEMP/$PROJECT-handoff" "$RUNNER_TEMP/$PROJECT-previous/publication.json"

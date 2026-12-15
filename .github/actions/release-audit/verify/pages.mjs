@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import assert from "node:assert/strict";
@@ -117,6 +118,20 @@ export async function probe(page, url, prefix, deployment, collect, config) {
   assert.equal(mainResponse.url(), url.href, "Unexpected redirect");
   assert.equal(page.url(), url.href, "Unexpected navigation");
   const html = await mainResponse.text();
+  if (process.env.FRAMEWORK === "vite") {
+    const {manifest, refs} = await page.evaluate(() => ({
+      manifest: document.querySelector('meta[name="release-manifest"]')?.content,
+      refs: [...document.querySelectorAll('script[src],link[rel="stylesheet"][href]')].map(e => e.src || e.href),
+    }));
+    await verifyVite({html, deployment, manifest, refs, prefix, log:artifacts.DevtoolsLog, read: href =>
+      page.evaluate(async url => {
+        const res = await fetch(url,{credentials:"omit",redirect:"error",signal:AbortSignal.timeout(10000)});
+        if (!res.ok) throw Error("Unavailable release manifest");
+        return res.text();
+      },href)});
+    console.log("Verified",url.href,deployment,"Vite navigation and assets ms",Math.round(performance.now()-start));
+    return;
+  }
   const references = await page.evaluate(() => Array.from(
     document.querySelectorAll('script[src],link[rel="stylesheet"][href]'), el => el.src || el.href
   ).filter(href => new URL(href).pathname.includes("/_next/static/")));
@@ -168,7 +183,7 @@ export async function eachPage(pages, fast, visit) {
 }
 
 function dependencies() {
-  const local = createRequire(resolve("package.json"));
+  const local = createRequire(process.env.FRAMEWORK === "vite" ? new URL("../browser/package.json",import.meta.url) : resolve("package.json"));
   const locked = createRequire(local.resolve("lighthouse"));
   const load = (resolver, name) => import(pathToFileURL(resolver.resolve(name)).href);
   return { local, locked, load };
@@ -247,3 +262,44 @@ if (!isMainThread) {
   await visit(browserURL, [href], prefix, deployment, true);
   parentPort.postMessage({ href, deployment });
 } else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+
+export async function verifyVite({html,deployment,manifest,refs,prefix,log,read}) {
+  assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],deployment,"Wrong HTML release");
+  const files = new Set();
+  if (prefix) {
+    const digest = new URL(manifest).searchParams.get("v");
+    assert.match(digest,/^[0-9a-f]{64}$/);
+    assert.equal(manifest,prefix + "/site-assets/" + digest + "/publication.json?v=" + digest);
+    assert(html.includes('content="' + manifest + '"'));
+    const bytes = await read(manifest);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"),digest);
+    for (const file of JSON.parse(bytes).objects) {
+      assert.equal(file.url,prefix + "/" + file.key + "?v=" + file.sha256);
+      files.add(file.url);
+      files.add(prefix + "/" + file.key);
+    }
+  } else assert(!manifest);
+  const completed = new Set(log.filter(e=>e.method==="Network.loadingFinished").map(e=>e.params.requestId));
+  const seen = new Set();
+  const ids = new Set();
+  for (const {method,params} of log) {
+    if (method === "Network.loadingFailed" && ids.has(params.requestId)) throw Error("Failed Vite request");
+    const resource = method==="Network.requestWillBeSent" ? params.request :
+      method==="Network.responseReceived" ? params.response : null;
+    if (!resource) continue;
+    const url = new URL(resource.url);
+    if (!/\.(css|js)$/.test(url.pathname)) continue;
+    if (url.origin !== prefix && url.origin !== "https://yomiru.tsilva.eu") continue;
+    assert(prefix && url.origin === prefix ? files.has(url.href) : url.pathname.startsWith("/assets/") &&
+      ![...files].some(item=>item.includes("/site-assets/vite/")), "Foreign or mixed Vite asset");
+    ids.add(params.requestId);
+    if (method !== "Network.responseReceived") continue;
+    assert.equal(resource.status,200);
+    assert(completed.has(params.requestId));
+    assert.match(resource.mimeType,url.pathname.endsWith(".js") ? /^(text|application)\/javascript/ : /^text\/css/);
+    seen.add(url.href);
+  }
+  const app = refs.filter(href=>new URL(href).origin !== "https://fonts.googleapis.com");
+  for (const href of app) assert(seen.has(href),"Missing Vite response");
+  for (const ext of [".js",".css"]) assert(app.some(href=>new URL(href).pathname.endsWith(ext)));
+}

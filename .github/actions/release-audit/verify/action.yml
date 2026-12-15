@@ -1,6 +1,9 @@
 name: Verify promoted Next.js pages
 description: Check canonical HTML and actual versioned JS and CSS responses in a hosted browser.
 inputs:
+  framework:
+    description: next or vite
+    default: next
   pages:
     description: Canonical HTTPS pages, one per line
     required: true
@@ -16,7 +19,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - if: inputs.framework == 'next'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
         sparse-checkout-cone-mode: false
@@ -30,15 +34,32 @@ runs:
       with:
         node-version: '22'
         package-manager-cache: false
-    - uses: tsilva/.github/.github/actions/corepack-pnpm@8d641bed8870649b574620247d080acac86c9208
+    - if: inputs.framework == 'next'
+      uses: tsilva/.github/.github/actions/corepack-pnpm@8d641bed8870649b574620247d080acac86c9208
       with:
         cache-dependency-path: ${{ inputs.wait-for-purge == 'true' && 'pnpm-lock.yaml' || '' }}
         prefer-offline: ${{ inputs.wait-for-purge }}
+    - name: Restore shared browser downloads
+      if: inputs.framework == 'vite'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.local/share/pnpm/store
+        key: release-browser-v1-${{ runner.os }}-${{ runner.arch }}-lh13.6.0
+    - name: Install shared browser dependencies
+      if: inputs.framework == 'vite'
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd "$GITHUB_ACTION_PATH/../browser"
+        corepack enable
+        corepack prepare pnpm@10.27.0 --activate
+        pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
     - name: Prepare browser and wait for confirmed promotion and purge
       if: inputs.wait-for-purge == 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        FRAMEWORK: ${{ inputs.framework }}
         EXPECTED: ${{ inputs.deployment }}
         PAGES: ${{ inputs.pages }}
         ASSET_PREFIX: ${{ inputs.asset-prefix }}
@@ -50,6 +71,7 @@ runs:
       if: inputs.wait-for-purge != 'true'
       shell: bash
       env:
+        FRAMEWORK: ${{ inputs.framework }}
         EXPECTED: ${{ inputs.deployment }}
         PAGES: ${{ inputs.pages }}
         ASSET_PREFIX: ${{ inputs.asset-prefix }}
