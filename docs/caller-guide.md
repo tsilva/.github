@@ -286,12 +286,15 @@ a warning. Review the report for measurement noise.
 
 After each promotion, call the project's separately approved, immutable
 Cloudflare purge workflow with fixed canonical URLs. Give only that job
-OIDC access. Once the purge succeeds, use a separate job with only
+OIDC access. Have the promote job export `gha-RUN-ATTEMPT` as its
+`page-version` output. Once the purge succeeds, use a separate job
+depending on both jobs with only
 `contents: read` and this step. Keep the purge list and pages identical.
 
 ```yaml
 - uses: tsilva/.github/.github/actions/release-audit/verify@REVIEWED_FULL_SHA
   with:
+    deployment: ${{ needs.promote.outputs.page-version }}
     pages: |
       https://example.com/
       https://example.com/compatibility

@@ -4,6 +4,9 @@ inputs:
   pages:
     description: Canonical HTTPS pages, one per line
     required: true
+  deployment:
+    description: Confirmed promotion ID, preserved across post-promotion retries
+    required: true
   asset-prefix:
     description: Absolute Next asset prefix, empty for same-origin assets
     default: ''
@@ -27,6 +30,7 @@ runs:
     - name: Verify the promoted release on every cached page
       shell: bash
       env:
+        EXPECTED: ${{ inputs.deployment }}
         PAGES: ${{ inputs.pages }}
         ASSET_PREFIX: ${{ inputs.asset-prefix }}
       run: node "$GITHUB_ACTION_PATH/pages.mjs"

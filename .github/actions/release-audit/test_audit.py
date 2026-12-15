@@ -29,6 +29,14 @@ class Audit(unittest.TestCase):
                 promoted(self.get)
             self.job = original
 
+    def test_retrying_only_the_page_probe_keeps_the_promoted_attempt(self):
+        self.run["run_attempt"] = 3
+        def get(path):
+            if "attempts/3/" in path:
+                return dict(total_count=1, jobs=[dict(self.job, name="publish / verify-pages", run_attempt=3)])
+            return self.get(path)
+        self.assertEqual(promoted(get), "gha-45-2")
+
     def test_explicit_skip_uses_last_promotion(self):
         skip = dict(self.job, run_id=46, name="Check for documentation or test changes",
                     steps=[dict(name="Record intentional delivery skip", conclusion="success")])

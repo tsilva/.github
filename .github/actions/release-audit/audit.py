@@ -31,13 +31,19 @@ def promoted(get=api):
             rid, attempt = int(run["id"]), int(run["run_attempt"])
             if run["status"] != "completed":
                 raise ValueError("Production delivery in progress. Retry after it completes.")
-            result = get(f"runs/{rid}/attempts/{attempt}/jobs?per_page=100")
-            if result["total_count"] != len(result["jobs"]):
-                raise ValueError("Incomplete promotion evidence")
-            jobs = [job for job in result["jobs"] if job["run_id"] == rid and job["run_attempt"] == attempt
-                    and job["head_sha"] == run["head_sha"] and job["conclusion"] == "success"]
-            if any(job["name"] == "publish / promote" for job in jobs):
-                return f"gha-{rid}-{attempt}"
+            # Retrying just a failed page check does not create a new deployment.
+            # Only look behind an attempt which omitted the promotion job.
+            for attempt in range(attempt, max(0, attempt - 10), -1):
+                result = get(f"runs/{rid}/attempts/{attempt}/jobs?per_page=100")
+                if result["total_count"] != len(result["jobs"]):
+                    raise ValueError("Incomplete promotion evidence")
+                jobs = [job for job in result["jobs"] if job["run_id"] == rid and job["run_attempt"] == attempt
+                        and job["head_sha"] == run["head_sha"] and job["conclusion"] == "success"]
+                if any(job["name"] == "publish / promote" for job in jobs):
+                    return f"gha-{rid}-{attempt}"
+                names = {job["name"] for job in result["jobs"]}
+                if "publish / promote" in names or "publish / verify-pages" not in names:
+                    break
             if run["conclusion"] == "success" and not any(
                 job["name"] == "Check for documentation or test changes" and any(
                     step["name"] == "Record intentional delivery skip" and step["conclusion"] == "success"

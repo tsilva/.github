@@ -79,7 +79,10 @@ async function main() {
   const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, PAGES, ASSET_PREFIX } = process.env;
   const pages = PAGES.trim().split(/\r?\n/).map(canonical);
   if (ASSET_PREFIX) canonical(ASSET_PREFIX);
-  const deployment = "gha-" + GITHUB_RUN_ID + "-" + GITHUB_RUN_ATTEMPT;
+  const deployment = process.env.EXPECTED;
+  assert.match(deployment, /^gha-[1-9]\d*-[1-9]\d*$/);
+  const [, run, attempt] = deployment.split("-");
+  assert(run === GITHUB_RUN_ID && Number(attempt) <= Number(GITHUB_RUN_ATTEMPT), "Wrong promotion");
   // Reuse the hosted CI browser and the caller's frozen Lighthouse dependencies.
   const local = createRequire(resolve("package.json"));
   const locked = createRequire(local.resolve("lighthouse"));
