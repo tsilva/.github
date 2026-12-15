@@ -371,6 +371,8 @@ Keep secrets out of the application build.
   verified Vercel CLI and application inputs. It receives `promote` and
   `next` as boolean strings. An optional `sparse-checkout` input sets non-cone
   patterns for the checkout. Include both hooks and all application inputs.
+  Both hooks also receive the optional public asset-mode string for staged
+  rollouts. Validate it against the supported modes before using it.
 * For production, `.github/staging/require-sync.mjs` must check the exact
   trusted sync attempt with the read-only GitHub token. The next step,
   `.github/staging/public-config.mjs`, receives the Vercel token to verify

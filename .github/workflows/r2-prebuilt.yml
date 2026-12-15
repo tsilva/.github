@@ -11,6 +11,9 @@ on:
       next:
         type: boolean
         default: false
+      asset-mode:
+        type: string
+        default: ""
       previous-release:
         type: string
         default: ""
@@ -80,6 +83,7 @@ jobs:
         with:
           promote: ${{ inputs.promote }}
           next: ${{ inputs.next }}
+          asset-mode: ${{ inputs.asset-mode }}
 
       - name: Restore only the last successful release's public manifest
         id: previous
@@ -117,6 +121,7 @@ jobs:
           promote: ${{ inputs.promote }}
           assets: ${{ inputs.assets }}
           next: ${{ inputs.next }}
+          asset-mode: ${{ inputs.asset-mode }}
 
       - name: Finalize the immutable manifest before submission
         id: package
