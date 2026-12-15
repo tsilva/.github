@@ -8,6 +8,14 @@ uses this setup. Set `cache-dependency-path` to the lockfile path relative to th
 repository root to enable the optional pnpm store cache. Repositories requiring
 full commit SHAs must pin the step action to a reviewed commit.
 
+For Node 22 or 24, set `reuse-hosted-node: true` on the reusable pnpm CI
+workflow or `reuse-hosted-node: "true"` on the pnpm setup action to prefer
+complete GitHub-hosted Linux x64 tool cache installations. The pinned setup
+action handles other requests and cache misses. For a Node-only step use
+[hosted-node](../.github/actions/hosted-node/action.yml) with `node-version`.
+The CI workflow also accepts optional `sparse-checkout` patterns, one per line
+in non-cone mode. Keep all check inputs available. Both options default off.
+
 ## Python and uv setup
 
 Use the [setup-python-uv composite action](../.github/actions/setup-python-uv/action.yml)
@@ -337,6 +345,14 @@ On GitHub-hosted Linux x64 the publisher reuses a complete Node 24 installation
 from the runner tool cache. Other runners and cache misses use the pinned
 setup action. Both paths verify Node 24 and entry point support before download.
 The standard prebuilt pipeline does not enable this action automatically.
+
+The default artifact includes all bytes. Opt in with `incremental: "true"`
+only when staging validates every file against the complete manifest before
+omitting unchanged objects. The publisher checks every supplied file and
+requires matching R2 checksums, sizes, content types and cache policies for
+every omitted file before writing. A missing reference blocks publication.
+Retry with the complete artifact for recovery. Both verification modes still
+operate on the complete manifest.
 
 ```yaml
 publish:

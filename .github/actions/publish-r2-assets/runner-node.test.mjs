@@ -10,10 +10,10 @@ test("publisher selects the newest complete compatible hosted runtime or falls b
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "path");
   const output = join(dir, "output");
-  function run(environment = "github-hosted") {
+  function run(environment = "github-hosted", major = "24") {
     writeFileSync(path, "");
     writeFileSync(output, "");
-    execFileSync("bash", ["runner-node.sh"], { cwd: import.meta.dirname, env: {
+    execFileSync("bash", ["../hosted-node/runner-node.sh", major], { cwd: import.meta.dirname, env: {
       PATH: process.env.PATH, RUNNER_TOOL_CACHE: dir, RUNNER_OS: "Linux",
       RUNNER_ARCH: "X64", RUNNER_ENVIRONMENT: environment, GITHUB_PATH: path, GITHUB_OUTPUT: output,
     } });
@@ -35,5 +35,10 @@ test("publisher selects the newest complete compatible hosted runtime or falls b
   install("24.9.0");
   const selected = install("24.22.3");
   assert.deepEqual(run(), [selected, "found=true"]);
+  install("22.17.0");
+  assert.deepEqual(run("github-hosted", "22"), ["", ""]);
+  const node22 = install("22.18.0");
+  assert.deepEqual(run("github-hosted", "22"), [node22, "found=true"]);
+  assert.deepEqual(run("github-hosted", "22.18.0"), ["", ""]);
   assert.deepEqual(run("self-hosted"), ["", ""]);
 });

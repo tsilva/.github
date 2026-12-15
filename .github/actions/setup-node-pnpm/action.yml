@@ -4,6 +4,9 @@ inputs:
   node-version:
     description: Node.js release with bundled Corepack
     default: "22"
+  reuse-hosted-node:
+    description: Try the hosted Linux tool cache for Node 22 and 24 first
+    default: "false"
   working-directory:
     description: Directory containing package.json and pnpm-lock.yaml
     default: .
@@ -16,7 +19,15 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Find a compatible hosted Node installation
+      if: inputs.reuse-hosted-node == 'true'
+      id: runtime
+      shell: bash
+      env:
+        NODE_MAJOR: ${{ inputs.node-version }}
+      run: bash "$GITHUB_ACTION_PATH/../hosted-node/runner-node.sh" "$NODE_MAJOR"
     - name: Set up Node.js
+      if: steps.runtime.outputs.found != 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: ${{ inputs.node-version }}

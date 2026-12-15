@@ -141,3 +141,32 @@ test("a challenged job only accepts an independent receipt for its own commit, r
   async () => assert.equal(polls, 1));
   assert.equal(polls, 2);
 });
+
+test("incremental publication requires positive storage evidence before any write", async (t) => {
+  const { directory, digest, objects: [prior, fresh] } = await fixture(t);
+  await rm(join(directory, prior.key));
+  let missing = true;
+  const writes = [];
+  const request = async (url, { method, body }) => {
+    if (method === "POST") {
+      const objects = JSON.parse(body);
+      assert.equal(objects[0].sha256, prior.sha256);
+      return Response.json({ checked: objects.length, missing: missing ? [0, 1, 2] : [1, 2] });
+    }
+    writes.push(new URL(url).pathname);
+    return new Response(null, { status: 201 });
+  };
+  const publish = incremental => publishSiteAssets(directory, project, digest, request,
+    async () => "fixture", { incremental, mode: "storage" });
+  await assert.rejects(publish(false), { code: "ENOENT" });
+  await assert.rejects(publish(true), /complete artifact/);
+  assert.deepEqual(writes, []);
+  missing = false;
+  const result = await publish(true);
+  assert.equal(result.omitted, 1);
+  assert.equal(result.uploaded, 1);
+  assert.deepEqual(writes, ["/site-assets/" + digest + "/publication.json", "/" + fresh.key]);
+  await writeFile(join(directory, fresh.key), "broken");
+  await assert.rejects(publish(true), /Invalid release file|site-assets/);
+  assert.equal(writes.length, 2);
+});
