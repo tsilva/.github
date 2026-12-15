@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canonical, verify, navigationConfig, probe } from "./verify/pages.mjs";
+import { canonical, verify, navigationConfig, probe, checkResponses } from "./verify/pages.mjs";
 
 const prefix = "https://cdn.example.com/site-assets/next";
 const deployment = "gha-55-1";
@@ -26,6 +26,34 @@ test("never probe a cache-busted URL", () => {
   }
 });
 
+const complete = assets.flatMap((url, requestId) => [
+  { method: "Network.requestWillBeSent", params: { requestId, request: { url } } },
+  { method: "Network.responseReceived", params: { requestId, response: {
+    url, status: 200, mimeType: fixture.responses.get(url).mime,
+  } } },
+  { method: "Network.loadingFinished", params: { requestId } },
+]);
+
+test("only unobserved version-matched assets receive a direct check", async () => {
+  const seen = [];
+  const input = { ...fixture, references: assets, log: complete,
+    read: async url => { seen.push(url); return fixture.responses.get(url); } };
+  assert.equal(await checkResponses(input), 2);
+  assert.deepEqual(seen, []);
+  for (const length of [3, 4, 5]) {
+    await checkResponses({ ...input, log: complete.slice(0, length) });
+    assert.deepEqual(seen.splice(0), [assets[1]]);
+  }
+  await assert.rejects(checkResponses({ ...input, references: [...assets, "https://foreign.example.com/x.js"] }));
+  const failed = structuredClone(complete);
+  failed[1].params.response.status = 403;
+  await assert.rejects(checkResponses({ ...input, log: failed }));
+  failed[1] = { method: "Network.loadingFailed", params: { requestId: 0 } };
+  await assert.rejects(checkResponses({ ...input, log: failed }));
+  assert.deepEqual(seen, []);
+  await assert.rejects(checkResponses({ ...input, log: complete.slice(0, 3), read: async () => ({ status: 404 }) }));
+});
+
 test("one network-only desktop navigation, no scoring, challenge responses fail", async () => {
   const handlers = {};
   const frame = {};
@@ -45,11 +73,12 @@ test("one network-only desktop navigation, no scoring, challenge responses fail"
     assert.ok(!options.flags.gatherMode && !options.flags.auditMode);
     for (const href of [url, ...assets]) {
       const request = { url: () => href, resourceType: () => href === url ? "document" : "script" };
-      handlers.request(request);
+
       handlers.response({ ...request, frame: () => frame, request: () => request,
         status: () => href === url ? status : 200, text: async () => fixture.html,
         headers: () => ({ "content-type": fixture.responses.get(href)?.mime }) });
     }
+    return { artifacts: { DevtoolsLog: complete } };
   }
   const run = () => probe(page, canonical(fixture.page), prefix, deployment, collect, config);
   await run();
