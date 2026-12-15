@@ -81,3 +81,14 @@ export async function verifyPublicReleaseAsset(asset, request, { site, range }) 
     }
   }
 }
+
+export function viteType(key) {
+  const match = /^site-assets\/vite\/[a-f0-9]{64}\/assets\/[\w.-]+-[\w-]{8,64}\.(js|css|svg|woff2)$/.exec(key);
+  return match && ({js:"text/javascript", css:"text/css", svg:"image/svg+xml", woff2:"font/woff2"})[match[1]];
+}
+
+export function viteAddress(key, sha256, {cdn, allowVite}) {
+  const contentType = allowVite && viteType(key);
+  assert.ok(contentType && /^[a-f0-9]{64}$/.test(sha256), "Invalid Vite asset");
+  return { key, url: cdn + "/" + key + "?v=" + sha256, contentType };
+}

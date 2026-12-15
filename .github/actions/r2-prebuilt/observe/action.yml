@@ -1,0 +1,31 @@
+name: Observe the current release artifacts
+description: Require exact immutable artifact identities before parallel publication
+inputs:
+  assets:
+    description: Require the public asset manifest in addition to the sealed maps
+    required: true
+outputs:
+  sentry-artifact:
+    description: Validated sentry-artifact value
+    value: ${{ steps.observe.outputs.sentry-artifact }}
+  public-assets:
+    description: Validated public-assets value
+    value: ${{ steps.observe.outputs.public-assets }}
+  manifest:
+    description: Validated manifest value
+    value: ${{ steps.observe.outputs.manifest }}
+  incremental:
+    description: Validated incremental value
+    value: ${{ steps.observe.outputs.incremental }}
+runs:
+  using: composite
+  steps:
+    - uses: tsilva/.github/.github/actions/hosted-node@88b7d57e26364a0d69c7ddacbdb15c0973dabc73
+      with:
+        node-version: 24
+    - id: observe
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        EXPECT_ASSETS: ${{ inputs.assets }}
+      run: node "$GITHUB_ACTION_PATH/../observe.mjs"

@@ -1,0 +1,9 @@
+{
+  "name": "release-browser",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.27.0",
+  "devDependencies": {
+    "lighthouse": "13.6.0"
+  }
+}

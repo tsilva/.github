@@ -730,3 +730,33 @@ The shared interface accepts `readme-path` (default `README.md`), `validate-only
 Public repositories can call this workflow only when this shared repository is public. Private callers can also call this public repository when their Actions policy allows it. Verify that the workflow is published and accessible before installing callers. Examples use the existing `@main` convention; callers can pin a verified shared-workflow commit SHA instead.
 
 Pull requests validate their proposed README without metadata writes or an administration token. Pushes and manual runs can update descriptions only from the default branch, using its latest README. Missing credentials, malformed taglines, and API failures fail the run visibly. Unchanged descriptions are successful no-ops. Require the validation check in branch rules if it must block merges.
+
+## Vite releases with R2
+
+Use the same pinned `r2-prebuilt.yml` workflow, `r2-prebuilt/observe` action,
+Vercel verifier and immutable asset publisher for registered Vite and Next.js
+projects. Register the numeric repository ID, Vercel project, function
+inventory and dedicated public origin in the reviewed project registries.
+Keep the local publisher workflow isolated and bind its signed identity to a
+single bucket. The Yomiru publisher source is in
+[`yomiru-worker.mjs`](../.github/actions/publish-r2-assets/yomiru-worker.mjs).
+Use a custom domain with CORS for GET and HEAD from the site.
+
+Vite callers build relative imports and provide a public.json map of safe
+relative paths to immutable URLs and MIME types in the project release
+directory. Use mode `public` for explicitly listed assets, then `all`
+to move the sealed Vite graph. Each public file gets its SHA-256 URL.
+The module directory hashes the entire sealed graph to preserve relative
+imports and old tabs. An import map resolves entry imports to the same
+versioned URL. Never include source maps or private configuration. Keep
+prior manifests for all retained deployments and rollback versions.
+
+Yomiru uses owner-only dispatch. The last confirmed live commit supplies
+an optional cache hint. A partial retry sends complete bytes. Require
+each omitted file to match storage before publication. Keep the purge
+workflow pinned in the OIDC policy and in the caller. Use
+`framework: vite` with `wait-for-purge: 'true'` for post-promotion
+checks and `shared-browser: true` for daily scoring. The verifier
+requires the promoted HTML marker, the exact manifest digest and completed
+script and stylesheet responses. Preserve the existing daily and manual
+audit modes. Never grant the browser job Production credentials.

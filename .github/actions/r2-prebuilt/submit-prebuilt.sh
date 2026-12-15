@@ -9,6 +9,9 @@ host="^https://${PROJECT}-[a-z0-9-]+-tsilvas-projects[.]vercel[.]app$"
 submit() {
   local result url id
   local args=(deploy --prebuilt --prod --skip-domain --no-wait --archive=tgz --yes --non-interactive)
+  if [[ "$PROJECT" == yomiru ]]; then
+    args+=(--meta "yomiruReleaseCommit=$GITHUB_SHA" --meta "yomiruReleaseVersion=${GITHUB_SHA:0:12}" --meta yomiruBuildMode=prebuilt)
+  fi
   if [[ -n "$PUBLIC_MANIFEST" ]]; then args+=(--meta "${PROJECT}PublicManifest=$PUBLIC_MANIFEST"); fi
   if [[ "$REQUIRE_RUNTIME" == true ]]; then args+=(--meta "${PROJECT}RuntimeManifest=$runtime"); fi
   # The background caller checks this function explicitly. Bash disables
