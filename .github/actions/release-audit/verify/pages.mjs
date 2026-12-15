@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { Worker, isMainThread, workerData } from "node:worker_threads";
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -213,8 +213,10 @@ function isolatedVisit(browserURL, href, prefix, deployment) {
     const worker = new Worker(new URL(import.meta.url), {
       workerData: { browserURL, href, prefix, deployment }, execArgv: [],
     });
+    let verified = false;
+    worker.once("message", result => { verified = result.href === href && result.deployment === deployment; });
     worker.once("error", reject);
-    worker.once("exit", code => code === 0 ? resolve() : reject(Error("Page collector exited with " + code)));
+    worker.once("exit", code => code === 0 && verified ? resolve() : reject(Error("Page verification incomplete")));
   });
 }
 
@@ -243,4 +245,5 @@ export async function checkPages(pages, prefix, version, fast = false) {
 if (!isMainThread) {
   const { browserURL, href, prefix, deployment } = workerData;
   await visit(browserURL, [href], prefix, deployment, true);
+  parentPort.postMessage({ href, deployment });
 } else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
