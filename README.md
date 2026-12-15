@@ -34,6 +34,11 @@ production delivery.
 | `lighthouse-ci.yml` | Audit a live public page and publish representative Lighthouse scores |
 | `protected-lighthouse-ci.yml` | Audit protected Production pages using Vercel Trusted Sources and report category scores |
 
+The [R2 prebuilt workflow](docs/caller-guide.md#stage-a-prebuilt-r2-release)
+stages one unaliased Vercel deployment while transferring an incremental
+asset manifest and encrypted source maps. Registered callers can select
+Next.js extraction and run verification alongside the isolated publishers.
+
 The opt-in [publish-r2-assets action](docs/caller-guide.md#publish-immutable-r2-assets)
 checks an exact build manifest and uploads only missing public files. It runs in a
 separate Production job before promotion. Standard deployments stay unchanged.

@@ -36,7 +36,7 @@ jobs:
           package-manager-cache: false
 
       - name: Test immutable R2 publication
-        run: node --test .github/actions/publish-r2-assets/*.test.mjs
+        run: node --test .github/actions/publish-r2-assets/*.test.mjs .github/actions/r2-prebuilt/*.test.mjs
 
       - name: Test protected Lighthouse origin scoping
         run: node --test .github/actions/protected-lighthouse/access.test.mjs
@@ -63,6 +63,7 @@ jobs:
             -ignore 'specifying action "\$/\.github/actions/setup-node-npm" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/sentry-browser-assets" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/scummbench-checkout" in invalid format because ref is missing' \
+            -ignore 'specifying action "\$/\.github/actions/r2-prebuilt" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/production-delivery(/(check-ci|prepare-next-sentry|promote-sentry|verify-vercel))?" in invalid format because ref is missing'
 
   python-uv:

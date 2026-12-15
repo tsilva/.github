@@ -334,6 +334,91 @@ with a Cloudflare Worker destination. For a shared prebuilt Vercel build, use
 maps, use the workflow below and keep the caller's CI gate and runtime sync
 ahead of the build.
 
+### Stage a prebuilt R2 release
+
+Use [r2-prebuilt.yml](../.github/workflows/r2-prebuilt.yml) for registered
+Next.js projects with a dedicated public R2 origin. Pin all components to
+a reviewed full SHA. Existing Vercel workflows remain independent.
+
+```yaml
+stage:
+  permissions:
+    contents: read
+    actions: read
+  uses: tsilva/.github/.github/workflows/r2-prebuilt.yml@REVIEWED_FULL_SHA
+  with:
+    promote: true
+    assets: true
+    next: true
+    previous-release: ${{ inputs.previous-release }}
+  secrets:
+    VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+```
+
+Register the GitHub ID, team and project, function constraints and HTML
+entry in [projects.json](../.github/actions/r2-prebuilt/projects.json).
+Register the matching site and CDN with the publisher below. Each project
+needs its own trusted Worker binding and OIDC check. No registration grants
+access to another project. The prebuilt job has read-only GitHub permissions
+and no OIDC. It runs only on main in the caller's Production environment.
+The verified build CLI must return the registered project's deployment URL
+under the team's `-tsilvas-projects.vercel.app` suffix.
+
+The caller supplies the following fixed build hooks from its own checkout.
+Keep secrets out of the application build.
+
+* `.github/actions/prepare-prebuilt` prepares locked dependencies, the
+  verified Vercel CLI and application inputs. It receives `promote` and
+  `next` as boolean strings. An optional `sparse-checkout` input sets non-cone
+  patterns for the checkout. Include both hooks and all application inputs.
+  Both hooks also receive the optional public asset-mode string for staged
+  rollouts. Validate it against the supported modes before using it.
+* For production, `.github/staging/require-sync.mjs` must check the exact
+  trusted sync attempt with the read-only GitHub token. The next step,
+  `.github/staging/public-config.mjs`, receives the Vercel token to verify
+  the registered project and expose only explicitly public build settings.
+* `.github/actions/build-prebuilt` receives `promote`, `assets` and `next`.
+  Build into `.vercel/output`, prepare application-specific files and seal
+  source maps for production into `$RUNNER_TEMP/sentry-maps-RUN-ATTEMPT.age`.
+  Store any additional files and `publication.json` in
+  `$RUNNER_TEMP/PROJECT-release-assets`. Projects with a runtime manifest
+  must include their base plan and `static/runtime-storage.json`.
+* With `next: true`, configure Next.js with the registered CDN plus
+  `/site-assets/next` as asset prefix and `gha-RUN-ATTEMPT` as deployment
+  ID. Extraction requires production and assets. It accepts the supported
+  hashed Next chunks, manifests and WOFF2 fonts, validates the entry HTML,
+  rewrites font queries by SHA-256 and removes the exported files from
+  Vercel. Unknown layouts stop staging. The complete plan binds the
+  deployment even when only changed files cross runners.
+
+Use the [changes action](../.github/actions/r2-prebuilt/changes/action.yml)
+in a read-only job named `Check for documentation or test changes` in
+`production-delivery.yml`. Gate this job and delivery on the exact CI
+workflow and main commit. A true `skip_delivery` output requires a successful
+step named `Record intentional delivery skip` and no publication. The action
+recognizes docs and direct test suites, supports an anchored
+`extra-test-pattern`, and compares both names of renames. Supply the
+project's additional release-sensitive paths in `full-check-pattern`
+to opt into `storage_only`. Omit it for full verification. Missing snapshot
+evidence (`verified`) requires a fresh scan. Only use `base` as the previous
+release. Uncertain history defaults to full delivery.
+
+Run [verify](../.github/actions/r2-prebuilt/verify/action.yml) in an isolated
+job without checkout, in parallel with Sentry and R2 publication. Set
+`DEPLOYMENT_ID`, `DEPLOYMENT_URL`, `RUNTIME_MANIFEST` and `PUBLIC_MANIFEST`
+from the stage outputs `deployment`, `deployment-url`, `runtime-manifest`
+and `manifest`. Pass `PROMOTE` and the Vercel token as step environment
+variables. Use `sentry-artifact`, `public-assets` and `incremental` for the
+publishers. Stage-only dispatch leaves `promote` and `next` false and
+must still verify Vercel. The workflow never promotes directly.
+
+Default to waiting for stage outputs. A caller that opts into early
+artifact discovery must verify the exact repository, commit, run, attempt,
+artifact IDs, manifest hash and transfer mode again before promotion.
+Preserve the caller's OIDC identities. Require all applicable jobs and
+the latest main commit before aliasing. Record the successful promotion as
+`publish / promote`. Rerun the whole release on a failed handoff.
+
 ### Publish immutable R2 assets
 
 Use [publish-r2-assets](../.github/actions/publish-r2-assets/action.yml) in a

@@ -1,0 +1,214 @@
+name: Stage a prebuilt R2 release
+on:
+  workflow_call:
+    inputs:
+      promote:
+        type: boolean
+        default: false
+      assets:
+        type: boolean
+        default: true
+      next:
+        type: boolean
+        default: false
+      asset-mode:
+        type: string
+        default: ""
+      previous-release:
+        type: string
+        default: ""
+      sparse-checkout:
+        type: string
+        default: "/*"
+    secrets:
+      VERCEL_TOKEN:
+        required: false
+    outputs:
+      deployment:
+        value: ${{ jobs.build.outputs.deployment }}
+      deployment-url:
+        value: ${{ jobs.build.outputs.deployment-url }}
+      runtime-manifest:
+        value: ${{ jobs.build.outputs.runtime-manifest }}
+      sentry-artifact:
+        value: ${{ jobs.build.outputs.sentry-artifact }}
+      public-assets:
+        value: ${{ jobs.build.outputs.public-assets }}
+      manifest:
+        value: ${{ jobs.build.outputs.manifest }}
+      incremental:
+        value: ${{ jobs.build.outputs.incremental }}
+      bytes:
+        value: ${{ jobs.build.outputs.bytes }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (!inputs.promote || github.workflow_ref == format('{0}/.github/workflows/production-delivery.yml@refs/heads/main', github.repository))
+    runs-on: ubuntu-24.04
+    environment: Production
+    timeout-minutes: 90
+    outputs:
+      deployment: ${{ steps.deploy.outputs.id }}
+      deployment-url: ${{ steps.deploy.outputs.url }}
+      runtime-manifest: ${{ steps.deploy.outputs.runtime }}
+      sentry-artifact: ${{ steps.sentry-artifact.outputs.artifact-id }}
+      public-assets: ${{ steps.public-assets.outputs.artifact-id }}
+      manifest: ${{ steps.package.outputs.manifest }}
+      incremental: ${{ steps.handoff.outputs.incremental }}
+      bytes: ${{ steps.package.outputs.bytes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ inputs.sparse-checkout }}
+
+      - uses: $/.github/actions/r2-prebuilt
+        id: policy
+        with:
+          promote: ${{ inputs.promote }}
+
+      - uses: tsilva/.github/.github/actions/hosted-node@88b7d57e26364a0d69c7ddacbdb15c0973dabc73
+        with:
+          node-version: 24
+
+      - name: Prepare the caller's locked build tools and assets
+        uses: ./.github/actions/prepare-prebuilt
+        with:
+          promote: ${{ inputs.promote }}
+          next: ${{ inputs.next }}
+          asset-mode: ${{ inputs.asset-mode }}
+
+      - name: Restore only the last successful release's public manifest
+        id: previous
+        if: inputs.assets && inputs.promote && inputs.previous-release != '' && github.event_name == 'workflow_run' && github.run_attempt == 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/${{ steps.policy.outputs.project }}-release-assets/publication.json
+          key: ${{ steps.policy.outputs.project }}-public-index-v1-${{ inputs.previous-release }}
+
+      - name: Keep the previous index separate from this build
+        if: steps.previous.outcome != 'skipped'
+        env:
+          PROJECT: ${{ steps.policy.outputs.project }}
+        run: |
+          if [[ -d "$RUNNER_TEMP/$PROJECT-release-assets" ]]; then
+            mv -T "$RUNNER_TEMP/$PROJECT-release-assets" "$RUNNER_TEMP/$PROJECT-previous"
+          fi
+
+      - name: Require this attempt's trusted runtime sync before reading Production
+        if: inputs.promote
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/staging/require-sync.mjs
+
+      - name: Read project settings and public build configuration
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: node .github/staging/public-config.mjs
+
+      - name: Build, seal source maps and prepare application assets
+        uses: ./.github/actions/build-prebuilt
+        with:
+          promote: ${{ inputs.promote }}
+          assets: ${{ inputs.assets }}
+          next: ${{ inputs.next }}
+          asset-mode: ${{ inputs.asset-mode }}
+
+      - name: Finalize the immutable manifest before submission
+        id: package
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+          PROJECT: ${{ steps.policy.outputs.project }}
+          ASSETS: ${{ inputs.assets }}
+          NEXT: ${{ inputs.next }}
+          PROMOTE: ${{ inputs.promote }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/$PROJECT-release-assets"
+          if [[ "$NEXT" == true ]]; then
+            [[ "$ASSETS" == true && "$PROMOTE" == true ]] || exit 1
+            node "$TOOLS/package.mjs" "$directory"
+          fi
+          if [[ "$ASSETS" == true ]]; then
+            digest=$(sha256sum "$directory/publication.json" | cut -d' ' -f1)
+            echo "manifest=$digest" >> "$GITHUB_OUTPUT"
+          fi
+          bytes=$(find -L .vercel/output/static .vercel/output/config.json -type f -printf '%s\n' | awk '{sum += $1} END {printf "%.0f", sum}')
+          echo "bytes=$bytes" >> "$GITHUB_OUTPUT"
+          echo "Static files and routing config after packaging: $bytes bytes." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start the unaliased prebuilt submission
+        id: submit
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+          PROJECT: ${{ steps.policy.outputs.project }}
+          REQUIRE_RUNTIME: ${{ steps.policy.outputs.runtime }}
+          PUBLIC_MANIFEST: ${{ steps.package.outputs.manifest }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: bash "$TOOLS/submit-prebuilt.sh" start
+
+      - name: Publish only the encrypted source-map file
+        if: inputs.promote
+        id: sentry-artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/sentry-maps-${{ github.run_id }}-${{ github.run_attempt }}.age
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Validate the complete plan and select changed files
+        if: steps.package.outputs.manifest != ''
+        id: handoff
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+          PROJECT: ${{ steps.policy.outputs.project }}
+          INCREMENTAL: ${{ inputs.promote && steps.previous.outputs.cache-hit == 'true' && github.event_name == 'workflow_run' && github.run_attempt == 1 }}
+        run: |
+          node "$TOOLS/asset-handoff.mjs" "$RUNNER_TEMP/$PROJECT-release-assets" \
+            "$RUNNER_TEMP/$PROJECT-handoff" "$RUNNER_TEMP/$PROJECT-previous/publication.json"
+          echo "incremental=$INCREMENTAL" >> "$GITHUB_OUTPUT"
+
+      - name: Hand off the immutable public assets for publication
+        id: public-assets
+        if: inputs.assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.policy.outputs.project }}-public-assets-${{ github.sha }}-${{ github.run_attempt }}-${{ steps.package.outputs.manifest }}-${{ steps.handoff.outputs.incremental }}
+          path: ${{ runner.temp }}/${{ steps.policy.outputs.project }}-handoff
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 1
+
+      - name: Save the public manifest for later handoffs
+        if: inputs.promote && steps.package.outputs.manifest != ''
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/${{ steps.policy.outputs.project }}-release-assets/publication.json
+          key: ${{ steps.policy.outputs.project }}-public-index-v1-${{ github.sha }}
+
+      - name: Join Vercel submission and GitHub artifact uploads
+        id: deploy
+        if: ${{ !cancelled() && steps.submit.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          SUBMISSION_DIR: ${{ steps.submit.outputs.directory }}
+          PROMOTE: ${{ inputs.promote }}
+          TOOLS: ${{ steps.policy.outputs.tools }}
+          PROJECT: ${{ steps.policy.outputs.project }}
+          REQUIRE_RUNTIME: ${{ steps.policy.outputs.runtime }}
+          PUBLIC_MANIFEST: ${{ steps.package.outputs.manifest }}
+          SENTRY_ARTIFACT: ${{ steps.sentry-artifact.outputs.artifact-id }}
+          PUBLIC_ARTIFACT: ${{ steps.public-assets.outputs.artifact-id }}
+        run: bash "$TOOLS/submit-prebuilt.sh" collect

@@ -1,0 +1,23 @@
+{
+  "1194484994": {
+    "repository": "tsilva/scummweb",
+    "project": "scummweb",
+    "projectId": "prj_I5MH0YVxKnamBHxfmq46QAVANJkt",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": true,
+    "entry": "scummweb-index.html",
+    "required": [
+      "out/bucket/[target]/play",
+      "out/api/sentry-smoke",
+      "out/api/privacy-prompt"
+    ],
+    "forbidden": [
+      "out/[gameSlug]/play"
+    ],
+    "staticRoutes": [
+      "index",
+      "compatibility",
+      "beneath-a-steel-sky"
+    ]
+  }
+}
