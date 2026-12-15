@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -41,11 +43,15 @@ export function verify({ page, deployment, prefix, html, assets, responses }) {
   assert.equal(types.size, 2, "Expected both Next scripts and stylesheets");
 }
 
-export function navigationConfig(desktop) {
+export function navigationConfig(desktop, fast = false) {
   // Select just the network gatherers. navigationGather does not execute
   // audits. Do not enable gatherMode, which persists raw browser artifacts.
   return { ...desktop, settings: {
     ...desktop.settings,
+    // Retain the load and paint gates and their full timeouts. Shorten only
+    // the quiet window for the release probe, never the scored daily audit.
+    ...(fast && { pauseAfterFcpMs: 350, pauseAfterLoadMs: 350,
+      networkQuietThresholdMs: 350, cpuQuietThresholdMs: 350 }),
     onlyAudits: ["network-requests"],
     disableFullPageScreenshot: true,
     blockedUrlPatterns: [
@@ -104,7 +110,9 @@ export async function probe(page, url, prefix, deployment, collect, config) {
       mainResponse = response;
     }
   });
+  const start = performance.now();
   const { artifacts } = await collect(page, url.href, { config, flags: { logLevel: "error", channel: "cli" } });
+  const collected = performance.now();
   assert.equal(mainResponse?.status(), 200, "Expected an available public page");
   assert.equal(mainResponse.url(), url.href, "Unexpected redirect");
   assert.equal(page.url(), url.href, "Unexpected navigation");
@@ -112,6 +120,7 @@ export async function probe(page, url, prefix, deployment, collect, config) {
   const references = await page.evaluate(() => Array.from(
     document.querySelectorAll('script[src],link[rel="stylesheet"][href]'), el => el.src || el.href
   ).filter(href => new URL(href).pathname.includes("/_next/static/")));
+  const extracted = performance.now();
   const count = await checkResponses({
     page: url.href, deployment, prefix, html, references, log: artifacts.DevtoolsLog,
     read: asset => page.evaluate(async href => {
@@ -120,49 +129,121 @@ export async function probe(page, url, prefix, deployment, collect, config) {
       return { status: bytes.byteLength ? response.status : 0, mime: response.headers.get("content-type") ?? "" };
     }, asset),
   });
+  console.log("Page timing", url.pathname, "navigation + network log ms", Math.round(collected - start),
+    "HTML + references ms", Math.round(extracted - collected), "asset verification ms", Math.round(performance.now() - extracted));
   console.log("Verified", url.href, deployment, count, "Next assets. Edge", mainResponse.headers()["cf-cache-status"]);
 }
 
-async function main() {
-  const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, PAGES, ASSET_PREFIX } = process.env;
-  const pages = PAGES.trim().split(/\r?\n/).map(canonical);
-  if (ASSET_PREFIX) canonical(ASSET_PREFIX);
-  const deployment = process.env.EXPECTED;
+export async function confirmedVersion(value, runId, runAttempt) {
+  const deployment = await value;
   assert.match(deployment, /^gha-[1-9]\d*-[1-9]\d*$/);
   const [, run, attempt] = deployment.split("-");
-  assert(run === GITHUB_RUN_ID && Number(attempt) <= Number(GITHUB_RUN_ATTEMPT), "Wrong promotion");
-  await checkPages(pages, ASSET_PREFIX, deployment);
+  assert(run === runId && Number(attempt) <= Number(runAttempt), "Wrong promotion");
+  return deployment;
 }
 
-export async function checkPages(pages, prefix, deployment) {
-  // Reuse the hosted CI browser and the caller's frozen Lighthouse dependencies.
+async function fromGate() {
+  let input = "";
+  for await (const chunk of process.stdin) input += chunk;
+  return input.trim();
+}
+
+async function main() {
+  const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, PAGES, ASSET_PREFIX, EXPECTED } = process.env;
+  const pages = PAGES.trim().split(/\r?\n/).map(canonical);
+  if (ASSET_PREFIX) canonical(ASSET_PREFIX);
+  const fast = process.argv[2] === "--wait";
+  const version = () => confirmedVersion(fast ? fromGate() : EXPECTED, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT);
+  await checkPages(pages, ASSET_PREFIX, fast ? version : await version(), fast);
+}
+
+export async function eachPage(pages, fast, visit) {
+  // Always drain both contexts before browser shutdown, including on failure.
+  const width = fast ? 2 : 1;
+  for (let i = 0; i < pages.length; i += width) {
+    const results = await Promise.allSettled(pages.slice(i, i + width).map(url => visit(url)));
+    const failure = results.find(result => result.status === "rejected");
+    if (failure) throw failure.reason;
+  }
+}
+
+function dependencies() {
   const local = createRequire(resolve("package.json"));
   const locked = createRequire(local.resolve("lighthouse"));
-  const { launch } = await import(pathToFileURL(locked.resolve("chrome-launcher")).href);
-  const { connect } = await import(pathToFileURL(locked.resolve("puppeteer-core")).href);
-  const { navigationGather } = await import(pathToFileURL(local.resolve("lighthouse/core/gather/navigation-runner.js")).href);
-  const { default: desktop } = await import(pathToFileURL(local.resolve("lighthouse/core/config/desktop-config.js")).href);
-  const instance = await launch({ chromeFlags: ["--headless", "--no-sandbox", "--disable-dev-shm-usage"] });
+  const load = (resolver, name) => import(pathToFileURL(resolver.resolve(name)).href);
+  return { local, locked, load };
+}
+
+async function visit(browserURL, urls, prefix, deployment, fast) {
+  const { local, locked, load } = dependencies();
+  const [{ connect }, { navigationGather }, { default: desktop }] = await Promise.all([
+    load(locked, "puppeteer-core"), load(local, "lighthouse/core/gather/navigation-runner.js"),
+    load(local, "lighthouse/core/config/desktop-config.js"),
+  ]);
+  const browser = await connect({ browserURL, defaultViewport: null });
   try {
-    const browser = await connect({ browserURL: "http://127.0.0.1:" + instance.port, defaultViewport: null });
-    for (const url of pages) {
+    for (const href of urls) {
+      const url = canonical(href);
       for (let attempt = 1; ; attempt++) {
-        const page = await browser.newPage();
+        const context = fast ? await browser.createBrowserContext() : browser.defaultBrowserContext();
+        let page;
         try {
-          await probe(page, url, prefix, deployment, navigationGather, navigationConfig(desktop));
+          page = await context.newPage();
+          await probe(page, url, prefix, deployment, navigationGather, navigationConfig(desktop, fast));
           break;
         } catch (error) {
           if (attempt === 3) throw error;
           console.warn("Retrying canonical page after propagation", url.href, error.message);
         } finally {
-          await page.close();
+          if (fast) await context.close();
+          else await page?.close();
         }
         await sleep(2000 * attempt);
       }
+    }
+  } finally {
+    await browser.disconnect();
+  }
+}
+
+// Lighthouse clears performance marks process-wide within a JS isolate.
+// Give each concurrent collector its own runtime and browser context.
+function isolatedVisit(browserURL, href, prefix, deployment) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), {
+      workerData: { browserURL, href, prefix, deployment }, execArgv: [],
+    });
+    let verified = false;
+    worker.once("message", result => { verified = result.href === href && result.deployment === deployment; });
+    worker.once("error", reject);
+    worker.once("exit", code => code === 0 && verified ? resolve() : reject(Error("Page verification incomplete")));
+  });
+}
+
+export async function checkPages(pages, prefix, version, fast = false) {
+  const start = performance.now();
+  const { locked, load } = dependencies();
+  const { launch } = await load(locked, "chrome-launcher");
+  const chromePath = fast && existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined;
+  const instance = await launch({ chromePath, chromeFlags: ["--headless", "--no-sandbox", "--disable-dev-shm-usage"] });
+  try {
+    const browserURL = "http://127.0.0.1:" + instance.port;
+    const ready = performance.now();
+    console.log("Verifier browser startup ms", Math.round(ready - start));
+    const deployment = typeof version === "function" ? await version() : version;
+    console.log("Verifier ready", deployment, "wait after startup ms", Math.round(performance.now() - ready));
+    if (fast) {
+      await eachPage(pages, true, url => isolatedVisit(browserURL, url.href, prefix, deployment));
+    } else {
+      await visit(browserURL, pages.map(url => url.href), prefix, deployment, false);
     }
   } finally {
     await instance.kill();
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (!isMainThread) {
+  const { browserURL, href, prefix, deployment } = workerData;
+  await visit(browserURL, [href], prefix, deployment, true);
+  parentPort.postMessage({ href, deployment });
+} else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

@@ -301,6 +301,25 @@ depending on both jobs with only
     asset-prefix: https://cdn.example.com/site-assets/next
 ```
 
+To overlap setup with promotion, give the browser job the same prerequisites
+and condition as `promote`. Replace the `deployment` input above with
+`wait-for-purge: 'true'` and grant the job only `actions: read` and
+`contents: read`. Keep the job independent of Production secrets. Allow
+16 minutes for setup, promotion, purge and retries. The verifier expects
+unique `publish / promote` and `publish / refresh-pages / purge` jobs
+in a run with at most 100 jobs. Keep the purge dependent on successful
+promotion. Rerun both checks after any new promotion.
+
+This option restores pnpm downloads keyed by the lockfile and still
+performs the frozen install without lifecycle scripts. The browser can
+start early. It receives the release ID only after the status reader
+confirms both successful jobs in order for this run, attempt and commit.
+Partial retries trace copied promotion timestamps back up to ten attempts.
+Missing evidence times out after eleven minutes. Two isolated desktop
+collectors run concurrently, with shorter quiet periods after load and
+independent retries. Check the startup, wait, navigation and asset timings
+in the job log. Omit the option for sequential checks after the purge.
+
 Omit `asset-prefix` for same-origin assets. The hosted check uses the
 caller's locked Lighthouse desktop navigation collector without scoring or
 saving browser traces. It requests each canonical

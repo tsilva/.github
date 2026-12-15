@@ -6,7 +6,10 @@ inputs:
     required: true
   deployment:
     description: Confirmed promotion ID, preserved across post-promotion retries
-    required: true
+    default: ''
+  wait-for-purge:
+    description: Prepare alongside publish / promote and wait for publish / refresh-pages / purge in this run
+    default: 'false'
   asset-prefix:
     description: Absolute Next asset prefix, empty for same-origin assets
     default: ''
@@ -28,7 +31,23 @@ runs:
         node-version: '22'
         package-manager-cache: false
     - uses: tsilva/.github/.github/actions/corepack-pnpm@8d641bed8870649b574620247d080acac86c9208
+      with:
+        cache-dependency-path: ${{ inputs.wait-for-purge == 'true' && 'pnpm-lock.yaml' || '' }}
+        prefer-offline: ${{ inputs.wait-for-purge }}
+    - name: Prepare browser and wait for confirmed promotion and purge
+      if: inputs.wait-for-purge == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        EXPECTED: ${{ inputs.deployment }}
+        PAGES: ${{ inputs.pages }}
+        ASSET_PREFIX: ${{ inputs.asset-prefix }}
+      run: |
+        set -eo pipefail
+        test -z "$EXPECTED"
+        node "$GITHUB_ACTION_PATH/wait.mjs" | env -u GH_TOKEN node "$GITHUB_ACTION_PATH/pages.mjs" --wait
     - name: Verify the promoted release on every cached page
+      if: inputs.wait-for-purge != 'true'
       shell: bash
       env:
         EXPECTED: ${{ inputs.deployment }}
