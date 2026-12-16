@@ -2,6 +2,10 @@ name: Verify Production CI
 
 on:
   workflow_call:
+    outputs:
+      verified:
+        description: Explicit successful completion of the required check
+        value: ${{ jobs.verify.outputs.verified }}
     inputs:
       verify-caller-boundaries:
         description: Run the caller's delivery boundary tests using its repository identity file
@@ -14,6 +18,8 @@ permissions:
 
 jobs:
   verify:
+    outputs:
+      verified: ${{ steps.proof.outcome == 'success' }}
     name: Verify completed CI and test delivery boundaries
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -30,6 +36,7 @@ jobs:
         run: python3 -B -m unittest discover -s .github/scripts -p test_production_delivery.py
 
       - name: Verify this commit's completed CI
+        id: proof
         uses: $/.github/actions/production-delivery/check-ci
         env:
           GH_TOKEN: ${{ github.token }}

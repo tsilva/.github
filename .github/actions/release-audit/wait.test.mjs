@@ -79,3 +79,22 @@ test("fast mode drains both pages on failure, limits concurrency and preserves l
   assert.match(action, /wait.mjs" \| env -u GH_TOKEN node/);
   assert.match(action, /cache-dependency-path: .*pnpm-lock.yaml/);
 });
+
+test("only registered origin HTML callers can proceed on exact promotion alone", async t => {
+  const prior = [process.env.GITHUB_REPOSITORY,process.env.GITHUB_REPOSITORY_ID];
+  t.after(() => {
+    for (const [i,key] of ["GITHUB_REPOSITORY","GITHUB_REPOSITORY_ID"].entries()) {
+      if (prior[i] === undefined) delete process.env[key];
+      else process.env[key] = prior[i];
+    }
+  });
+  for (const [site,repoId] of [["aigrounds","1176162073"],["modelarchviz","1253290016"]]) {
+    process.env.GITHUB_REPOSITORY = "tsilva/" + site;
+    process.env.GITHUB_REPOSITORY_ID = repoId;
+    assert.equal(await inspect(id,get(list(promote))),"gha-44-1");
+    assert.equal(await inspect(id,get(list())),undefined);
+    await assert.rejects(inspect(id,get(list({...promote,conclusion:"failure"}))));
+    process.env.GITHUB_REPOSITORY_ID = "1";
+    assert.equal(await inspect(id,get(list(promote))),undefined);
+  }
+});

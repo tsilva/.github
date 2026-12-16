@@ -88,6 +88,27 @@ all bytes. A cache hit never replaces authenticated object checks. Retry with a 
 if a previously stored file is missing. Both paths verify all required
 objects, public responses and the trusted Sentry upload before promotion.
 
+For AIGrounds, ModelArchViz and the CV, run a main-push CI job named
+`Production snapshot` with `secret-scanning.yml` and `current_files: true`.
+Call `release-eligibility.yml` as `eligibility` on successful exact main CI
+or manual delivery. Require successful completion and the `publish` output.
+A missing or partial snapshot triggers a fresh scan. Only skip documentation
+and direct tests since the last confirmed promotion.
+
+Start `deliver` (the pinned runtime sync) and `publish` (`next-release.yml`
+with `parallel-preparation: true`) together after eligibility. Set
+`full-handoff: true` unless the `incremental` output permits a delta.
+Both profiles verify every public dependency. The CV calls `cv-next.yml`
+as `Production` instead and retains its separate approved refresh job.
+Preserve these job names for exact-attempt verification.
+
+Only credential-free preparation overlaps synchronization. The observer
+identifies immutable artifacts after sync. Publication can leave unreferenced
+objects and source maps if staging fails. Promotion requires matching artifact
+IDs, manifest, completed staging and upload evidence. Browser preparation
+can overlap promotion. Public navigation waits for alias verification and
+any required purge. Retry an incomplete handoff with a full release.
+
 Render each isolated publisher with `node .github/actions/publish-r2-assets/next-worker.mjs PROJECT REVIEWED_SHA`.
 Bind only the matching Standard bucket as `SITE_ASSETS`. Keep the Worker
 pin aligned with the caller. Use the site-specific HTTPS asset host, allow

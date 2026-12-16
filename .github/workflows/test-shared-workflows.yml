@@ -69,7 +69,7 @@ jobs:
             -ignore 'specifying action "\$/\.github/actions/sentry-browser-assets" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/scummbench-checkout" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/release-audit" in invalid format because ref is missing' \
-            -ignore 'specifying action "\$/\.github/actions/(r2-prebuilt|publish-r2-assets(/verify-public)?|release-audit/verify)" in invalid format because ref is missing' \
+            -ignore 'specifying action "\$/\.github/actions/(hosted-node|r2-prebuilt(/(changes|wait|observe))?|publish-r2-assets(/verify-public)?|release-audit/verify)" in invalid format because ref is missing' \
             -ignore 'specifying action "\$/\.github/actions/production-delivery(/(check-ci|prepare-next-sentry|promote-sentry|verify-vercel))?" in invalid format because ref is missing'
 
   python-uv:

@@ -27,7 +27,7 @@ runs:
       run: |
         set -euo pipefail
         policy=$(bash "$GITHUB_ACTION_PATH/identity.sh")
-        if [[ $(jq -r '.project' <<< "$policy") =~ ^(yomiru|scummweb|riftburn|modelarchviz|aigrounds)$ ]]; then
+        if [[ $(jq -r '.project' <<< "$policy") =~ ^(yomiru|scummweb|riftburn|modelarchviz|aigrounds|curriculum-vitae)$ ]]; then
           digest=$(cd "$GITHUB_ACTION_PATH" && sha256sum cli/{package.json,package-lock.json,.npmrc} cli-tree.mjs install-cli.sh | sha256sum)
           echo "cli-key=${digest%% *}" >> "$GITHUB_OUTPUT"
         fi
