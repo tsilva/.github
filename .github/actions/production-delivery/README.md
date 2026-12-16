@@ -304,6 +304,14 @@ Reshoot's native Clerk/Vercel integration owns `CLERK_SECRET_KEY` and
 the Infisical source policy and are excluded from this sync. The integration
 supplies distinct Production and Preview keys; delivery must not overwrite them.
 
+TubeScribe's regular runtime allowlist also reads `TUBESCRIBE_DATABASE_URL`
+and `CRON_SECRET` from Production `/` in `tubescribe-production`. Both are
+Production-only Vercel Secrets. Before adopting this revision, verify the
+direct database destination and maintenance credential in Infisical and
+authorize the exact workflow revision in the OIDC policy. The database
+override takes precedence over Neon aliases. Keep native Neon and Clerk
+bindings out of the sync and preserve the separate provider-key job.
+
 TubeScribe reads `NEON_REALTIME_URL` and `NEON_REALTIME_SECRET` from the fixed
 Production `/neon-realtime` folder in its existing vault. The URL is public
 Config and the sealing key is a write-only Secret. Its public origin still

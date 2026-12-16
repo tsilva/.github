@@ -742,11 +742,13 @@ class SharedBoundaryTests(unittest.TestCase):
             if other["repository"] not in {"tsilva/reshoot", "tsilva/tubescribe"}:
                 self.assertFalse({"NEON_REALTIME_URL", "NEON_REALTIME_SECRET"} & set(other["secretNames"]))
 
-    def test_tubescribe_fetches_r2_and_realtime_from_their_pinned_production_paths(self):
+    def test_tubescribe_fetches_only_the_pinned_runtime_keys_and_paths(self):
         app = self.apps["1411588422"]
         paths = {
             "AWS_ACCESS_KEY_ID": "/",
             "AWS_SECRET_ACCESS_KEY": "/",
+            "CRON_SECRET": "/",
+            "TUBESCRIBE_DATABASE_URL": "/",
             "NEON_REALTIME_SECRET": "/neon-realtime",
             "NEON_REALTIME_URL": "/neon-realtime",
             "TUBESCRIBE_PUBLIC_ORIGIN": "/",
@@ -784,6 +786,17 @@ class SharedBoundaryTests(unittest.TestCase):
         ):
             self.assertEqual(set(d.infisical_secrets(app)), set(app["secretNames"]))
         self.assertEqual(paths, {})
+
+    def test_tubescribe_runtime_credentials_are_private_and_exclude_native_bindings(self):
+        app = self.apps["1411588422"]
+        private = {"CRON_SECRET", "TUBESCRIBE_DATABASE_URL"}
+        self.assertTrue(private <= set(d.runtime_secret_names(app)))
+        for key in private:
+            with self.assertRaises(d.DeliveryError):
+                d.config_names(app | {"configNames": [*app["configNames"], key]})
+        native = {"CLERK_SECRET_KEY", "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+                  "DATABASE_URL", "DATABASE_URL_UNPOOLED", "POSTGRES_URL_NON_POOLING"}
+        self.assertFalse(native.intersection(app["secretNames"]))
 
     def test_reshoot_native_clerk_keys_are_excluded_from_secret_sync(self):
         app = self.apps["1317499522"]
