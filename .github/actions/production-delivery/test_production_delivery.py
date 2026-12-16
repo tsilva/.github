@@ -787,6 +787,21 @@ class SharedBoundaryTests(unittest.TestCase):
             self.assertEqual(set(d.infisical_secrets(app)), set(app["secretNames"]))
         self.assertEqual(paths, {})
 
+    def test_paperclean_conversion_switch_is_private_and_project_scoped(self):
+        key = "PAPERCLEAN_CONVERSION_ENABLED"
+        app = self.apps["1334242277"]
+        self.assertEqual(app["repository"], "tsilva/paperclean-web")
+        self.assertEqual(app["infisicalProjectId"], "cdcb608b-f3c1-442b-82c6-c971af61bfad")
+        self.assertEqual(app["vercelProjectId"], "prj_stGKNmevpjNfWlCMH8vS1Y3prnFM")
+        self.assertEqual(app.get("secretPaths", {}).get(key, "/"), "/")
+        self.assertIn(key, d.runtime_secret_names(app))
+        self.assertNotIn(key, d.config_names(app))
+        with self.assertRaises(d.DeliveryError):
+            d.config_names(app | {"configNames": [*app["configNames"], key]})
+        for other in self.apps.values():
+            if other["repository"] != app["repository"]:
+                self.assertNotIn(key, other["secretNames"])
+
     def test_tubescribe_runtime_credentials_are_private_and_exclude_native_bindings(self):
         app = self.apps["1411588422"]
         private = {"CRON_SECRET", "TUBESCRIBE_DATABASE_URL"}
