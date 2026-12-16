@@ -1,0 +1,42 @@
+[
+  {
+    "tag": "0000_clean_baseline",
+    "when": 1787774146240,
+    "sha256": "3cce11497894f07624fc4a358471687b3754453757d5433501f966c7ea574494"
+  },
+  {
+    "tag": "0001_tough_sleeper",
+    "when": 1787936466888,
+    "sha256": "6143ce68278638ad8bfd8e27a86bed2d65b3d0c2aa0b45e9ebfe11c6ee54a09b"
+  },
+  {
+    "tag": "0002_brief_boomerang",
+    "when": 1788189764230,
+    "sha256": "daf6a9205111287e0e863f8db6c509a507634bf9760488c194116f9726fef2d2"
+  },
+  {
+    "tag": "0003_semantic_tag_retrieval",
+    "when": 1788364325673,
+    "sha256": "b4d3a134a0586e726302da25b08cf37f0bd28c822e0c55938d199e55d547fc7c"
+  },
+  {
+    "tag": "0004_quiet_doctor_octopus",
+    "when": 1788376124069,
+    "sha256": "0c401756bf8b4dafbf265528d60dabab9dabcef599581a9551928ccab037bab7"
+  },
+  {
+    "tag": "0005_tired_white_tiger",
+    "when": 1789244459935,
+    "sha256": "ba1f1c03691113af51ca2039e93fabb5e988163909d12185ebb28a2aa8500e89"
+  },
+  {
+    "tag": "0006_remove_evaluation_clarifications",
+    "when": 1789984511039,
+    "sha256": "7f6aef89f3dce19155b72f561fae99dbc6ac170ad60ce5c5eb08d1c628daa3ae"
+  },
+  {
+    "tag": "0007_review_realtime_revisions",
+    "when": 1793108293099,
+    "sha256": "680c31702b0bd934fec8d5040770acdce9a7b3ffc679326d83dc1ff3f4140be0"
+  }
+]

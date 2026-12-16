@@ -3,6 +3,10 @@ name: Trusted production delivery
 on:
   workflow_call:
     inputs:
+      waxon_migrations_only:
+        description: Verify and apply only reviewed Waxon migrations
+        type: boolean
+        default: false
       sync_only:
         description: Sync Production variables for a separate prebuilt deployment job
         type: boolean
@@ -34,6 +38,11 @@ jobs:
   deliver:
     if: >-
       github.ref == 'refs/heads/main' &&
+      (!inputs.waxon_migrations_only ||
+       (github.repository_id == '1252573192' && github.repository == 'tsilva/waxon' &&
+        !inputs.ga4_config_only && !inputs.tubescribe_provider_keys_only &&
+        !inputs.sync_only && inputs.verify_deployment_id == '' &&
+        github.event_name != 'repository_dispatch')) &&
       (github.repository_id != '1499240245' ||
        (github.repository == 'tsilva/riftburn' && github.event_name == 'workflow_dispatch' &&
         github.actor_id == '26742' && github.triggering_actor == 'tsilva' && inputs.sync_only &&
@@ -110,8 +119,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHARED_DELIVERY_REVISION: ${{ steps.trust.outputs.revision }}
 
+      - name: Verify and apply reviewed Waxon migrations
+        if: inputs.waxon_migrations_only
+        run: python3 trusted-delivery/.github/actions/production-delivery/waxon_migrations.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARED_DELIVERY_REVISION: ${{ steps.trust.outputs.revision }}
+
       - name: Fetch the caller's allowlisted secrets and sync Production
-        if: github.event_name != 'repository_dispatch' && (inputs.ga4_config_only || inputs.verify_deployment_id == '')
+        if: inputs.waxon_migrations_only == false && github.event_name != 'repository_dispatch' && (inputs.ga4_config_only || inputs.verify_deployment_id == '')
         run: python3 trusted-delivery/.github/actions/production-delivery/production_delivery.py "$DELIVERY_OPERATION"
         env:
           DELIVERY_OPERATION: ${{ inputs.tubescribe_provider_keys_only && 'sync-tubescribe-providers' || inputs.ga4_config_only && 'sync-ga4-config' || 'sync' }}
@@ -121,7 +137,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ !inputs.ga4_config_only && !inputs.tubescribe_provider_keys_only && secrets.CLOUDFLARE_API_TOKEN || '' }}
 
       - name: Submit or deploy the exact synced commit
-        if: github.event_name != 'repository_dispatch' && inputs.verify_deployment_id == '' && !inputs.sync_only && !inputs.ga4_config_only && !inputs.tubescribe_provider_keys_only
+        if: inputs.waxon_migrations_only == false && github.event_name != 'repository_dispatch' && inputs.verify_deployment_id == '' && !inputs.sync_only && !inputs.ga4_config_only && !inputs.tubescribe_provider_keys_only
         run: python3 trusted-delivery/.github/actions/production-delivery/production_delivery.py deploy
         env:
           GH_TOKEN: ${{ github.token }}
@@ -129,7 +145,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
       - name: Verify the completed deployment and Production domain without polling
-        if: ${{ !inputs.ga4_config_only && !inputs.tubescribe_provider_keys_only && (github.event_name == 'repository_dispatch' || inputs.verify_deployment_id != '') }}
+        if: ${{ !inputs.waxon_migrations_only && !inputs.ga4_config_only && !inputs.tubescribe_provider_keys_only && (github.event_name == 'repository_dispatch' || inputs.verify_deployment_id != '') }}
         run: python3 trusted-delivery/.github/actions/production-delivery/production_delivery.py complete
         env:
           GH_TOKEN: ${{ github.token }}

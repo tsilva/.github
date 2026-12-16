@@ -356,3 +356,27 @@ It verifies the TubeScribe repository and Vercel project and writes both keys
 as sensitive Production variables. This operation does not deploy the site.
 The separately pinned prebuilt workflow supports `tubescribe_runvault` to
 build and verify the packaged executable in the web and Workflow functions.
+
+## Waxon database migrations
+
+Only Waxon's Production caller may select `waxon_migrations_only: true`
+on a reviewed, OIDC-approved full SHA of `production-delivery.yml`.
+Call it after sync and successful exact-commit CI, before publication.
+Omit deployment tokens and all other operation inputs. Skip it for staging.
+
+The job checks the exact main commit's Drizzle journal and SQL bytes through
+the GitHub Contents API against `waxon-migrations.json` before reading only
+`DATABASE_URL_UNPOOLED` from Waxon Production. It runs the runner's system
+PostgreSQL client with a clean environment and certificate verification.
+An up-to-date database requires only a read-only ledger check. Divergence
+or fewer than the eight baseline migrations blocks publication.
+
+For new migrations, review each SQL statement for transaction safety, data
+impact and rollback. Append its journal tag, timestamp and SHA-256 of the
+unchanged UTF-8 file to the shared manifest. Keep earlier entries immutable.
+Do not use psql commands, explicit transaction boundaries or operations
+incompatible with a transaction. Authorize the reviewed shared revision and
+update the app's workflow pin alongside the matching journal and SQL. Pending
+changes are applied under an exclusive ledger lock and checked again after
+commit. On failure inspect the ledger before retrying. Reverting an application
+deployment does not reverse a committed database change.
