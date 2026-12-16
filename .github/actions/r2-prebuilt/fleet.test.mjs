@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, mkdir, writeFile, mkdtemp, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { publicReleaseAsset, sha256Of } from "../publish-r2-assets/assets.mjs";
+import { renderWorker } from "../publish-r2-assets/next-worker.mjs";
+import { projectFor } from "../publish-r2-assets/projects.mjs";
+import { externalizePublic } from "./public-files.mjs";
+
+for (const [site, id, file] of [
+  ["aigrounds", "1176162073", "ocr-line-detection/vendor/ort-wasm-simd-threaded.wasm"],
+  ["modelarchviz", "1253290016", "papers/test.pdf"],
+]) {
+  const env = {
+    GITHUB_REPOSITORY_ID: id, GITHUB_REPOSITORY: "tsilva/" + site,
+    GITHUB_SHA: "a".repeat(40), GITHUB_REF: "refs/heads/main", GITHUB_EVENT_NAME: "workflow_run",
+    GITHUB_WORKFLOW_REF: "tsilva/" + site + "/.github/workflows/production-delivery.yml@refs/heads/main",
+    GITHUB_RUN_ID: "42", GITHUB_RUN_ATTEMPT: "1",
+  };
+  const project = projectFor(env);
+  test(site + " binds worker to one repository, pin and CDN", async () => {
+    assert.equal(project.cdn, "https://assets-" + site + ".tsilva.eu");
+    assert.throws(() => projectFor({...env, GITHUB_REPOSITORY_ID: "1194484994"}));
+    await assert.rejects(renderWorker(site, "main"));
+    const pin = "f".repeat(40);
+    const code = await renderWorker(site, pin);
+    assert.ok(code.includes(id) && code.includes(project.publisher) && code.includes("next-release.yml@" + pin));
+    assert.ok(!code.includes("yomiru") && !code.includes("bucket.delete"));
+    const worker = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+    const key = "site-assets/next/_next/static/chunks/12345678.js";
+    assert.equal(worker.nextType(key), "text/javascript");
+    assert.equal(worker.nextType(key + ".map"), null);
+    assert.equal(worker.nextType("site-assets/next/_next/static/media/237858b39a32779d-s.p.2cyn07wtgehh0.woff2"), "font/woff2");
+    const request = new Request(project.publisher + "/" + key, {method: "PUT"});
+    assert.equal((await worker.serve(request, {})).status, 401);
+  });
+  test(site + " preserves existing paths and changes the token when bytes change", async t => {
+    const dir = await mkdtemp(join(tmpdir(), "fleet-assets-"));
+    t.after(() => rm(dir, {recursive:true, force:true}));
+    const path = join(dir, "static", file);
+    await mkdir(join(path, ".."), {recursive:true});
+    const config = join(dir, "config.json");
+    for (const body of ["first", "second"]) {
+      await writeFile(config, JSON.stringify({deploymentId:project.deploymentId, routes:[]}));
+      await writeFile(path, body);
+      const [asset] = await externalizePublic(dir, dir, project);
+      const address = publicReleaseAsset("/" + file, sha256Of(body), project.cdn);
+      assert.equal(asset.url, address.url);
+      assert.equal(await readFile(join(dir, address.key), "utf8"), body);
+      assert.equal(JSON.parse(await readFile(config)).routes[0].headers.Location, address.url);
+      await assert.rejects(readFile(path), {code:"ENOENT"});
+    }
+    await symlink(config, path);
+    await assert.rejects(externalizePublic(dir, dir, project));
+  });
+}
+test("CV refresh has fixed scope and requires promotion before the isolated purge", async () => {
+  const source = await readFile(new URL("../../workflows/refresh-cv.yml", import.meta.url), "utf8");
+  assert.match(source, /Production \/ publish \/ promote/);
+  assert.match(source, /purge:\n    needs: evidence/);
+  assert.match(source, /const files = \["https:\/\/www\.tsilva\.eu\/"\];/);
+  assert.doesNotMatch(source, /purge_everything|actions\/checkout|inputs\./);
+});

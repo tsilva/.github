@@ -178,7 +178,7 @@ async function main() {
   const prefix = assetPrefix(ASSET_PREFIX, process.env.FRAMEWORK);
   const fast = process.argv[2] === "--wait";
   const version = () => confirmedVersion(fast ? fromGate() : EXPECTED, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT);
-  await checkPages(pages, prefix, fast ? version : await version(), fast);
+  await checkPages(pages, prefix, fast ? version : await version(), fast || process.env.SHARED_BROWSER === "true");
 }
 
 export async function eachPage(pages, fast, visit) {
@@ -192,7 +192,7 @@ export async function eachPage(pages, fast, visit) {
 }
 
 function dependencies() {
-  const local = createRequire(process.env.FRAMEWORK === "vite" ? new URL("../browser/package.json",import.meta.url) : resolve("package.json"));
+  const local = createRequire(process.env.FRAMEWORK === "vite" || process.env.SHARED_BROWSER === "true" ? new URL("../browser/package.json",import.meta.url) : resolve("package.json"));
   const locked = createRequire(local.resolve("lighthouse"));
   const load = (resolver, name) => import(pathToFileURL(resolver.resolve(name)).href);
   return { local, locked, load };

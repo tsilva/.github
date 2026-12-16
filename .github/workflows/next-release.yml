@@ -1,0 +1,150 @@
+name: Verified Next.js release with immutable public assets
+
+on:
+  workflow_call:
+    inputs:
+      project_id:
+        type: string
+        required: true
+      project_name:
+        type: string
+        required: true
+      production_domains:
+        type: string
+        required: true
+      public_environment:
+        type: string
+        required: true
+      promote:
+        type: boolean
+        default: false
+    secrets:
+      VERCEL_TOKEN:
+        required: false
+
+permissions: {}
+
+jobs:
+  stage:
+    if: >-
+      (github.repository_id == '1176162073' && github.repository == 'tsilva/aigrounds') ||
+      (github.repository_id == '1253290016' && github.repository == 'tsilva/modelarchviz')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/vercel-prebuilt.yml
+    with:
+      project_id: ${{ inputs.project_id }}
+      project_name: ${{ inputs.project_name }}
+      next_r2: true
+      production_domains: ${{ inputs.production_domains }}
+      public_environment: ${{ inputs.public_environment }}
+      sentry_handoff: true
+      sentry_inject_browser_maps: true
+      sentry_next_server_maps: true
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+  upload:
+    needs: stage
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@c1ffc9df7375af1128910a069a0d1262e138546f
+    with:
+      artifact_id: ${{ needs.stage.outputs.sentry_artifact }}
+
+  assets:
+    needs: stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    environment:
+      name: Production
+      deployment: false
+    outputs:
+      receipt: ${{ steps.verify.outputs.receipt }}
+    steps:
+      - name: Publish and verify immutable storage
+        uses: $/.github/actions/publish-r2-assets
+        id: store
+        with:
+          artifact-id: ${{ needs.stage.outputs.public_artifact }}
+          manifest: ${{ needs.stage.outputs.manifest }}
+          incremental: ${{ needs.stage.outputs.incremental }}
+          verification: storage
+      - name: Verify the exact public manifest and files
+        uses: $/.github/actions/publish-r2-assets/verify-public
+        id: verify
+        with:
+          manifest: ${{ needs.stage.outputs.manifest }}
+          manifest-path: ${{ steps.store.outputs.manifest-path }}
+          storage: ${{ steps.store.outputs.receipt }}
+
+  promote:
+    outputs:
+      version: ${{ steps.version.outputs.id }}
+    needs: [stage, upload, assets]
+    if: >-
+      inputs.promote && needs.upload.result == 'success' && needs.stage.outputs.sentry_artifact != '' &&
+      needs.assets.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment:
+      name: Production
+      deployment: false
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Require verification of every published object
+        env:
+          RECEIPT: ${{ needs.assets.outputs.receipt }}
+          DIGEST: ${{ needs.stage.outputs.manifest }}
+        run: |
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          jq -e --arg digest "$DIGEST" '.manifestSha256 == $digest and .mode == "full" and
+            .assets >= 3 and .publicChecks == .assets and .uploaded + .reused == .assets' <<< "$RECEIPT"
+      - uses: $/.github/actions/production-delivery/promote-sentry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SENTRY_STAGED_DEPLOYMENT: ${{ needs.stage.outputs.staged_deployment }}
+          NEXT_MANIFEST: ${{ needs.stage.outputs.manifest }}
+      - id: version
+        run: echo "id=gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Save only the manifest from this promotion
+        continue-on-error: true
+        env:
+          DIGEST: ${{ needs.stage.outputs.manifest }}
+          CDN: https://assets-${{ inputs.project_name }}.tsilva.eu
+        run: |
+          [[ "$CDN" =~ ^https://assets-(aigrounds|modelarchviz)\.tsilva\.eu$ ]]
+          mkdir "$RUNNER_TEMP/next-index"
+          cd "$RUNNER_TEMP/next-index"
+          curl -fsS --max-time 10 --max-filesize 1048576 "$CDN/site-assets/$DIGEST/publication.json?v=$DIGEST" -o publication.json
+          echo "$DIGEST  publication.json" | sha256sum -c -
+        id: index
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.index.outcome == 'success'
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/next-index/publication.json
+          key: next-index-v1-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  verify-pages:
+    needs: promote
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: $/.github/actions/release-audit/verify
+        with:
+          shared-browser: true
+          pages: https://${{ inputs.project_name }}.tsilva.eu/
+          asset-prefix: https://assets-${{ inputs.project_name }}.tsilva.eu/site-assets/next
+          deployment: ${{ needs.promote.outputs.version }}

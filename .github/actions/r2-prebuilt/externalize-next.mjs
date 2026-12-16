@@ -59,7 +59,14 @@ export async function externalizeNext(output, directory, project) {
     await stage(name, bytes);
   }
   assert.equal(fonts.size, 0, "Unreferenced fonts");
-  const html = await readFile(join(root, project.entry ?? "index.html"), "utf8");
+  const html = await readFile(join(root, project.entry ?? "index.html"), "utf8").catch(error => {
+    if (error.code !== "ENOENT" || project.entry !== "index.html") throw error;
+    return readFile(join(output, "functions/index.prerender-fallback.html"), "utf8");
+  });
+  if (project.entry === "index.html") {
+    assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1], config.deploymentId,
+      "Homepage does not match the staged release");
+  }
   const urls = new Set(Array.from(files.values(), (asset) => asset.url));
   const types = new Set();
   for (const [, url, type] of html.matchAll(/(?:href|src)="([^"]*\/_next\/static\/[^"]+\.(js|css)[^"]*)"/g)) {

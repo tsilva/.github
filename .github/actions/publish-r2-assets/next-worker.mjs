@@ -1,0 +1,24 @@
+// Emit a single, self-contained Worker per bucket. Reuse the reviewed OIDC,
+// conditional PUT and batch HEAD implementation without a runtime dependency.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { nextType } from "./assets.mjs";
+
+export async function renderWorker(project, pin) {
+  const id = new Map([["aigrounds","1176162073"], ["modelarchviz","1253290016"]]).get(project);
+  assert.ok(id && /^[a-f0-9]{40}$/.test(pin));
+  const source = await readFile(new URL("yomiru-worker.mjs", import.meta.url), "utf8");
+  const worker = source.replaceAll("1462854175", id).replaceAll("yomiru", project)
+    .replace('claims.event_name === "workflow_dispatch" && claims.actor_id === "26742"',
+      'claims.event_name === "workflow_run" || (claims.event_name === "workflow_dispatch" && claims.actor_id === "26742")')
+    .replace("claims.job_workflow_sha === claims.sha", 'claims.job_workflow_sha === "' + pin + '"')
+    .replace(/claims\.job_workflow_ref === "[^"]+"/,
+      'claims.job_workflow_ref === "tsilva/.github/.github/workflows/next-release.yml@' + pin + '"')
+    .replace(/export function viteType[\s\S]*?\n\}/, () => "export " + nextType.toString())
+    .replaceAll("viteType(", "nextType(").replace("gzip|json", "pdf|gzip|json");
+  assert.ok(worker.includes('job_workflow_sha === "' + pin + '"') &&
+    worker.includes("next-release.yml@" + pin) && !worker.includes("viteType") &&
+    worker.includes('onlyIf: new Headers({ "If-None-Match": "*" })') && worker.includes("pdf|gzip"));
+  return worker;
+}
+if (import.meta.main) process.stdout.write(await renderWorker(...process.argv.slice(2)));

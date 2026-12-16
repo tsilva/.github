@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { projectFor } from "../publish-r2-assets/projects.mjs";
 import { externalizeNext } from "./externalize-next.mjs";
 
+import { externalizePublic } from "./public-files.mjs";
+
 export async function packageNext(output, directory, env) {
   const project = projectFor(env);
   const registry = JSON.parse(await readFile(new URL("projects.json", import.meta.url)));
@@ -17,6 +19,10 @@ export async function packageNext(output, directory, env) {
   assert.ok(Array.isArray(plan.objects) && (plan.objects.length || !policy.runtime), "Missing base manifest");
   await mkdir(directory, { recursive: true });
   const next = await externalizeNext(output, directory, { ...project, entry: policy.entry });
+  if (["aigrounds", "modelarchviz"].includes(policy.project)) {
+    assert.equal(plan.objects.length, 0);
+    plan.objects.push(...await externalizePublic(output, directory, project));
+  }
   plan.objects.push(...next);
   assert.equal(new Set(plan.objects.map(file => file.key)).size, plan.objects.length, "Duplicate file");
   await writeFile(path, JSON.stringify(plan, null, 2) + "\n");

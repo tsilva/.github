@@ -50,5 +50,31 @@
     "staticRoutes": [
       "index"
     ]
+  },
+  "1176162073": {
+    "repository": "tsilva/aigrounds",
+    "project": "aigrounds",
+    "projectId": "prj_Ktcv99ngBNGKzh3hFdM1XbzEl1PS",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "staticRoutes": [
+      "index"
+    ],
+    "required": [],
+    "forbidden": []
+  },
+  "1253290016": {
+    "repository": "tsilva/modelarchviz",
+    "project": "modelarchviz",
+    "projectId": "prj_lp2S0Pn0viZIiiGplSG8l9RzJtcx",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "staticRoutes": [
+      "index"
+    ],
+    "required": [],
+    "forbidden": []
   }
 }

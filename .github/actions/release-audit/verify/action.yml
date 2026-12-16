@@ -1,6 +1,9 @@
 name: Verify promoted Next.js pages
 description: Check canonical HTML and actual versioned JS and CSS responses in a hosted browser.
 inputs:
+  shared-browser:
+    description: Use the pinned shared collector for Next applications without a local Lighthouse dependency
+    default: 'false'
   framework:
     description: next or vite
     default: next
@@ -19,7 +22,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - if: inputs.framework == 'next'
+    - if: inputs.framework == 'next' && inputs.shared-browser != 'true'
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
@@ -34,19 +37,19 @@ runs:
       with:
         node-version: '22'
         package-manager-cache: false
-    - if: inputs.framework == 'next'
+    - if: inputs.framework == 'next' && inputs.shared-browser != 'true'
       uses: tsilva/.github/.github/actions/corepack-pnpm@8d641bed8870649b574620247d080acac86c9208
       with:
         cache-dependency-path: ${{ inputs.wait-for-purge == 'true' && 'pnpm-lock.yaml' || '' }}
         prefer-offline: ${{ inputs.wait-for-purge }}
     - name: Restore shared browser downloads
-      if: inputs.framework == 'vite'
+      if: inputs.framework == 'vite' || inputs.shared-browser == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ~/.local/share/pnpm/store
         key: release-browser-v1-${{ runner.os }}-${{ runner.arch }}-lh13.6.0
     - name: Install shared browser dependencies
-      if: inputs.framework == 'vite'
+      if: inputs.framework == 'vite' || inputs.shared-browser == 'true'
       shell: bash
       run: |
         set -euo pipefail
@@ -59,6 +62,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        SHARED_BROWSER: ${{ inputs.shared-browser }}
         FRAMEWORK: ${{ inputs.framework }}
         EXPECTED: ${{ inputs.deployment }}
         PAGES: ${{ inputs.pages }}
@@ -71,6 +75,7 @@ runs:
       if: inputs.wait-for-purge != 'true'
       shell: bash
       env:
+        SHARED_BROWSER: ${{ inputs.shared-browser }}
         FRAMEWORK: ${{ inputs.framework }}
         EXPECTED: ${{ inputs.deployment }}
         PAGES: ${{ inputs.pages }}

@@ -72,3 +72,31 @@ Keep the PyPI Trusted Publishing job in the package's own release workflow.
 ## License
 
 [MIT License](LICENSE).
+
+### Registered Next.js releases and CV caching
+
+Pin `next-release.yml` to a reviewed commit after exact-commit CI, secret
+scanning and runtime synchronization. AIGrounds and ModelArchViz pass
+`project_id`, `project_name`, `production_domains`, `public_environment`,
+`promote` and the existing Vercel secret. A staging run leaves aliases alone.
+The build sets `NEXT_R2=true`, seals maps before extracting static assets,
+and records the public manifest SHA-256 in Vercel metadata. A cached index
+can reduce the transfer on automatic releases. Retry with a complete run
+if a previously stored file is missing. Both paths verify all required
+objects, public responses and the trusted Sentry upload before promotion.
+
+Render each isolated publisher with `node .github/actions/publish-r2-assets/next-worker.mjs PROJECT REVIEWED_SHA`.
+Bind only the matching Standard bucket as `SITE_ASSETS`. Keep the Worker
+pin aligned with the caller. Use the site-specific HTTPS asset host, allow
+GET, HEAD and Range from its site, and expose Content-Range and ETag.
+Keep every manifest and asset required for rollback and existing sessions.
+A challenged public check needs an independent owner verification of
+the same release and digest after storage succeeds.
+
+For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
+Production promotion. Authorize the exact purge workflow revision in
+Infisical first. Only the anonymous canonical homepage is eligible for
+short-lived HTML caching. Exclude query strings, cookies, credentials,
+range and framework requests. Verify the served HTML and assets after the
+single-URL purge. Use `daily-lighthouse.yml` with `shared-browser: true`
+for scheduled and manual score audits.

@@ -34,7 +34,15 @@ function measuredDeployment(report) {
   const ids = new Set(report.audits["network-requests"].details.items.flatMap(request => {
     const url = new URL(request.url);
     const local = url.origin === new URL(report.requestedUrl).origin && url.pathname.startsWith("/_next/static/");
-    const cdn = url.origin === "https://games.scummweb.tsilva.eu" &&
+    const registered = {
+      "https://aigrounds.tsilva.eu/": "https://assets-aigrounds.tsilva.eu",
+      "https://modelarchviz.tsilva.eu/": "https://assets-modelarchviz.tsilva.eu",
+      "https://scummweb.tsilva.eu/": "https://games.scummweb.tsilva.eu",
+    }[report.requestedUrl];
+    if (registered && report.requestedUrl !== "https://scummweb.tsilva.eu/" && url.pathname.includes("/_next/static/") && url.origin !== registered) {
+      throw new Error("Unregistered Next asset origin");
+    }
+    const cdn = url.origin === registered &&
       url.pathname.startsWith("/site-assets/next/_next/static/");
     if (!(local || cdn) || !/\.(js|css)$/.test(url.pathname)) return [];
     if (request.statusCode !== 200 || !url.searchParams.get("dpl")) {
