@@ -476,5 +476,27 @@
     "vercelProjectName": "waldofinder",
     "vercelTeamId": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
     "syncOnly": true
+  },
+  "1499240245": {
+    "repository": "tsilva/riftburn",
+    "githubRepositoryId": 1499240245,
+    "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
+    "infisicalProjectId": "b5012b75-518f-48a1-a517-c71d2f005294",
+    "secretNames": [
+      "VITE_GA_MEASUREMENT_ID",
+      "VITE_SENTRY_DSN"
+    ],
+    "configNames": [
+      "VITE_GA_MEASUREMENT_ID",
+      "VITE_SENTRY_DSN"
+    ],
+    "destination": "vercel",
+    "vercelProjectId": "prj_8whtWXvfV3jIGbxgntsMwIFUrqmK",
+    "vercelProjectName": "riftburn",
+    "vercelTeamId": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "productionDomains": [
+      "riftburn.tsilva.eu"
+    ],
+    "syncOnly": true
   }
 }
