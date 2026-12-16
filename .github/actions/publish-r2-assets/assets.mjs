@@ -35,9 +35,9 @@ function assertUnchallenged(response, url) {
   }
 }
 
-export async function verifyPublicReleaseAsset(asset, request, { site, range }) {
+export async function verifyPublicReleaseAsset(asset, request, { site, range, anonymous = false }) {
   const { url, sha256, size, contentType } = asset;
-  const headers = { Origin: site };
+  const headers = anonymous ? {} : { Origin: site };
   const response = await request(url, {
     redirect: "error", headers, signal: AbortSignal.timeout(45_000),
   });
@@ -48,7 +48,7 @@ export async function verifyPublicReleaseAsset(asset, request, { site, range }) 
   try {
     assertUnchallenged(response, url);
     assert.equal(response.status, 200, `Expected 200, received ${response.status} for ${url}`);
-    verifyCors(response);
+    if (!anonymous) verifyCors(response);
     assert.equal(response.headers.get("content-type")?.split(";")[0], contentType.split(";")[0], url);
     const cache = response.headers.get("cache-control")?.toLowerCase().split(",").map((part) => part.trim()) ?? [];
     assert.ok(immutableCacheControl.split(", ").every((directive) => cache.includes(directive)) &&

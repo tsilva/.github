@@ -22,7 +22,7 @@ async function getIdentity(request, tokenAudience, env = process.env) {
   return value;
 }
 
-function validateAddress(asset, project) {
+export function validateAddress(asset, project) {
   const tail = asset.key?.match(/^site-assets\/[a-f0-9]{64}(\/.+)$/)?.[1];
   assert.deepEqual(Object.keys(asset).sort(), ["cacheControl", "contentType", "key", "sha256", "size", "url"]);
   assert.match(asset.contentType, /^[a-z0-9.+-]+\/[a-z0-9.+-]+(?:; charset=utf-8)?$/i);
@@ -170,7 +170,8 @@ export function finishVite(bytes, stored, digest, project, ...args) {
 // job is still running. A rebuild would change the deployment ID and digest.
 export async function waitForReceipt(digest, project, env = process.env, request = fetch, pause = sleep) {
   const { repository: repo, receiptWorkflow: workflow } = project;
-  const title = "R2 " + env.GITHUB_RUN_ID + " " + digest;
+  const attempt = project.ownerReceipt ? "-" + env.GITHUB_RUN_ATTEMPT : "";
+  const title = "R2 " + env.GITHUB_RUN_ID + attempt + " " + digest;
   console.log("Cloudflare challenged verification. Waiting for " + title);
   const api = "https://api.github.com/repos/" + repo + "/actions/workflows/" + workflow +
     "/runs?branch=main&event=workflow_dispatch&status=success&per_page=10";
