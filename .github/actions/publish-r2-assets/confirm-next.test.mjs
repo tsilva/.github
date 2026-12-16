@@ -95,3 +95,16 @@ test("the optional index round-trips the verified bytes only after promotion", t
   assert.notEqual(step("Pass the verified").status,0);
   assert(existsSync(env.FILE));
 });
+
+test("queue states permit observation only and cannot hide a replaced or failed release", () => {
+  for (const status of ["queued", "pending", "waiting", "requested"]) {
+    const queued = { ...run, status };
+    assert.deepEqual(identity(queued, "aigrounds", "123", run.head_sha, true), project);
+    assert.throws(() => identity(queued, "aigrounds", "123", run.head_sha));
+    assert.throws(() => identity({ ...queued, head_sha: "b".repeat(40) }, "aigrounds", "123", run.head_sha, true));
+    assert.notDeepEqual(identity({ ...queued, run_attempt: 3 }, "aigrounds", "123", run.head_sha, true), project);
+  }
+  for (const status of ["completed", "cancelled", "failure", "unknown"]) {
+    assert.throws(() => identity({ ...run, status }, "aigrounds", "123", run.head_sha, true));
+  }
+});

@@ -7,14 +7,15 @@ import { pool, retryRequest } from "./delivery.mjs";
 import { projectFor } from "./projects.mjs";
 import { validateAddress } from "./publish.mjs";
 
-export function identity(run, name, id, sha) {
+export function identity(run, name, id, sha, waiting = false) {
   assert(/^(aigrounds|modelarchviz)$/.test(name) && /^[1-9]\d*$/.test(id) && /^[a-f0-9]{40}$/.test(sha));
   const repo = "tsilva/" + name;
   assert(run.id === Number(id) && run.head_sha === sha && run.head_branch === "main" &&
     run.repository.full_name === repo && run.head_repository.full_name === repo &&
     run.repository.id === run.head_repository.id && run.path === ".github/workflows/production-delivery.yml" &&
     (run.event === "workflow_run" || (run.event === "workflow_dispatch" && run.actor.id === 26742)) &&
-    run.status === "in_progress" && Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0,
+    (run.status === "in_progress" || (waiting && ["queued", "pending", "waiting", "requested"].includes(run.status))) &&
+    Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0,
     "Wrong or inactive release");
   const project = projectFor({
     GITHUB_REPOSITORY: repo, GITHUB_REPOSITORY_ID: String(run.repository.id),
@@ -104,18 +105,27 @@ if (import.meta.main) {
   assert.equal(gh("api", "user", "--jq", ".id"), "26742");
   const api = (path = "") => JSON.parse(gh("api", "repos/tsilva/" + name + "/actions/runs/" + id + path));
   const run = api();
-  const project = identity(run, name, id, sha);
+  const project = identity(run, name, id, sha, true);
   const attempt = run.run_attempt;
   const jobs = () => evidence(api("/attempts/" + attempt + "/jobs?per_page=100"), run, "jobs");
   const start = Date.now();
-  let digest, job;
+  let digest, readyToProbe = false;
   for (let poll = 0; poll < 110 && Date.now() - start < 420000; poll++) {
-    if (poll && poll % 10 === 0) assert.deepEqual(identity(api(), name, id, sha), project);
+    if (poll && poll % 10 === 0) assert.deepEqual(identity(api(), name, id, sha, true), project);
     digest ??= evidence(api("/artifacts?per_page=100"), run, "artifacts");
-    if (digest && (job = jobs())) break;
+    if (digest && jobs()) {
+      // The workflow can return to queued between jobs. Never treat a queue
+      // state as permission to probe, even with a complete artifact.
+      const current = api();
+      assert.deepEqual(identity(current, name, id, sha, true), project);
+      if (current.status === "in_progress") {
+        readyToProbe = true;
+        break;
+      }
+    }
     await sleep(digest ? 1000 : 5000);
   }
-  assert(job && digest, "Missing upload evidence");
+  assert(readyToProbe && digest, "Missing upload evidence");
   const ready = Date.now();
   const result = await verifyIndex(project, digest);
   console.log({ ...result, digest, waitMs: ready - start, checksMs: Date.now() - ready });
