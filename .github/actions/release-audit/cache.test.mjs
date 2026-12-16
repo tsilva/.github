@@ -78,3 +78,26 @@ test("follow only an explicit local prebuilt caller for registered sites",()=>{
   assert.equal(localAdapter("    # uses: ./.github/workflows/prebuilt-delivery.yml"),false);
   assert.equal(localAdapter("    uses: other/example/.github/workflows/prebuilt-delivery.yml@main"),false);
 });
+
+test("reviewed multiline policy retains provider whitespace and status exclusions",()=>{
+  const policy=example();
+  // These are independently verified provider digests, including internal newlines.
+  const multiline=[
+    ["request",1,"5575e6983ce1bcc0f2f73ea264aff84ef1f32601ab0ed87e00e5c0195696b9dc"],
+    ["request",2,"a70058ab7c5b9387573586d9f224760e3f09b1d5ebdab35ca9f3caf502ba9382"],
+    ["response",0,"0992b094b50eda76f475f3fe89c3acec2642d3ad55b3f00e06c46bdac0b4e8d3"],
+  ];
+  for (const [phase,index,digest] of multiline) policy[phase][index].hash=digest;
+  policy.request[9].status=[
+    {status_code_range:{from:201,to:303},value:-1},
+    {status_code_range:{from:305},value:-1},
+  ];
+  for (const registeredSite of Object.values(sites))checkPolicy(registeredSite,policy);
+  for (const [phase,index] of multiline) {
+    const changed=structuredClone(policy);
+    changed[phase][index].hash="unreviewed";
+    assert.throws(()=>checkPolicy(site,changed),/expression or order/);
+  }
+  policy.request[9].status[0].status_code_range.from=200;
+  assert.throws(()=>checkPolicy(site,policy),/200 lifetime/);
+});

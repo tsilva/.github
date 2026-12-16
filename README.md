@@ -95,7 +95,9 @@ these checks from a release. Keep Lighthouse independent of these checks.
   Use one day at Cloudflare and browser revalidation. Reuse an existing
   eligibility rule for sites with identical policy. Review both cache phases
   in execution order. Each entry in `cache-expressions.json` is the SHA-256
-  of the corresponding trimmed UTF-8 expression. A rule change requires
+  of the corresponding trimmed UTF-8 expression. Copy the full text from
+  the expression editor. Preserve internal line breaks and indentation.
+  The dashboard preview can collapse whitespace. A rule change requires
   review of method matching (including PURGE), exclusions, order, scope
   and overrides before updating any digest. Never auto-accept drift.
 - Authorize only the immutable `cache-rules.yml` reader in Infisical.
