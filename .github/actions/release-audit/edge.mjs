@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {setTimeout as sleep} from "node:timers/promises";
+import {navigationConfig} from "./verify/pages.mjs";
 import sites from "./cache-sites.json" with {type:"json"};
 
 export function registered(env) {
@@ -12,7 +13,7 @@ export function registered(env) {
 
 export function inspectHTML({status, headers, body}, expected) {
   const cc = headers["cache-control"]?.toLowerCase().split(/,\s*/) || [];
-  assert(status === 200 && /^text\/html\b/i.test(headers["content-type"]), "Invalid public HTML");
+  assert(status === 200 && /^text\/html\b/i.test(headers["content-type"]), "Invalid public HTML "+status+" "+headers["content-type"]);
   assert(!headers["cf-mitigated"] && !headers["set-cookie"], "Challenge or cookie on public HTML");
   assert(cc.includes("max-age=0") && !cc.includes("immutable") &&
     !cc.some(c => c.startsWith("max-age=") && c !== "max-age=0"), "Browser must revalidate");
@@ -39,8 +40,7 @@ export function bypass({status,headers}) {
     ["BYPASS","DYNAMIC"].includes(headers["cf-cache-status"]), "Expected an uncached response, got "+status+" "+headers["cf-cache-status"]);
 }
 
-// Isolated navigation contexts keep cookies, browser cache and challenge state
-// separate. Only retrieve the document. The release collector checks bundles.
+// Use the same locked desktop navigation collector as release verification.
 export async function browserCheck(fn) {
   const local=createRequire(new URL("browser/package.json",import.meta.url));
   const locked=createRequire(local.resolve("lighthouse"));
@@ -49,18 +49,24 @@ export async function browserCheck(fn) {
   const chrome=await launch({chromePath:"/usr/bin/google-chrome",chromeFlags:["--headless","--no-sandbox","--disable-dev-shm-usage"]});
   try {
     const browser=await connect({browserURL:"http://127.0.0.1:"+chrome.port});
+    const {navigationGather}=await import(local.resolve("lighthouse/core/gather/navigation-runner.js"));
+    const {default:desktop}=await import(local.resolve("lighthouse/core/config/desktop-config.js"));
     async function read(url, extra={}) {
       const ctx=await browser.createBrowserContext();
       try {
         const page=await ctx.newPage();
-        await page.setJavaScriptEnabled(false);
-        await page.setExtraHTTPHeaders(extra);
-        await page.setRequestInterception(true);
-        page.on("request", r=> r.isNavigationRequest() && r.url()===url ? r.continue() : r.abort());
-        const res=await page.goto(url,{waitUntil:"domcontentloaded",timeout:10000});
+        let res;
+        page.on("response",response=>{
+          if(response.request().resourceType()==="document" && response.frame()===page.mainFrame()) res=response;
+        });
+        const config=navigationConfig(desktop,true);
+        config.settings.extraHeaders=extra;
+        config.settings.blockedUrlPatterns.push("*.woff*","*.png","*.webp","*.mp4");
+        await navigationGather(page,url,{config,flags:{logLevel:"error",channel:"cli"}});
         assert(res && res.url()===url && !res.fromCache() && !res.fromServiceWorker());
-        const headers=res.headers();
-        return {headers,status:res.status(),body:Object.keys(extra).length?"":await res.text()};
+        const sent=res.request().headers();
+        for(const [key,value] of Object.entries(extra))assert(sent[key]===value,"Missing "+key+" probe header");
+        return {headers:res.headers(),status:res.status(),body:Object.keys(extra).length?"":await res.text()};
       } finally { await ctx.close(); }
     }
     try {return await fn(read)} finally {browser.disconnect()}
