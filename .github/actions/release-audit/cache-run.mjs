@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
 import {registered,browserCheck,warm,variants} from "./edge.mjs";
-import {checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
+import {localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
 const env=process.env;
@@ -18,10 +18,15 @@ const ref=env.GITHUB_SHA;
 const read=path=>execFileSync("gh",["api","repos/"+config+"/contents/"+path+"?ref="+ref,
   "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
 function setup(){
-  checkPolicy(site,JSON.parse(env.POLICY));
+  const policy=JSON.parse(env.POLICY);
+  try { checkPolicy(site,policy) }
+  catch(e) {
+    summary("### Cloudflare policy rejected for "+site.host+"\n\nReview the ordered request and response rules before retrying.");
+    throw e;
+  }
   if(site.config)headerPolicy(site,JSON.parse(read(site.config)));
   let caller=read(".github/workflows/production-delivery.yml");
-  if(["tsilva/yomiru","tsilva/scummweb"].includes(config))caller+="\n"+read(".github/workflows/prebuilt-delivery.yml");
+  if(localAdapter(caller))caller+="\n"+read(".github/workflows/prebuilt-delivery.yml");
   if(site.purge.includes("/refresh-next.")){
     assert(caller.includes("purge-homepage: true"));
     const pin=caller.match(/workflows\/next-release\.yml@([a-f0-9]{40})/)[1];

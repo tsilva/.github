@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import sites from "./cache-sites.json" with {type:"json"};
 import hashes from "./cache-expressions.json" with {type:"json"};
-import {checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
+import {localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
 import {registered,transition,inspectHTML,bypass,warm} from "./edge.mjs";
 const site=sites.scummweb;
 const env={GITHUB_REPOSITORY:"tsilva/scummweb",GITHUB_REPOSITORY_ID:site.id,GITHUB_RUN_ID:"7",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:"abc"};
@@ -71,4 +71,10 @@ test("credentialed reader is isolated and only reads the two cache phases",()=>{
   assert.doesNotMatch(text,/actions\/checkout|\buses:|inputs\.|purge_cache|CLOUDFLARE_CACHE_PURGE_TOKEN/);
   assert.match(text,/phase\("request"\), phase\("response"\)/);
   assert.match(text,/job_workflow_ref: "tsilva\/\.github\/\.github\/workflows\/cache-rules.yml@"/);
+});
+
+test("follow only an explicit local prebuilt caller for registered sites",()=>{
+  assert.equal(localAdapter("  publish:\n    uses: ./.github/workflows/prebuilt-delivery.yml\n"),true);
+  assert.equal(localAdapter("    # uses: ./.github/workflows/prebuilt-delivery.yml"),false);
+  assert.equal(localAdapter("    uses: other/example/.github/workflows/prebuilt-delivery.yml@main"),false);
 });

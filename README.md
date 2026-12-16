@@ -75,6 +75,13 @@ Keep the PyPI Trusted Publishing job in the package's own release workflow.
 
 ### Verified HTML cache policy
 
+Reserve the run title `Audit public HTML cache` for read-only scheduled
+and manual audits. Use `Production delivery` for Next.js release runs
+to preserve the exact configuration identity. Keep the approved reader
+pin independent of nonprivileged caller changes. Reuse an existing zone
+rule when the request filters and TTL agree. Review the Free rule budget
+before adding a rule and test all hostnames affected by shared changes.
+
 Registered sites call `cache-contract.yml` as `cache` from the exact main
 `production-delivery.yml` workflow. Run it alongside staging on publishing
 runs. For read-only checks use `audit: true` on a daily schedule and manual
@@ -177,7 +184,7 @@ warm entry before expiry, the new release and a subsequent HIT.
 For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
 Production promotion. Authorize the exact purge workflow revision in
 Infisical first. Only the anonymous canonical homepage is eligible for
-short-lived HTML caching. Exclude query strings, cookies, credentials,
+24-hour HTML caching with browser revalidation. Exclude query strings, cookies, credentials,
 range and framework requests. Verify the served HTML and assets after the
 single-URL purge. Use `daily-lighthouse.yml` with `shared-browser: true`
 for scheduled and manual score audits.

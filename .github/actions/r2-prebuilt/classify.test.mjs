@@ -128,3 +128,17 @@ test("unconfigured projects default to full checks and both sides of renames cou
     assert.deepEqual(compare([{ ...regular, status: "renamed", previous_filename }]), { base });
   }
 });
+
+test("only reserved read-only audits can be ignored without a delivery receipt", t => {
+  const { compare, json } = fixture(t);
+  const title = "Audit public HTML cache";
+  const run = {id: 3, run_attempt: 1, run_number: 3, head_sha: secondSkip, display_title: title};
+  const release = {id: 1, run_attempt: 2, run_number: 1, head_sha: base};
+  for (const event of ["schedule", "workflow_dispatch", "workflow_run"]) {
+    json("runs", {workflow_runs:[{...run,event},release]});
+    const result = compare([{ ...suite, filename: "app/page.js" }], {GITHUB_RUN_NUMBER:"4"});
+    assert.deepEqual(result, event === "workflow_run" ? {} : {base,storage_only:"true"});
+  }
+  json("runs", {workflow_runs:[{...run,event:"workflow_dispatch",display_title:"Production delivery"},release]});
+  assert.deepEqual(compare([suite], {GITHUB_RUN_NUMBER:"4"}), {});
+});

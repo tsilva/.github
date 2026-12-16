@@ -17,6 +17,15 @@ class Audit(unittest.TestCase):
         self.get = lambda path: (dict(workflow_runs=[self.run]) if path.startswith("workflows/")
                                  else dict(total_count=1, jobs=[self.job]))
 
+    def test_read_only_cache_audits_never_replace_a_promotion(self):
+        for event in ("schedule", "workflow_dispatch"):
+            check = dict(self.run, id=48, event=event, display_title="Audit public HTML cache", status="in_progress")
+            def get(path):
+                return dict(workflow_runs=[check, self.run]) if path.startswith("workflows/") else self.get(path)
+            self.assertEqual(promoted(get), "gha-45-2")
+        self.run["display_title"] = "Audit public HTML cache"
+        self.assertEqual(promoted(self.get), "gha-45-2")
+
     @patch.dict("os.environ", GITHUB_REPOSITORY="tsilva/yomiru")
     def test_yomiru_already_live_retry_requires_an_original_promotion(self):
         self.run.update(display_title="Release Yomiru " + "a" * 40, event="workflow_dispatch",
