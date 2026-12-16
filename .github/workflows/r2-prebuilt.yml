@@ -15,7 +15,7 @@ on:
         type: string
         default: ""
       parallel-preparation:
-        description: Prepare Vite tools while the owner dispatch synchronizes configuration
+        description: Prepare registered staging tools alongside the isolated configuration sync
         type: boolean
         default: false
       previous-release:
@@ -98,6 +98,9 @@ jobs:
 
       - name: Prepare the caller's locked build tools and assets
         uses: ./.github/actions/prepare-prebuilt
+        env:
+          SHARED_STAGING_TOOLS: ${{ steps.policy.outputs.tools }}
+          SHARED_CLI_KEY: ${{ steps.policy.outputs.cli-key }}
         with:
           promote: ${{ inputs.promote }}
           next: ${{ inputs.next }}
@@ -127,13 +130,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TOOLS: ${{ steps.policy.outputs.tools }}
-          ELIGIBLE: ${{ inputs.promote && !inputs.next && steps.policy.outputs.project == 'yomiru' }}
+          ELIGIBLE: ${{ inputs.promote && ((!inputs.next && steps.policy.outputs.project == 'yomiru') || steps.policy.outputs.project == 'scummweb') }}
         run: |
           test "$ELIGIBLE" = true
           node "$TOOLS/wait-sync.mjs"
 
       - name: Require this attempt's trusted runtime sync before reading Production
-        if: inputs.promote
+        if: inputs.promote && (!inputs.parallel-preparation || steps.policy.outputs.project != 'scummweb')
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}

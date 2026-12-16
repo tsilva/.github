@@ -22,6 +22,17 @@ async function getIdentity(request, tokenAudience, env = process.env) {
   return value;
 }
 
+function validateAddress(asset, project) {
+  const tail = asset.key?.match(/^site-assets\/[a-f0-9]{64}(\/.+)$/)?.[1];
+  assert.deepEqual(Object.keys(asset).sort(), ["cacheControl", "contentType", "key", "sha256", "size", "url"]);
+  assert.match(asset.contentType, /^[a-z0-9.+-]+\/[a-z0-9.+-]+(?:; charset=utf-8)?$/i);
+  const address = tail ? publicReleaseAsset(tail, asset.sha256, project.cdn) :
+    project.allowVite ? viteAddress(asset.key, asset.sha256, project) : nextAddress(asset.key, asset.sha256, project);
+  if (!tail) assert.equal(asset.contentType, address.contentType);
+  assert.equal(asset.key, address.key);
+  assert.equal(asset.url, address.url);
+}
+
 export async function publishSiteAssets(directory, project, expectedDigest, request = fetch, identity = getIdentity,
   { mode = "full", verifiedManifest, confirmChallenges, incremental = false } = {}) {
   assert.ok(mode === "full" || mode === "storage", "Unknown asset verification mode");
@@ -45,15 +56,7 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   assert.ok(Array.isArray(objects) && objects.length >= minObjects && objects.length <= 1024, "Invalid release asset count");
   const seen = new Set();
   for (const asset of objects) {
-    const tail = asset.key?.match(/^site-assets\/[a-f0-9]{64}(\/.+)$/)?.[1];
-
-    assert.deepEqual(Object.keys(asset).sort(), ["cacheControl", "contentType", "key", "sha256", "size", "url"]);
-    assert.match(asset.contentType, /^[a-z0-9.+-]+\/[a-z0-9.+-]+(?:; charset=utf-8)?$/i);
-    const address = tail ? publicReleaseAsset(tail, asset.sha256, cdn) :
-      project.allowVite ? viteAddress(asset.key, asset.sha256, project) : nextAddress(asset.key, asset.sha256, project);
-    if (!tail) assert.equal(asset.contentType, address.contentType);
-    assert.equal(asset.key, address.key);
-    assert.equal(asset.url, address.url);
+    validateAddress(asset, project);
     assert.ok(!seen.has(asset.key) && Number.isSafeInteger(asset.size) &&
       asset.size >= 0 && asset.size <= 16 * 1024 * 1024, "Invalid size or duplicate release asset");
     assert.equal(asset.cacheControl, immutableCacheControl);
@@ -114,7 +117,7 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
     manifestSha256, assets: objects.length, ...(incremental ? { omitted: omitted.size } : {}),
     reused: objects.length - uploads.length, uploaded: uploads.length,
     uploadedBytes: uploads.reduce((n, file) => n + file.size, 0),
-    ...(project.allowVite && { storageMs: Date.now() - started }),
+    storageMs: Date.now() - started,
   };
   return checkPublication(publication, objects, project, fetchWithRetry, started,
     {mode, verifiedManifest, confirmChallenges});
@@ -131,32 +134,36 @@ async function checkPublication(publication, objects, project, request, started,
   if (challenged && !exact) await confirmChallenges(manifestSha256);
   return {
     ...publication,
-    ...(project.allowVite && { publicMs: checkedAt - uploadedAt, receiptMs: Date.now() - checkedAt }),
+    publicMs: checkedAt - uploadedAt, receiptMs: Date.now() - checkedAt,
     mode, publicChecks: checks.length, challenged, elapsedMs: Date.now() - started,
   };
 }
 
 // A successful storage step is visible to the independent verifier before
 // any CDN requests. Only this second step emits the full public receipt.
-export async function finishVite(bytes, stored, digest, project, confirmChallenges, request = fetch) {
-  assert(project.allowVite && typeof confirmChallenges === "function");
+export async function finishPublication(bytes, stored, digest, project, confirmChallenges, request = fetch, verifiedManifest) {
+  assert((project.allowVite || project.allowNext) && typeof confirmChallenges === "function");
   assert.equal(sha256Of(bytes), digest, "Changed publication manifest");
   assert.equal(stored.manifestSha256, digest);
   assert.equal(stored.mode, "storage");
   const {objects} = JSON.parse(bytes);
   assert(Array.isArray(objects) && objects.length >= project.minObjects && objects.length <= 1024);
   assert.equal(stored.assets, objects.length);
+  for (const count of [stored.uploaded, stored.reused]) assert(Number.isSafeInteger(count) && count >= 0);
   assert.equal(stored.uploaded + stored.reused, objects.length);
   assert(Number.isSafeInteger(stored.storageMs) && stored.storageMs >= 0);
   // Only previously validated public URLs from this project's CDN can be read.
   for (const asset of objects) {
-    const url = new URL(asset.url);
-    assert(url.origin === project.cdn && !url.username && !url.password &&
-      url.pathname === "/" + asset.key && url.pathname.startsWith("/site-assets/") &&
-      url.search === "?v=" + asset.sha256 && !url.hash);
+    validateAddress(asset, project);
   }
   return checkPublication(stored, objects, project, (url, opts) => retryRequest(request, url, opts),
-    Date.now() - stored.storageMs, {mode:"full", confirmChallenges});
+    Date.now() - stored.storageMs, {mode:"full", confirmChallenges,
+      verifiedManifest: project.allowNext ? verifiedManifest : undefined});
+}
+
+export function finishVite(bytes, stored, digest, project, ...args) {
+  assert(project.allowVite);
+  return finishPublication(bytes, stored, digest, project, ...args);
 }
 
 // An independent verifier can attest to this exact build while the original
@@ -188,9 +195,10 @@ export async function waitForReceipt(digest, project, env = process.env, request
     }
     // Check early receipts promptly, then spread the remaining requests over
     // the original eight-minute window. Keep the 40-poll budget.
-    const delay = !project.allowVite ? 12_000 : polls <= 12 ? 2000 : 16_500;
+    const delay = project.allowNext ? (polls <= 16 ? 2000 : 18_667) :
+      project.allowVite ? (polls <= 12 ? 2000 : 16_500) : 12_000;
     await pause(Math.min(delay, Math.max(0, deadline - Date.now())));
-  } while (Date.now() < deadline);
+  } while (polls < 40 && Date.now() < deadline);
   throw new Error("Missing independent CDN receipt for " + digest);
 }
 

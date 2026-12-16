@@ -43,7 +43,7 @@ test("opt-in preparation leaves the original sync gate ahead of all Production r
   const workflow = readFileSync(new URL("../../workflows/r2-prebuilt.yml",import.meta.url),"utf8");
   assert.match(workflow,/parallel-preparation:\n[^]+?type: boolean\n        default: false/);
   assert.match(workflow,/if: inputs.parallel-preparation/);
-  assert.match(workflow,/inputs.promote && !inputs.next && steps.policy.outputs.project == 'yomiru'/);
+  assert.match(workflow,/!inputs.next && steps.policy.outputs.project == 'yomiru'/);
   let position = -1;
   for (const key of ["actions/prepare-prebuilt","wait-sync.mjs","require-sync.mjs",
     "secrets.VERCEL_TOKEN","public-config.mjs","actions/build-prebuilt","submit-prebuilt.sh"]) {
@@ -51,4 +51,27 @@ test("opt-in preparation leaves the original sync gate ahead of all Production r
     assert(next > position,key);
     position = next;
   }
+});
+
+test("ScummWEB requires the matching trusted sync step on both automatic releases and retries", async () => {
+  const scumm = {...env, GITHUB_REPOSITORY:"tsilva/scummweb", GITHUB_REPOSITORY_ID:"1194484994",
+    GITHUB_EVENT_NAME:"workflow_run", GITHUB_RUN_ATTEMPT:"2",
+    GITHUB_WORKFLOW_REF:"tsilva/scummweb/.github/workflows/production-delivery.yml@refs/heads/main"};
+  const good = {...job,name:"publish / sync / sync / deliver",workflow_name:"Production delivery",
+    head_branch:"main",run_attempt:2};
+  for (const event of ["workflow_run","workflow_dispatch"]) {
+    const sequence = [null, response([{...good,status:"in_progress",conclusion:null}]),response([good])];
+    const result = await waitForSync({...scumm,GITHUB_EVENT_NAME:event},async url=>{
+      assert.match(url,/\/repos\/tsilva\/scummweb\/actions\/runs\/42\/attempts\/2\/jobs/);
+      return sequence.shift();
+    },pause);
+    assert.equal(result.polls,3);
+  }
+  for(const change of [{run_id:3},{run_attempt:1},{workflow_name:"CI"},{head_branch:"not-main"},
+    {head_sha:"d".repeat(40)},{steps:[]},{steps:[{...step,conclusion:"skipped"}]},{conclusion:"failure"}]) {
+    await assert.rejects(waitForSync(scumm,async()=>response([{...good,...change}]),pause));
+  }
+  await assert.rejects(waitForSync(scumm,async()=>response([good,good]),pause));
+  await assert.rejects(waitForSync(scumm,async()=>response([good],2),pause));
+  await assert.rejects(waitForSync({...scumm,GITHUB_REPOSITORY_ID:"1462854175"},async()=>response([good]),pause));
 });

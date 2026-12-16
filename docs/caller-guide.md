@@ -462,7 +462,8 @@ Keep secrets out of the application build.
   patterns for the checkout. Include both hooks and all application inputs.
   Both hooks also receive the optional public asset-mode string for staged
   rollouts. Validate it against the supported modes before using it.
-* For production, `.github/staging/require-sync.mjs` must check the exact
+* For production, use the shared ScummWEB sync check described below or
+  have `.github/staging/require-sync.mjs` check the exact
   trusted sync attempt with the read-only GitHub token. The next step,
   `.github/staging/public-config.mjs`, receives the Vercel token to verify
   the registered project and expose only explicitly public build settings.
@@ -768,9 +769,26 @@ The shared job checks the exact run, attempt, commit and successful sync
 step before invoking the caller's existing release check. Only then can it
 read Production settings or build. Missing or failed evidence stops staging.
 The wait reports elapsed milliseconds and request count. Leave this option
-off for retries, sequential releases and Next.js callers.
+off for Yomiru retries and sequential releases.
 
-### Verified Vite tooling and independent checks
+ScummWEB sets the same option on promoted builds, including retries. The
+shared check requires the unique successful Production sync and its actual
+allowlisted secret delivery step in the current attempt. It replaces the
+local sync script for this caller only. Keep the explicit sync dependency
+on both the handoff and promotion jobs.
+
+The ScummWEB preparation hook can run `bash "$SHARED_STAGING_TOOLS/install-cli.sh"`
+alongside Sentry setup. Use `SHARED_CLI_KEY` for the verified CLI cache key
+and save only after a successful installation. Keep the hook free of tokens.
+
+For ScummWEB, run the storage publisher with `verification: storage` in
+a step named `Store immutable ScummWEB assets`. Full releases also invoke
+`publish-r2-assets/verify-public` in the same job at the same pin with
+`manifest`, `manifest-path` and `storage`. Wait for storage success before
+independent CDN requests. Require the full receipt for promotion unless the
+release was explicitly classified for storage-only verification.
+
+### Verified staging tooling and independent checks
 
 The staging job installs Vercel from the shared npm lockfile with scripts
 disabled and a one-day minimum release age. Both installs and cache hits
@@ -779,7 +797,7 @@ the lockfile and run `npm ci` in a clean copy of the `r2-prebuilt/cli`
 directory. Remove npm's generated `node_modules/.package-lock.json` and
 compare `node cli-tree.mjs /path/to/node_modules` across independent installs
 before updating the expected digest in `install-cli.sh`. The cache key
-tracks these inputs. Cache saving starts after the artifact handoff.
+tracks these inputs. Vite saves the cache after the artifact handoff.
 
 Start the owner verifier from the caller's pinned revision during staging
 with `node .github/actions/publish-r2-assets/confirm-vite.mjs RUN_ID FULL_SHA`.
