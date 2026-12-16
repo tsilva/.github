@@ -51,12 +51,19 @@ export async function browserCheck(fn) {
   try {
     const browser=await connect({browserURL:"http://127.0.0.1:"+chrome.port});
 
-    const read=(url,extra={})=>new Promise((resolve,reject)=>{
+    const observeOnce=(url,extra={})=>new Promise((resolve,reject)=>{
       const worker=new Worker(new URL(import.meta.url),{workerData:{url,extra,browserURL:"http://127.0.0.1:"+chrome.port},execArgv:[]});
       worker.once("error",reject);
       worker.once("message",value=>{resolve(value);void worker.terminate()});
       worker.once("exit",()=>reject(Error("Incomplete observation")));
     });
+    const read=async(url,extra)=>{
+      try { return await observeOnce(url,extra) }
+      catch(e){
+        if(!/Target closed|Session closed|Timeout|ECONNRESET/.test(e.message))throw e;
+        return observeOnce(url,extra);
+      }
+    };
     try {return await fn(read)} finally {browser.disconnect()}
   } finally { await chrome.kill(); }
 }
@@ -111,6 +118,11 @@ async function observe({url,extra,browserURL}) {
     const sent=res.request().headers();
     for(const [key,value] of Object.entries(extra))assert(sent[key]===value,"Missing "+key+" probe header");
     return {headers:res.headers(),status:res.status(),body:Object.keys(extra).length?"":await res.text()};
-  } finally {await ctx.close();browser.disconnect()}
+  } finally {
+    // All contexts belong to this short-lived browser. Closing one while
+    // another collector attaches can abort the peer target. The parent
+    // terminates Chrome after draining the complete batch.
+    browser.disconnect();
+  }
 }
 if(!isMainThread)parentPort.postMessage(await observe(workerData));
