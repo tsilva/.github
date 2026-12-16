@@ -1,0 +1,27 @@
+name: Verify the published Vite assets
+description: Complete the public checks against this job's validated publication.
+inputs:
+  manifest:
+    description: Staged manifest digest
+    required: true
+  manifest-path:
+    description: Manifest path from the completed publisher step
+    required: true
+  storage:
+    description: Storage receipt from the completed publisher step
+    required: true
+outputs:
+  receipt:
+    description: Complete storage and public verification receipt
+    value: ${{ steps.finish.outputs.receipt }}
+runs:
+  using: composite
+  steps:
+    - id: finish
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        STORED: ${{ inputs.storage }}
+        DIGEST: ${{ inputs.manifest }}
+        FILE: ${{ inputs.manifest-path }}
+      run: node "$GITHUB_ACTION_PATH/finish.mjs"
