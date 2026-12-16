@@ -84,19 +84,13 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/verified-vercel-cli/node_modules
-          key: verified-vercel-cli-linux-x64-node24-65.4.0-v1
+          key: verified-vercel-cli-linux-x64-node24-${{ steps.policy.outputs.cli-key }}
       - name: Verify the Vite staging CLI
         if: steps.policy.outputs.project == 'yomiru'
         id: install
         env:
           TOOLS: ${{ steps.policy.outputs.tools }}
         run: bash "$TOOLS/install-cli.sh"
-      - name: Save verified CLI
-        if: steps.install.outputs.save == 'true' && steps.cli-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/verified-vercel-cli/node_modules
-          key: verified-vercel-cli-linux-x64-node24-65.4.0-v1
 
       - name: Prepare the caller's locked build tools and assets
         uses: ./.github/actions/prepare-prebuilt
@@ -236,3 +230,12 @@ jobs:
           SENTRY_ARTIFACT: ${{ steps.sentry-artifact.outputs.artifact-id }}
           PUBLIC_ARTIFACT: ${{ steps.public-assets.outputs.artifact-id }}
         run: bash "$TOOLS/submit-prebuilt.sh" collect
+
+      # Let the publisher and independent CDN checks run during cache compression.
+      - name: Save verified CLI
+        continue-on-error: true
+        if: steps.install.outputs.save == 'true' && steps.cli-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/verified-vercel-cli/node_modules
+          key: verified-vercel-cli-linux-x64-node24-${{ steps.policy.outputs.cli-key }}

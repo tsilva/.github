@@ -53,21 +53,23 @@ export async function verifyManifest(digest, request = fetch) {
       asset.cacheControl === immutableCacheControl);
     keys.add(key);
   }
-  await pool(objects, async asset => {
-    await verifyPublicReleaseAsset(asset, request, {site});
-    if (asset.key.startsWith("site-assets/vite/")) {
-      await verifyPublicReleaseAsset({...asset,url:cdn+"/"+asset.key}, request, {site});
-    }
-  });
+  // Start the large dictionary early. Relative imports and versioned URLs
+  // are separate requests, and every response must match before dispatch.
+  const checks = objects.flatMap(asset => asset.key.startsWith("site-assets/vite/")
+    ? [asset, {...asset,url:cdn+"/"+asset.key}] : [asset]);
+  checks.sort((a,b) => b.size - a.size);
+  await pool(checks, asset => verifyPublicReleaseAsset(asset, request, {site}), 8);
   return objects.length;
 }
 
-async function published(url, options) {
+// The handoff can precede the publisher by a runner queue and a download.
+// A cache miss while uploads are in flight is never a successful check.
+export async function published(url, options, request = fetch, pause = sleep) {
   for (let i=0; ; i++) {
-    const response = await fetch(url,options);
-    if (i >= 12 || ![404,408,429,500,502,503,504].includes(response.status)) return response;
+    const response = await request(url, options);
+    if (i >= 20 || ![404,408,429,500,502,503,504].includes(response.status)) return response;
     await response.body?.cancel();
-    await sleep(2000);
+    await pause(i < 6 ? 750 : 2000);
   }
 }
 
@@ -76,16 +78,23 @@ if (import.meta.main) {
   assert(/^[1-9]\d+$/.test(id) && /^[a-f0-9]{40}$/.test(sha));
   assert.equal(gh("api","user","--jq",".id"),"26742");
   const env = releaseIdentity(get(id),id,sha);
+  const started = Date.now();
   let handoff;
-  for (let i=0; i<72; i++) {
+  for (let i=0; i<82; i++) {
     const batch = get(id + "/artifacts?per_page=100");
     if (batch.total_count === batch.artifacts.length) handoff = selectHandoff(batch,env);
     if (handoff) break;
     if (i%6 === 5) assert.deepEqual(releaseIdentity(get(id),id,sha),env);
-    await sleep(5000);
+    await sleep(i < 16 ? 2000 : 5000);
   }
   assert(handoff,"No complete asset handoff");
-  const count = await verifyManifest(handoff.manifest,published);
+  const selected = Date.now();
+  // Wait for this immutable manifest to appear, then validate the exact
+  // public bytes. Start the timeout for individual files after the handoff.
+  const manifestUrl = publicReleaseAsset("/publication.json",handoff.manifest,cdn).url;
+  const count = await verifyManifest(handoff.manifest, (url, options) =>
+    published(url, url === manifestUrl ? {...options, signal: AbortSignal.timeout(60000)} : options));
+  console.log("Handoff ms",selected-started,"publication and checks ms",Date.now()-selected);
   console.log("Verified",count,"public assets for",handoff.manifest);
   assert.deepEqual(releaseIdentity(get(id),id,sha),env);
   console.log(gh("workflow","run","public-asset-receipt.yml","--repo",repo,"--ref","main",
