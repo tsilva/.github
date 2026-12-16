@@ -67,6 +67,7 @@ jobs:
       deployment: false
     outputs:
       receipt: ${{ steps.verify.outputs.receipt }}
+      index: ${{ steps.index.outputs.data }}
     steps:
       - name: Publish and verify immutable storage
         uses: $/.github/actions/publish-r2-assets
@@ -83,6 +84,22 @@ jobs:
           manifest: ${{ needs.stage.outputs.manifest }}
           manifest-path: ${{ steps.store.outputs.manifest-path }}
           storage: ${{ steps.store.outputs.receipt }}
+
+      - name: Pass the verified public index to promotion
+        id: index
+        continue-on-error: true
+        env:
+          FILE: ${{ steps.store.outputs.manifest-path }}
+          DIGEST: ${{ needs.stage.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && -f "$FILE" && ! -L "$FILE" ]]
+          echo "$DIGEST  $FILE" | sha256sum -c -
+          # Bound both the job output and the receiving process environment.
+          [[ $(wc -c < "$FILE") -le 1048576 ]]
+          data=$(gzip -nc "$FILE" | base64 | tr -d '\n')
+          [[ ${#data} -le 98304 ]]
+          echo "data=$data" >> "$GITHUB_OUTPUT"
 
   promote:
     outputs:
@@ -120,12 +137,14 @@ jobs:
         continue-on-error: true
         env:
           DIGEST: ${{ needs.stage.outputs.manifest }}
-          CDN: https://assets-${{ inputs.project_name }}.tsilva.eu
+          INDEX_DATA: ${{ needs.assets.outputs.index }}
         run: |
-          [[ "$CDN" =~ ^https://assets-(aigrounds|modelarchviz)\.tsilva\.eu$ ]]
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && -n "$INDEX_DATA" ]]
           mkdir "$RUNNER_TEMP/next-index"
           cd "$RUNNER_TEMP/next-index"
-          curl -fsS --max-time 10 --max-filesize 1048576 "$CDN/site-assets/$DIGEST/publication.json?v=$DIGEST" -o publication.json
+          printf '%s' "$INDEX_DATA" | base64 -d | gzip -dc | head -c 1048577 > publication.json
+          [[ $(wc -c < publication.json) -le 1048576 ]]
           echo "$DIGEST  publication.json" | sha256sum -c -
         id: index
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9

@@ -80,8 +80,11 @@ scanning and runtime synchronization. AIGrounds and ModelArchViz pass
 `project_id`, `project_name`, `production_domains`, `public_environment`,
 `promote` and the existing Vercel secret. A staging run leaves aliases alone.
 The build sets `NEXT_R2=true`, seals maps before extracting static assets,
-and records the public manifest SHA-256 in Vercel metadata. A cached index
-can reduce the transfer on automatic releases. Retry with a complete run
+and records the public manifest SHA-256 in Vercel metadata. After public verification
+the publisher passes a bounded, compressed copy of the exact index to
+promotion. A successful promotion rechecks its digest and saves the index
+for automatic releases. A missing or invalid hint falls back to sending
+all bytes. A cache hit never replaces authenticated object checks. Retry with a complete run
 if a previously stored file is missing. Both paths verify all required
 objects, public responses and the trusted Sentry upload before promotion.
 
@@ -92,6 +95,21 @@ GET, HEAD and Range from its site, and expose Content-Range and ETag.
 Keep every manifest and asset required for rollback and existing sessions.
 A challenged public check needs an independent owner verification of
 the same release and digest after storage succeeds.
+
+For these two sites, run the following once from a reviewed shared checkout
+as the owner during an active release. Use the project slug, Production
+delivery run ID and full main commit SHA.
+
+```sh
+node .github/actions/publish-r2-assets/confirm-next.mjs PROJECT RUN_ID SHA
+```
+
+The verifier observes the current attempt's artifact and storage step before
+reading the CDN. It checks all files concurrently, including anonymous Next
+responses and PDF ranges. It uses the owner's existing GitHub CLI login for
+an active check only. The caller receipt workflow accepts `run_id`, `attempt`
+and `manifest` and names the run `R2 RUN_ID-ATTEMPT DIGEST`. A stale attempt,
+missing evidence or failed check cannot authorize promotion.
 
 For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
 Production promotion. Authorize the exact purge workflow revision in
