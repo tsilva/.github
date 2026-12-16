@@ -54,6 +54,7 @@ vercel_get "/v6/deployments/$DEPLOYMENT_ID/files" |
         end;
     [.[] | select(.name == "out") | function_paths([])] as $functions
     | ($policy.required | all(. as $name | $functions | index($name) != null))
+    and ($policy.project != "riftburn" or ($functions | length == 0))
     and ($policy.forbidden | all(. as $name | $functions | index($name) == null))
     and ($policy.staticRoutes | all(. as $route | $functions | all(
     . != ("out/" + $route) and

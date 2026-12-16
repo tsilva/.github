@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const projects = new Map([["tsilva/scummweb",1194484994],["tsilva/yomiru",1462854175]]);
+const projects = new Map([["tsilva/scummweb",1194484994],["tsilva/yomiru",1462854175],["tsilva/riftburn",1499240245]]);
 
 export function selectHandoff({ artifacts, total_count: total }, env) {
   const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, GITHUB_SHA: sha } = env;
