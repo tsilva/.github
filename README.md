@@ -89,6 +89,12 @@ cache-only dispatch. Exclude both triggers from delivery, synchronization
 and purge jobs. Use the run title `Audit public HTML cache` to distinguish
 these checks from a release. Keep Lighthouse independent of these checks.
 
+Yomiru's daily audit reads the exact public manifest with the site Origin.
+Only an explicit Cloudflare challenge permits the promoted commit's cached
+index, with an owner receipt matching the run and digest. The HTML, JS
+and CSS must still load live. Missing evidence, a digest mismatch or a
+different promotion stops the check.
+
 - Register the repository ID, public hostname, routes, release adapter, asset
   prefix, origin header source and reviewed purge job in
   [cache-sites.json](.github/actions/release-audit/cache-sites.json).

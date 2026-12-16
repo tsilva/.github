@@ -42,11 +42,31 @@ jobs:
           corepack enable
           corepack prepare pnpm@10.27.0 --activate
           pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
+      - name: Select the original Vite release for a daily audit
+        if: inputs.audit && github.repository == 'tsilva/yomiru'
+        id: vite
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOOLS: ${{ steps.tools.outputs.tools }}
+        run: |
+          cd "$TOOLS"
+          version=$(python3 -c 'from audit import promoted; print(promoted())')
+          node vite-evidence.mjs "$version"
+      - name: Restore only the attested public index
+        if: inputs.audit && steps.vite.outputs.digest != ''
+        id: manifest
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/yomiru-release-assets/publication.json
+          key: yomiru-public-index-v1-${{ steps.vite.outputs.sha }}
       - name: Validate policy and warm public HTML
         env:
           GH_TOKEN: ${{ github.token }}
           POLICY: ${{ needs.rules.outputs.policy }}
           TOOLS: ${{ steps.tools.outputs.tools }}
+          CACHE_VERSION: ${{ steps.vite.outputs.version }}
+          CACHE_DIGEST: ${{ steps.vite.outputs.digest }}
+          CACHE_HIT: ${{ steps.manifest.outputs.cache-hit }}
           MODE: ${{ inputs.audit && 'daily' || 'before' }}
         run: node "$TOOLS/cache-run.mjs" "$MODE"
       - name: Prove cache replacement after matched promotion and purge

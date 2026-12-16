@@ -124,6 +124,7 @@ export async function probe(page, url, prefix, deployment, collect, config) {
       refs: [...document.querySelectorAll('script[src],link[rel="stylesheet"][href]')].map(e => e.src || e.href),
     }));
     await verifyVite({html, deployment, manifest, refs, prefix, log:artifacts.DevtoolsLog, read: href =>
+      process.env.YOMIRU_DAILY_VERSION===deployment ? import("../vite-evidence.mjs").then(m=>m.readDailyManifest(href,deployment)) :
       page.evaluate(async url => {
         const res = await fetch(url,{credentials:"omit",redirect:"error",signal:AbortSignal.timeout(10000)});
         if (!res.ok) throw Error("Unavailable release manifest");
