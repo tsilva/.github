@@ -1,11 +1,11 @@
-name: Verify promoted Next.js pages
+name: Verify promoted public pages
 description: Check canonical HTML and actual versioned JS and CSS responses in a hosted browser.
 inputs:
   shared-browser:
     description: Use the pinned shared collector for Next applications without a local Lighthouse dependency
     default: 'false'
   framework:
-    description: next or vite
+    description: next, vite or static
     default: next
   pages:
     description: Canonical HTTPS pages, one per line

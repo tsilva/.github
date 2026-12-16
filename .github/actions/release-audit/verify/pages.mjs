@@ -119,13 +119,14 @@ export async function probe(page, url, prefix, deployment, collect, config) {
   assert.equal(mainResponse.url(), url.href, "Unexpected redirect");
   assert.equal(page.url(), url.href, "Unexpected navigation");
   const html = await mainResponse.text();
-  if (process.env.FRAMEWORK === "vite") {
+  if (["vite","static"].includes(process.env.FRAMEWORK)) {
     const {manifest, refs} = await page.evaluate(() => ({
       manifest: document.querySelector('meta[name="release-manifest"]')?.content,
       refs: [...document.querySelectorAll('script[src],link[rel="stylesheet"][href]')].map(e => e.src || e.href),
     }));
     await verifyVite({origin:url.origin, html, deployment, manifest, refs, prefix, log:artifacts.DevtoolsLog, read: href =>
       url.origin==="https://riftburn.tsilva.eu" ? readRiftburnManifest(href) :
+      url.origin==="https://demolab.tsilva.eu" ? readGalleryManifest(href) :
       process.env.YOMIRU_DAILY_VERSION===deployment ? import("../vite-evidence.mjs").then(m=>m.readDailyManifest(href,deployment)) :
       page.evaluate(async url => {
         const res = await fetch(url,{credentials:"omit",redirect:"error",signal:AbortSignal.timeout(10000)});
@@ -168,7 +169,7 @@ async function fromGate() {
 
 export function assetPrefix(value, framework) {
   if (!value) return "";
-  if (framework !== "vite") return canonical(value).href;
+  if (!["vite","static"].includes(framework)) return canonical(value).href;
   const { origin, protocol } = new URL(value);
   assert(protocol === "https:" && (value === origin || value === origin + "/"),
     "Require a canonical HTTPS origin for Vite assets");
@@ -301,16 +302,24 @@ async function releaseRequest(href, options) {
     arrayBuffer:async()=>Buffer.concat(chunks)};
 }
 
-export async function readRiftburnManifest(href,request=releaseRequest) {
+export function readRiftburnManifest(href,request=releaseRequest) {
+  return publicManifest("riftburn", "Riftburn", href, request);
+}
+
+export function readGalleryManifest(href,request=releaseRequest) {
+  return publicManifest("demolab", "DemoLab", href, request);
+}
+
+async function publicManifest(site, label, href, request) {
   const digest=new URL(href).searchParams.get("v");
   assert.match(digest,/^[0-9a-f]{64}$/);
-  assert.equal(href,"https://assets-riftburn.tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest);
-  const origin="https://riftburn.tsilva.eu";
+  assert.equal(href,"https://assets-"+site+".tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest);
+  const origin="https://"+site+".tsilva.eu";
   const response=await request(href,{
-    headers:{Origin:origin, "User-Agent":"Riftburn-Release-Verification/1.0 (+https://github.com/tsilva/riftburn)"},
+    headers:{Origin:origin, "User-Agent":label+"-Release-Verification/1.0 (+https://github.com/tsilva/"+site+")"},
     signal:AbortSignal.timeout(12000), redirect:"error"
   });
-  assert.equal(response.status,200,"Riftburn manifest HTTP "+response.status);
+  assert.equal(response.status,200,label+" manifest HTTP "+response.status);
   assert.equal(response.headers.get("access-control-allow-origin"),origin);
   assert(!response.headers.has("set-cookie"));
   assert(!response.headers.has("cf-mitigated"));
@@ -320,7 +329,9 @@ export async function readRiftburnManifest(href,request=releaseRequest) {
 }
 
 export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deployment,manifest,refs,prefix,log,read}) {
-  if(origin==="https://riftburn.tsilva.eu")assert.equal(prefix,"https://assets-riftburn.tsilva.eu");
+  const gallery=origin==="https://demolab.tsilva.eu";
+  if(gallery)assert.equal(prefix,"https://assets-demolab.tsilva.eu");
+  else if(origin==="https://riftburn.tsilva.eu")assert.equal(prefix,"https://assets-riftburn.tsilva.eu");
   else assert.equal(origin,"https://yomiru.tsilva.eu");
   assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],deployment,"Wrong HTML release");
   const files = new Set();
@@ -334,7 +345,10 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
     for (const file of JSON.parse(bytes).objects) {
       assert.equal(file.url,prefix + "/" + file.key + "?v=" + file.sha256);
       files.add(file.url);
-      files.add(prefix + "/" + file.key);
+      if (gallery) {
+        assert.match(file.sha256,/^[a-f0-9]{64}$/);
+        assert(file.key.startsWith("site-assets/"+file.sha256+"/"));
+      } else files.add(prefix + "/" + file.key);
     }
   } else assert(!manifest);
   const completed = new Set(log.filter(e=>e.method==="Network.loadingFinished").map(e=>e.params.requestId));
@@ -349,6 +363,7 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
     if (!/\.(css|js)$/.test(url.pathname)) continue;
     if (cloudflareDetection(url,origin)) continue;
     if (url.origin !== prefix && url.origin !== origin) continue;
+    if(gallery)assert.equal(url.origin,prefix,"Same-origin gallery bundle");
     assert(prefix && url.origin === prefix ? files.has(url.href) : url.pathname.startsWith("/assets/") &&
       ![...files].some(item=>item.includes("/site-assets/vite/")), "Foreign or mixed Vite asset");
     ids.add(params.requestId);
@@ -364,6 +379,8 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
         url.pathname.startsWith("/beacon.min.js/")) return false;
     return url.origin !== "https://fonts.googleapis.com" && !cloudflareDetection(url,origin);
   });
+  if(gallery)for(const name of ["app.js","catalog.js","hero.js","style.css"])
+    assert(app.some(href=>new URL(href).pathname.endsWith("/"+name)), "Missing gallery entry "+name);
   for (const href of app) assert(seen.has(href),"Missing Vite response");
   for (const ext of [".js",".css"]) assert(app.some(href=>new URL(href).pathname.endsWith(ext)));
 }
