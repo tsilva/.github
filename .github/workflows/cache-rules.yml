@@ -1,0 +1,119 @@
+name: Read production cache policy
+on:
+  workflow_call:
+    outputs:
+      policy:
+        description: Redacted policy evidence from the two cache phases
+        value: ${{ jobs.read.outputs.policy }}
+permissions: {}
+jobs:
+  read:
+    if: >-
+      github.repository_owner_id == '26742' && github.ref == 'refs/heads/main' &&
+      github.workflow_ref == format('{0}/.github/workflows/production-delivery.yml@refs/heads/main', github.repository) &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_run' ||
+       (github.event_name == 'workflow_dispatch' && github.actor_id == '26742' && github.triggering_actor == 'tsilva'))
+    outputs:
+      policy: ${{ steps.rules.outputs.policy }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+    environment:
+      name: Production
+      deployment: false
+    steps:
+      # No checkout, caller inputs, caches or artifacts in this trusted reader.
+      - name: Read cache settings without exporting credentials or expressions
+        id: rules
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          const vault = "https://app.infisical.com";
+          const identityId = "672c01c3-c025-40f9-b89b-5abcc03e8261";
+          const projectId = "e6ce4a5d-3d47-4598-91b5-9c7b127202cd";
+          const key = "CLOUDFLARE_CACHE_RULES_READ_TOKEN";
+          const zone = "524c77bba4357898cc6ad2d6eed44027";
+          const env = process.env;
+          const site = new Map([
+            ["1194484994", "scummweb"],
+            ["751968666", "curriculum-vitae"],
+            ["1462854175", "yomiru"],
+            ["1176162073", "aigrounds"],
+            ["1253290016", "modelarchviz"],
+          ]).get(env.GITHUB_REPOSITORY_ID);
+          if (!site || env.GITHUB_REPOSITORY !== "tsilva/" + site) throw Error("Unknown homepage");
+          const {createHash} = await import("node:crypto");
+          const {appendFileSync} = await import("node:fs");
+          let step = "GitHub OIDC";
+          async function request(url, token, body) {
+            if (token !== null && (typeof token !== "string" || !token.trim())) throw Error();
+            const headers = { "Content-Type": "application/json" };
+            if (token) headers.Authorization = "Bearer " + token;
+            const response = await fetch(url, {
+              method: body ? "POST" : "GET", headers, body: JSON.stringify(body),
+              redirect: "error", signal: AbortSignal.timeout(12000),
+            });
+            if (!response.ok) throw Error();
+            return response.json();
+          }
+          try {
+            const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            url.searchParams.set("audience", vault);
+            const { value: jwt } = await request(url, env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+            const claims = JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString());
+            const expected = {
+              iss: "https://token.actions.githubusercontent.com", aud: vault,
+              repository_owner_id: "26742", repository_id: env.GITHUB_REPOSITORY_ID, repository: "tsilva/" + site,
+              ref: "refs/heads/main", environment: "Production", runner_environment: "github-hosted",
+              workflow_ref: "tsilva/" + site + "/.github/workflows/production-delivery.yml@refs/heads/main",
+              event_name: env.GITHUB_EVENT_NAME, sha: env.GITHUB_SHA, run_id: env.GITHUB_RUN_ID,
+              run_attempt: env.GITHUB_RUN_ATTEMPT,
+              job_workflow_ref: "tsilva/.github/.github/workflows/cache-rules.yml@" + claims.job_workflow_sha,
+            };
+            const now = Math.floor(Date.now() / 1000);
+            if (!/^[a-f0-9]{40}$/.test(claims.job_workflow_sha) ||
+                !(claims.event_name === "workflow_run" || claims.event_name === "schedule" ||
+                  (claims.event_name === "workflow_dispatch" && claims.actor_id === "26742")) ||
+                !Number.isInteger(claims.exp) || claims.exp <= now || claims.exp > now + 900 ||
+                Object.entries(expected).some(([k, v]) => claims[k] !== v)) throw Error();
+            // Infisical verifies the signature and the exact workflow pin before issuing access.
+            step = "Infisical OIDC";
+            const { accessToken } = await request(vault + "/api/v1/auth/oidc-auth/login", null, { identityId, jwt });
+            step = "Production cache token";
+            const query = new URLSearchParams({ projectId, environment: "prod", secretPath: "/", type: "shared",
+              viewSecretValue: "true", expandSecretReferences: "false", includeImports: "false" });
+            const { secret } = await request(vault + "/api/v4/secrets/" + key + "?" + query, accessToken);
+            if (secret.secretKey !== key || !/^[A-Za-z0-9_-]{20,200}$/.test(secret.secretValue)) throw Error();
+            step = "Cloudflare read";
+            async function phase(kind) {
+              const name = "http_" + kind + "_cache_settings";
+              const endpoint = "https://api.cloudflare.com/client/v4/zones/" + zone + "/rulesets/phases/" + name + "/entrypoint";
+              for (let attempt = 1; ; attempt++) {
+                try {
+                  const {success, result} = await request(endpoint, secret.secretValue);
+                  if (!success || result.phase !== name || result.kind !== "zone" || !Array.isArray(result.rules)) throw Error();
+                  return result.rules.map(({expression, action, enabled, action_parameters: params}) => {
+                    const {cache, edge_ttl, browser_ttl, cache_key} = params;
+                    return {
+                      hash: createHash("sha256").update(expression.trim()).digest("hex"),
+                      active: enabled !== false, action, cache, edge: edge_ttl?.mode,
+                      status: edge_ttl?.status_code_ttl, browser: browser_ttl?.mode,
+                      custom: Boolean(cache_key?.custom_key), ttl: params["s-maxage"],
+                      controls: action === "set_cache_control" ? Object.keys(params).sort() : [],
+                    };
+                  });
+                } catch {
+                  if (attempt === 3) throw Error();
+                  await new Promise(resolve => setTimeout(resolve, 750 * attempt));
+                }
+              }
+            }
+            const [requestRules, responseRules] = await Promise.all([phase("request"), phase("response")]);
+            const policy = {request:requestRules, response:responseRules};
+            appendFileSync(env.GITHUB_OUTPUT, "policy=" + JSON.stringify(policy) + "\n");
+          } catch {
+            console.error("::error::Cache policy unavailable at " + step);
+            process.exitCode = 1;
+          }
+          JS
