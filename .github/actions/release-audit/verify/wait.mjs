@@ -69,7 +69,8 @@ export async function waitForPurge(identity, get, pause = sleep, now = Date.now)
       if (!error.transient) throw error;
       console.error("Temporary GitHub status lookup failure");
     }
-    await pause(polls < 20 ? 1500 : 5000);
+    const fastPolls = process.env.GITHUB_REPOSITORY === "tsilva/demolab" ? 42 : 20;
+    await pause(polls < fastPolls ? 1500 : 5000);
   }
   throw Error("Timed out waiting for confirmed promotion and purge");
 }

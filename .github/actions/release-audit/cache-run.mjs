@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync,appendFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
-import {registered,browserCheck,warm,variants,prepareObservers,replacement} from "./edge.mjs";
+import {registered,browserCheck,warm,variants,prepareObservers,replacement,wireReader,wireVariants} from "./edge.mjs";
 import {localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
@@ -68,6 +68,10 @@ async function drain(tasks) {
   for(const result of results)if(result.status==="rejected")throw result.reason;
   return results.map(result=>result.value);
 }
+// One extra anonymous HTTP/1.1 connection stays open across the evidence
+// wait. Browsers can silently route consecutive navigations to different PoPs.
+const wire=site.framework==="static" ? wireReader() : undefined;
+try {
 await browserCheck(async (read,session)=>{
   const observers={};
   if(mode==="after"){
@@ -75,7 +79,7 @@ await browserCheck(async (read,session)=>{
     // The preflight HIT is mandatory even if no extra location is reachable.
     await drain(urls.map(async url=>{
       assert(baseline[url],"Missing previous release");
-      observers[url]=await prepareObservers(url,baseline[url],session);
+      observers[url]=await prepareObservers(url,baseline[url],session,wire?.read);
     }));
     expected=await confirmed();
   }
@@ -83,7 +87,8 @@ await browserCheck(async (read,session)=>{
     const [{current:now,before},count]=await drain([
       mode==="after"?replacement(observers[url],url,expected,site.ttl):
         warm(read,url,expected).then(current=>({current})),
-      mode==="before"?0:variants(read,url,site.framework)
+      mode==="before"?0:variants(read,url,site.framework),
+      mode!=="before" && wire ? wireVariants(url) : undefined
     ]);
     records[url]=now;
     summary("- "+url+" "+now.pop+" HIT "+now.release+" (Age "+now.age+"s), browser revalidation"+
@@ -91,6 +96,7 @@ await browserCheck(async (read,session)=>{
       (count?", "+count+"/"+count+" variants bypassed":""));
   }));
 });
+} finally {wire?.close()}
 if(mode==="before"){
   assert.equal(new Set(Object.values(records).map(r=>r.release)).size,1,"Mixed previous releases");
   writeFileSync(file,JSON.stringify(records));

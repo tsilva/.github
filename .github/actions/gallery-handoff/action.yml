@@ -1,0 +1,17 @@
+name: Await the verified static gallery
+description: Allow publisher setup during packaging and require a completed same-attempt handoff.
+outputs:
+  artifact:
+    description: Current attempt artifact ID
+    value: ${{ steps.ready.outputs.artifact }}
+  manifest:
+    description: SHA256 of the current attempt's public manifest
+    value: ${{ steps.ready.outputs.manifest }}
+runs:
+  using: composite
+  steps:
+    - id: ready
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: node "$GITHUB_ACTION_PATH/ready.mjs"

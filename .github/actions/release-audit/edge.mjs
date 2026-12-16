@@ -1,3 +1,4 @@
+import {Agent,get} from "node:https";
 import {Worker,isMainThread,parentPort,workerData} from "node:worker_threads";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
@@ -154,16 +155,19 @@ if(!isMainThread)parentPort.postMessage(await observe(workerData));
 // The gate already warmed one entry per URL. Keep two additional isolated
 // contexts open while the existing evidence pipe waits for promotion. Routing
 // can change between requests, so only pair observations from the same PoP.
-export async function prepareObservers(url,baseline,session) {
+export async function prepareObservers(url,baseline,session,wire) {
   assert.equal(baseline.cache,"HIT");
   const contexts=await Promise.all([session(),session()]);
   const entries=[baseline];
-  const attempts=await Promise.allSettled(contexts.map(read=>warm(read,url,baseline.release)));
+  const attempts=await Promise.allSettled([
+    ...contexts.map(read=>warm(read,url,baseline.release)),
+    ...(wire?[warm(wire,url,baseline.release)] : [])
+  ]);
   for(const item of attempts){
     if(item.status==="fulfilled") entries.push(item.value);
     else console.log("Additional warm observation unavailable",url);
   }
-  return {contexts,entries};
+  return {contexts,entries,wire:wire && attempts.at(-1).status==="fulfilled" ? wire : undefined};
 }
 
 export function paired(entries, current, expected, ttl) {
@@ -177,19 +181,59 @@ export function paired(entries, current, expected, ttl) {
 
 class StaleResponse extends Error {}
 
-export async function replacement({entries,contexts},url,expected,ttl,pause=sleep) {
+export async function replacement({entries,contexts,wire},url,expected,ttl,pause=sleep) {
   for(let n=0;n<5;n++){
-    const results=await Promise.allSettled(contexts.map(async read=>{
+    let browserHit=false;
+    const readers=wire?[...contexts,wire]:contexts;
+    const results=await Promise.allSettled(readers.map(async read=>{
       const current=inspectHTML(await read(url));
       console.log(url,current.cache,current.release,current.pop,current.age);
       if(current.release!==expected)throw new StaleResponse("Stale response at "+current.pop);
+      if(read!==wire && current.cache==="HIT")browserHit=true;
       const before=paired(entries,current,expected,ttl);
       return {current,before};
     }));
     const match=results.find(item=>item.status==="fulfilled");
     const stale=results.find(item=>item.status==="rejected" && item.reason instanceof StaleResponse);
-    if(match && !stale)return match.value;
+    if(match && !stale && browserHit)return match.value;
+    if(n===4 && match && !stale)throw Error("Missing browser HIT for promoted release");
     if(n===4)throw (stale||results[0]).reason;
     await pause([150,300,600,1200][n]);
   }
+}
+
+// Fetch only the registered static homepage. No redirects, cookies or credentials.
+export function wireReader() {
+  const agent=new Agent({keepAlive:true,maxSockets:1,timeout:120000});
+  function read(url,extra={}) {
+    assert.equal(url,"https://"+sites.demolab.host+"/");
+    return new Promise((resolve,reject)=>{
+      const req=get(url,{agent,signal:AbortSignal.timeout(8000),headers:{
+        "User-Agent":"DemoLab-Release-Verification/1.0 (+https://github.com/tsilva/demolab)",...extra
+      }},res=>{
+        let body="";
+        res.setEncoding("utf8");
+        res.on("data",chunk=>{
+          body+=chunk;
+          if(body.length>1048576)res.destroy(Error("Oversized homepage"));
+        });
+        res.on("error",reject);
+        res.on("end",()=>resolve({body,headers:res.headers,status:res.statusCode}));
+      });
+      req.on("error",reject);
+    });
+  }
+  return {read,close:()=>agent.destroy()};
+}
+
+export async function wireVariants(url,open=wireReader) {
+  // Desktop navigation lowercases these names. Test the original wire casing too.
+  const cases=[{Authorization:"Bearer public-cache-probe"},{Range:"bytes=0-63"},
+    {RSC:"1"},{"Next-Router-Prefetch":"1"}];
+  await Promise.all(cases.map(async headers=>{
+    const client=open();
+    try { bypass(await client.read(url,headers)) }
+    finally {client.close()}
+  }));
+  console.log("Verified mixed-case HTTP/1.1 bypasses",cases.length);
 }

@@ -16,7 +16,9 @@ export function checkPolicy(site, policy) {
       const prior=phase==="request" && site.host!=="demolab.tsilva.eu" &&
         (index===9 || (index===8 && policy.request[9].hash===hashes.beforeDemoLab[1])) &&
         rule.hash===hashes.beforeDemoLab[index-8];
-      if(!prior)assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
+      const migrating=phase==="request" && index===9 && rule.hash===hashes.beforeHeaderCase &&
+        policy.request[8].hash===hashes.request[8] && site.host!=="demolab.tsilva.eu";
+      if(!prior && !migrating)assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
       assert(rule.active,phase+" rule disabled at "+(index+1));
     }
   }
