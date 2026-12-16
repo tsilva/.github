@@ -34,6 +34,11 @@ jobs:
   deliver:
     if: >-
       github.ref == 'refs/heads/main' &&
+      (github.repository_id != '1499240245' ||
+       (github.repository == 'tsilva/riftburn' && github.event_name == 'workflow_dispatch' &&
+        github.actor_id == '26742' && github.triggering_actor == 'tsilva' && inputs.sync_only &&
+        !inputs.ga4_config_only && !inputs.tubescribe_provider_keys_only && inputs.verify_deployment_id == '' &&
+        github.workflow_ref == 'tsilva/riftburn/.github/workflows/production-delivery.yml@refs/heads/main')) &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
         github.event.workflow_run.event == 'push' &&
