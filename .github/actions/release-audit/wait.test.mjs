@@ -81,9 +81,9 @@ test("fast mode drains both pages on failure, limits concurrency and preserves l
 });
 
 test("only registered origin HTML callers can proceed on exact promotion alone", async t => {
-  const prior = [process.env.GITHUB_REPOSITORY,process.env.GITHUB_REPOSITORY_ID];
+  const prior = [process.env.GITHUB_REPOSITORY,process.env.GITHUB_REPOSITORY_ID,process.env.NEXT_ORIGIN_ONLY];
   t.after(() => {
-    for (const [i,key] of ["GITHUB_REPOSITORY","GITHUB_REPOSITORY_ID"].entries()) {
+    for (const [i,key] of ["GITHUB_REPOSITORY","GITHUB_REPOSITORY_ID","NEXT_ORIGIN_ONLY"].entries()) {
       if (prior[i] === undefined) delete process.env[key];
       else process.env[key] = prior[i];
     }
@@ -91,6 +91,15 @@ test("only registered origin HTML callers can proceed on exact promotion alone",
   for (const [site,repoId] of [["aigrounds","1176162073"],["modelarchviz","1253290016"]]) {
     process.env.GITHUB_REPOSITORY = "tsilva/" + site;
     process.env.GITHUB_REPOSITORY_ID = repoId;
+    for (const value of ["", "false"]) {
+      process.env.NEXT_ORIGIN_ONLY = value;
+      assert.equal(await inspect(id,get(list(promote))),undefined);
+      assert.equal(await inspect(id,get(list(promote,purge))),"gha-44-1");
+      for (const change of [{conclusion:"failure"},{conclusion:"skipped"},{head_sha:"other"},{run_attempt:1}]) {
+        await assert.rejects(inspect(id,get(list(promote,{...purge,...change}))));
+      }
+    }
+    process.env.NEXT_ORIGIN_ONLY = "true";
     assert.equal(await inspect(id,get(list(promote))),"gha-44-1");
     assert.equal(await inspect(id,get(list())),undefined);
     await assert.rejects(inspect(id,get(list({...promote,conclusion:"failure"}))));

@@ -132,6 +132,16 @@ an active check only. The caller receipt workflow accepts `run_id`, `attempt`
 and `manifest` and names the run `R2 RUN_ID-ATTEMPT DIGEST`. A stale attempt,
 missing evidence or failed check cannot authorize promotion.
 
+For AIGrounds and ModelArchViz, enable `purge-homepage: true` only after
+authorizing the same immutable `refresh-next.yml` revision in Infisical.
+Keep the caller job named `publish`. The default preserves uncached origins.
+The trusted job checks promotion evidence and maps each registered ID to
+one fixed homepage. Browser setup overlaps promotion but navigation waits
+for the matching purge. Enable anonymous HTML caching only after a successful
+purge. Use a 24-hour Cloudflare lifetime, browser revalidation and the same
+single-URL invalidation and live checks on rollback. Check a previously
+warm entry before expiry, the new release and a subsequent HIT.
+
 For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
 Production promotion. Authorize the exact purge workflow revision in
 Infisical first. Only the anonymous canonical homepage is eligible for

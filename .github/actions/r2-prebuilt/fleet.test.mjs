@@ -62,3 +62,24 @@ test("CV refresh has fixed scope and requires promotion before the isolated purg
   assert.match(source, /const files = \["https:\/\/www\.tsilva\.eu\/"\];/);
   assert.doesNotMatch(source, /purge_everything|actions\/checkout|inputs\./);
 });
+
+test("Next homepage refresh is opt-in and limited to the promoted site's URL", async () => {
+  const read = name => readFile(new URL("../../workflows/" + name + ".yml", import.meta.url), "utf8");
+  const release = await read("next-release");
+  assert.match(release, /purge-homepage:[^]+?default: false/);
+  assert.match(release, /refresh-pages:\n    needs: promote\n    if: inputs.promote && inputs.purge-homepage .*needs.promote.result == 'success'/);
+  assert.ok(release.includes("NEXT_ORIGIN_ONLY: ${{ !inputs.purge-homepage }}"));
+  const source = await read("refresh-next");
+  assert.match(source, /\.name == "publish \/ promote" and\s+\.head_sha == \$sha and \.run_id == \$run and \.run_attempt == \$attempt and\s+\.conclusion == "success"/);
+  assert.match(source, /purge:\n    needs: evidence/);
+  assert.doesNotMatch(source, /purge_everything|actions\/checkout|inputs\.|\buses:/);
+  assert.ok(source.includes('job_workflow_ref: "tsilva/.github/.github/workflows/refresh-next.yml@" + claims.job_workflow_sha'));
+  const selection = source.slice(source.indexOf("const site ="), source.indexOf("let step ="));
+  const resolve = new Function("env", selection + "\nreturn files");
+  for (const [site, id] of [["aigrounds", "1176162073"], ["modelarchviz", "1253290016"]]) {
+    const env = { GITHUB_REPOSITORY: "tsilva/" + site, GITHUB_REPOSITORY_ID: id };
+    assert.deepEqual(resolve(env), ["https://" + site + ".tsilva.eu/"]);
+    assert.throws(() => resolve({...env, GITHUB_REPOSITORY_ID: "751968666"}));
+    assert.throws(() => resolve({...env, GITHUB_REPOSITORY: "tsilva/other"}));
+  }
+});
