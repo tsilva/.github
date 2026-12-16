@@ -1,0 +1,58 @@
+name: Public HTML cache contract
+on:
+  workflow_call:
+    inputs:
+      audit:
+        description: Run independent read-only drift checks without waiting for a promotion
+        type: boolean
+        default: false
+permissions: {}
+jobs:
+  rules:
+    permissions:
+      id-token: write
+    uses: ./.github/workflows/cache-rules.yml
+  probe:
+    needs: rules
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require this run's trusted cache settings
+        env:
+          RULES: ${{ needs.rules.result }}
+          POLICY: ${{ needs.rules.outputs.policy }}
+        run: test "$RULES" = success && test -n "$POLICY"
+      - uses: $/.github/actions/release-audit
+        id: tools
+        with:
+          mode: tools
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.local/share/pnpm/store
+          key: release-browser-v1-${{ runner.os }}-${{ runner.arch }}-lh13.6.0
+      - name: Install only locked shared browser dependencies
+        env:
+          TOOLS: ${{ steps.tools.outputs.tools }}
+        run: |
+          cd "$TOOLS/browser"
+          corepack enable
+          corepack prepare pnpm@10.27.0 --activate
+          pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
+      - name: Validate policy and warm public HTML
+        env:
+          GH_TOKEN: ${{ github.token }}
+          POLICY: ${{ needs.rules.outputs.policy }}
+          TOOLS: ${{ steps.tools.outputs.tools }}
+          MODE: ${{ inputs.audit && 'daily' || 'before' }}
+        run: node "$TOOLS/cache-run.mjs" "$MODE"
+      - name: Prove cache replacement after matched promotion and purge
+        if: ${{ !inputs.audit }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOOLS: ${{ steps.tools.outputs.tools }}
+        shell: bash
+        run: node "$TOOLS/verify/wait.mjs" | env -u GH_TOKEN node "$TOOLS/cache-run.mjs" after

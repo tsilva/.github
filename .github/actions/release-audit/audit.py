@@ -27,6 +27,8 @@ def promoted(get=api):
     for page in range(1, 5):
         runs = get(f"workflows/production-delivery.yml/runs?branch=main&per_page=25&page={page}")["workflow_runs"]
         for run in runs:
+            if str(run["id"]) == os.environ.get("GITHUB_RUN_ID") or run.get("display_title") == "Audit public HTML cache":
+                continue
             if run["head_branch"] != "main" or run["event"] not in ("workflow_run", "workflow_dispatch"):
                 continue
             rid, attempt = int(run["id"]), int(run["run_attempt"])

@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import {readFileSync,writeFileSync,appendFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import {join} from "node:path";
+import {registered,browserCheck,warm,variants} from "./edge.mjs";
+import {checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
+import {checkPages} from "./verify/pages.mjs";
+
+const env=process.env;
+const site=registered(env);
+const urls=site.routes.map(route=>"https://"+site.host+route);
+const summary=text=>appendFileSync(env.GITHUB_STEP_SUMMARY,text+"\n");
+const file=join(env.RUNNER_TEMP,"warm-html.json");
+const mode=process.argv[2];
+const config=env.GITHUB_REPOSITORY;
+const ref=env.GITHUB_SHA;
+const read=path=>execFileSync("gh",["api","repos/"+config+"/contents/"+path+"?ref="+ref,
+  "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
+function setup(){
+  checkPolicy(site,JSON.parse(env.POLICY));
+  if(site.config)headerPolicy(site,JSON.parse(read(site.config)));
+  let caller=read(".github/workflows/production-delivery.yml");
+  if(["tsilva/yomiru","tsilva/scummweb"].includes(config))caller+="\n"+read(".github/workflows/prebuilt-delivery.yml");
+  if(site.purge.includes("/refresh-next.")){
+    assert(caller.includes("purge-homepage: true"));
+    const pin=caller.match(/workflows\/next-release\.yml@([a-f0-9]{40})/)[1];
+    caller+="\n"+execFileSync("gh",["api","repos/tsilva/.github/contents/.github/workflows/next-release.yml?ref="+pin,
+      "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
+  }
+  assert(caller.includes("cache-contract: true") || caller.includes("mode: cache-gate"),"Missing promotion gate");
+  const [path,revision]=site.purge.split("@");
+  const [owner,project,...parts]=path.split("/");
+  const source=execFileSync("gh",["api","repos/"+owner+"/"+project+"/contents/"+parts.join("/")+"?ref="+revision,
+    "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
+  coverage(site,caller,source);
+  summary("### Cloudflare cache policy\n\nReviewed cache expressions and ordering match. Cloudflare TTL is "+site.ttl+"s. Purge coverage is "+urls.length+"/"+urls.length+".");
+}
+let expected;
+if(mode==="before"||mode==="daily")setup();
+if(mode==="daily"){
+  expected=execFileSync("python3",["-c","from audit import promoted; print(promoted())"],
+    {cwd:fileURLToPath(new URL(".",import.meta.url)),encoding:"utf8",timeout:90000}).trim();
+} else if(mode==="after") {
+  let value="";
+  for await (const chunk of process.stdin)value+=chunk;
+  expected=value.trim();
+  assert(expected.startsWith("gha-"+env.GITHUB_RUN_ID+"-") &&
+    Number(expected.split("-")[2])<=Number(env.GITHUB_RUN_ATTEMPT));
+} else assert.equal(mode,"before");
+if(mode!=="before")assert.match(expected,/^gha-[1-9]\d*-[1-9]\d*$/);
+delete env.GH_TOKEN;
+delete env.POLICY;
+env.SHARED_BROWSER="true";
+env.FRAMEWORK=site.framework;
+const baseline=mode==="after"?JSON.parse(readFileSync(file,"utf8")):{};
+const records={};
+await browserCheck(async read=>{
+  for(const url of urls){
+    if(mode==="after")assert(baseline[url],"Missing previous release");
+    const results=await Promise.allSettled([
+      warm(read,url,expected,baseline[url],site.ttl),
+      mode==="before"?0:variants(read,url,site.framework)
+    ]);
+    for(const result of results)if(result.status==="rejected")throw result.reason;
+    const [now,count]=results.map(result=>result.value);
+    records[url]=now;
+    summary("- "+url+" "+now.pop+" HIT "+now.release+" (Age "+now.age+"s), browser revalidation"+
+      (baseline[url]?", replaced "+baseline[url].release+" before expiry":"")+
+      (count?", "+count+"/"+count+" variants bypassed":""));
+  }
+});
+if(mode==="before"){
+  assert.equal(new Set(Object.values(records).map(r=>r.release)).size,1,"Mixed previous releases");
+  writeFileSync(file,JSON.stringify(records));
+} else if(mode==="daily"){
+  await checkPages(urls.map(url=>new URL(url)),site.prefix,expected,true);
+  summary("Live assets matched the recorded promotion on every route.");
+} else summary("Promotion and purge confirmed. The separate release browser job verifies bundles.");

@@ -1,9 +1,12 @@
 name: Select a Production audit
 description: Find the last promoted release and successful Lighthouse receipt for the URL.
 inputs:
+  mode:
+    description: Run the audit planner, expose only shared tools or require warm cache evidence
+    default: plan
   url:
     description: Canonical HTTPS page
-    required: true
+    required: false
 outputs:
   deployment:
     description: Deployment ID to require in every sample
@@ -21,7 +24,13 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        MODE: ${{ inputs.mode }}
         AUDIT_URL: ${{ inputs.url }}
       run: |
-        python3 "$GITHUB_ACTION_PATH/audit.py" plan
+        case "$MODE" in
+          plan) python3 "$GITHUB_ACTION_PATH/audit.py" plan ;;
+          cache-gate) node "$GITHUB_ACTION_PATH/cache-policy.mjs" ;;
+          tools) ;;
+          *) exit 1 ;;
+        esac
         echo "tools=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"

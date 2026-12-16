@@ -73,6 +73,38 @@ Keep the PyPI Trusted Publishing job in the package's own release workflow.
 
 [MIT License](LICENSE).
 
+### Verified HTML cache policy
+
+Registered sites call `cache-contract.yml` as `cache` from the exact main
+`production-delivery.yml` workflow. Run it alongside staging on publishing
+runs. For read-only checks use `audit: true` on a daily schedule and manual
+cache-only dispatch. Exclude both triggers from delivery, synchronization
+and purge jobs. Use the run title `Audit public HTML cache` to distinguish
+these checks from a release. Keep Lighthouse independent of these checks.
+
+- Register the repository ID, public hostname, routes, release adapter, asset
+  prefix, origin header source and reviewed purge job in
+  [cache-sites.json](.github/actions/release-audit/cache-sites.json).
+  Use one day at Cloudflare and browser revalidation. Reuse an existing
+  eligibility rule for sites with identical policy. Review both cache phases
+  in execution order. Each entry in `cache-expressions.json` is the SHA-256
+  of the corresponding trimmed UTF-8 expression. A rule change requires
+  review of method matching (including PURGE), exclusions, order, scope
+  and overrides before updating any digest. Never auto-accept drift.
+- Authorize only the immutable `cache-rules.yml` reader in Infisical.
+  It reads zone cache settings without a checkout. Only the redacted
+  policy projection leaves the job. Keep purge and publisher credentials
+  separate. The check never creates rules or changes zone settings.
+- Next and CV callers set `cache-contract: true`. Other adapters run
+  `release-audit` with `mode: cache-gate` before promoting. The gate
+  requires successful preflight for this repository, SHA, run and attempt.
+  The same observer checks the new release after confirmed promotion and
+  purge. Keep the existing application bundle check mandatory.
+- A failed preflight must leave aliases unchanged. After promotion check
+  the active deployment before recovery. Never count an expired entry or
+  a challenge as successful invalidation. On rollback repeat the targeted
+  purge and verify the restored release, cached pages and assets.
+
 ### Registered Next.js releases and CV caching
 
 Pin `next-release.yml` to a reviewed commit after exact-commit CI, secret

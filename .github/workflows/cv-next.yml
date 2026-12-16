@@ -2,6 +2,9 @@ name: CV prebuilt delivery
 on:
   workflow_call:
     inputs:
+      cache-contract:
+        type: boolean
+        default: false
       promote:
         type: boolean
         default: false
@@ -28,6 +31,7 @@ jobs:
       id-token: write
     with:
       parallel-preparation: true
+      cache-contract: ${{ inputs.cache-contract }}
       project_id: prj_r3jpAdDLcGZ4u6N7kvmjwXLZh2kN
       project_name: curriculum-vitae
       production_domains: '["www.tsilva.eu","tsilva.eu","cv.tsilva.eu"]'
