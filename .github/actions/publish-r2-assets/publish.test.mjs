@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { projectFor } from "./projects.mjs";
-import { publishSiteAssets, waitForReceipt } from "./publish.mjs";
+import { finishPublication, publishSiteAssets, waitForReceipt } from "./publish.mjs";
 import { immutableCacheControl, nextAddress, publicReleaseAsset, sha256Of } from "./assets.mjs";
 
 const env = {
@@ -112,6 +112,22 @@ test("store manifest first, reuse verified objects, repair missing keys and fail
   const again = await run(request, storage);
   assert.equal(again.reused, 2);
   assert.equal(again.publicChecks, 0);
+  const bytes = Buffer.from(JSON.stringify({objects}));
+  const finish = (receipt, send = request, confirm = assert.fail) =>
+    finishPublication(bytes, receipt, digest, project, confirm, send);
+  const verified = await finish(again);
+  assert.equal(verified.publicChecks, objects.length);
+  assert.equal(verified.mode, "full");
+  for (const edit of [{manifestSha256:"wrong"},{mode:"full"},{assets:1},{uploaded:-1,reused:3}]) {
+    await assert.rejects(finish({...again,...edit}));
+  }
+  await assert.rejects(finishPublication(bytes, again, digest, {...project,deploymentId:"gha-23-2"}, assert.fail, request));
+  await assert.rejects(finish(again, async()=>new Response(null,{status:404})),/404/);
+  let attested = "";
+  const completed = await finish(again, async()=>new Response(null,
+    {status:403,headers:{"cf-mitigated":"challenge"}}), async hash=>{attested=hash;});
+  assert.equal(attested, digest);
+  assert.equal(completed.challenged, objects.length);
   stored.delete(objects[1].key);
   assert.equal((await run(request, storage)).uploaded, 1);
   await assert.rejects(run(() => new Response(null, { status: 409 }), storage), /409/);
@@ -138,7 +154,7 @@ test("a challenged job only accepts an independent receipt for its own commit, r
   await waitForReceipt(digest, project, env, async () => Response.json({ workflow_runs: ++polls === 2 ? [valid] :
     [{ ...valid, head_sha: "other" }, { ...valid, conclusion: "failure" }, { ...valid, path: "other" },
       { ...valid, display_title: "R2 23 other" }, { ...valid, display_title: "R2 24 " + digest }] }),
-  async () => assert.equal(polls, 1));
+  async delay => { assert.equal(polls, 1); assert.equal(delay, 2000); });
   assert.equal(polls, 2);
 });
 
@@ -169,4 +185,12 @@ test("incremental publication requires positive storage evidence before any writ
   await writeFile(join(directory, fresh.key), "broken");
   await assert.rejects(publish(true), /Invalid release file|site-assets/);
   assert.equal(writes.length, 2);
+});
+
+
+test("ScummWEB bounds receipt polling even when no confirmation arrives", async () => {
+  const delays = [];
+  await assert.rejects(waitForReceipt(sha256Of("missing"), project, { GITHUB_RUN_ID: "23", GH_TOKEN: "test" },
+    async () => Response.json({ workflow_runs: [] }), async delay => delays.push(delay)), /Missing independent/);
+  assert.deepEqual(delays, [...Array(16).fill(2000), ...Array(24).fill(18667)]);
 });

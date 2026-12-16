@@ -17,7 +17,7 @@ inputs:
     required: false
 outputs:
   manifest-path:
-    description: Local validated manifest for same-job Vite public verification
+    description: Local validated manifest for same-job public verification
     value: ${{ steps.plan.outputs.directory }}/publication.json
   receipt:
     description: Verified manifest digest and publication metrics as JSON

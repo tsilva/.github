@@ -1,19 +1,23 @@
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 
-// A successful sibling job is a scheduling signal. The caller still verifies
-// its exact release and trusted configuration policy before reading settings.
-const sync = "Sync Yomiru configuration to Production / sync / deliver";
+// Match the exact, registered job hierarchy. Only Yomiru also needs a local owner check.
 const operation = "Fetch the caller's allowlisted secrets and sync Production";
 
 export async function waitForSync(env, request = fetch, pause = sleep) {
   const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, GITHUB_SHA: sha, GH_TOKEN: token } = env;
-  assert(env.GITHUB_REPOSITORY === "tsilva/yomiru" && env.GITHUB_REPOSITORY_ID === "1462854175" &&
-    env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_REF === "refs/heads/main" &&
-    env.GITHUB_ACTOR_ID === "26742" && env.GITHUB_TRIGGERING_ACTOR === "tsilva" &&
-    env.GITHUB_WORKFLOW_REF === "tsilva/yomiru/.github/workflows/production-delivery.yml@refs/heads/main" &&
-    /^[1-9]\d*$/.test(run) && attempt === "1" && /^[a-f0-9]{40}$/.test(sha) && token, "Unexpected staging context");
-  const url = `https://api.github.com/repos/tsilva/yomiru/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`;
+  const repo = env.GITHUB_REPOSITORY;
+  const scummweb = repo === "tsilva/scummweb" && env.GITHUB_REPOSITORY_ID === "1194484994" &&
+    ["workflow_dispatch", "workflow_run"].includes(env.GITHUB_EVENT_NAME);
+  const yomiru = repo === "tsilva/yomiru" && env.GITHUB_REPOSITORY_ID === "1462854175" &&
+    env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_ACTOR_ID === "26742" &&
+    env.GITHUB_TRIGGERING_ACTOR === "tsilva" && attempt === "1";
+  assert((scummweb || yomiru) && env.GITHUB_REF === "refs/heads/main" &&
+    env.GITHUB_WORKFLOW_REF === repo + "/.github/workflows/production-delivery.yml@refs/heads/main" &&
+    /^[1-9]\d*$/.test(run) && /^[1-9]\d*$/.test(attempt) && /^[a-f0-9]{40}$/.test(sha) && token,
+    "Unexpected staging context");
+  const sync = scummweb ? "publish / sync / sync / deliver" : "Sync Yomiru configuration to Production / sync / deliver";
+  const url = `https://api.github.com/repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`;
   const start = Date.now();
   for (let poll = 1; poll <= 48; poll++) {
     const response = await request(url, {
@@ -26,7 +30,8 @@ export async function waitForSync(env, request = fetch, pause = sleep) {
       assert(matches.length <= 1, "Ambiguous configuration job");
       const job = matches[0];
       if (job) {
-        assert(job.run_id === Number(run) && job.run_attempt === 1 && job.head_sha === sha,
+        assert(job.run_id === Number(run) && job.run_attempt === Number(attempt) && job.head_sha === sha &&
+          (!scummweb || (job.workflow_name === "Production delivery" && job.head_branch === "main")),
           "Configuration job does not match release");
         if (job.status === "completed") {
           assert.equal(job.conclusion, "success", "Configuration job failed");
@@ -42,7 +47,7 @@ export async function waitForSync(env, request = fetch, pause = sleep) {
       await response?.body?.cancel();
       if (response && response.status < 500 && response.status !== 429) throw Error("Cannot read sync evidence");
     }
-    await pause(poll < 10 ? 1500 : 5000);
+    await pause(poll < 10 ? 1500 : scummweb ? 5800 : 5000);
   }
   throw Error("No successful configuration sync in this attempt");
 }
