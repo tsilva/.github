@@ -54,7 +54,7 @@ export async function browserCheck(fn) {
     const read=(url,extra={})=>new Promise((resolve,reject)=>{
       const worker=new Worker(new URL(import.meta.url),{workerData:{url,extra,browserURL:"http://127.0.0.1:"+chrome.port},execArgv:[]});
       worker.once("error",reject);
-      worker.once("message",resolve);
+      worker.once("message",value=>{resolve(value);void worker.terminate()});
       worker.once("exit",()=>reject(Error("Incomplete observation")));
     });
     try {return await fn(read)} finally {browser.disconnect()}
@@ -97,15 +97,16 @@ async function observe({url,extra,browserURL}) {
   const ctx=await browser.createBrowserContext();
   try{
     const page=await ctx.newPage();
-    let res;
-    page.on("response",response=>{
-      if(response.request().resourceType()==="document" && response.frame()===page.mainFrame())res=response;
-    });
+    const received = new Promise(resolve=>page.on("response",response=>{
+      if(response.request().resourceType()==="document" && response.frame()===page.mainFrame())resolve(response);
+    }));
     const config=navigationConfig(desktop,true);
     config.settings.extraHeaders=extra;
     config.settings.blockedUrlPatterns.push("*.woff*","*.png","*.mp4","*.webp","*.js","*.css");
-    try{await navigationGather(page,url,{config,flags:{logLevel:"error",channel:"cli"}})}
-    catch(e){if(!res||!Object.keys(extra).length)throw e}
+    // Only the main response matters. Do not wait for paint or for a
+    // partial document or framework payload to become interactive.
+    const navigation=navigationGather(page,url,{config,flags:{logLevel:"error",channel:"cli"}});
+    const res=await Promise.race([received,navigation.then(()=>null)]);
     assert(res && res.url()===url && !res.fromCache() && !res.fromServiceWorker());
     const sent=res.request().headers();
     for(const [key,value] of Object.entries(extra))assert(sent[key]===value,"Missing "+key+" probe header");
