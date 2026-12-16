@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 
-// Match the exact, registered job hierarchy. Only Yomiru also needs a local owner check.
+// Match the exact, registered job hierarchy. Vite sites also require a local owner check.
 const operation = "Fetch the caller's allowlisted secrets and sync Production";
 
 export async function waitForSync(env, request = fetch, pause = sleep) {
@@ -18,11 +18,14 @@ export async function waitForSync(env, request = fetch, pause = sleep) {
   const yomiru = repo === "tsilva/yomiru" && env.GITHUB_REPOSITORY_ID === "1462854175" &&
     env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_ACTOR_ID === "26742" &&
     env.GITHUB_TRIGGERING_ACTOR === "tsilva" && attempt === "1";
-  assert((scummweb || yomiru || registered) && env.GITHUB_REF === "refs/heads/main" &&
+  const riftburn = repo === "tsilva/riftburn" && env.GITHUB_REPOSITORY_ID === "1499240245" &&
+    env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_ACTOR_ID === "26742" &&
+    env.GITHUB_TRIGGERING_ACTOR === "tsilva";
+  assert((scummweb || yomiru || registered || riftburn) && env.GITHUB_REF === "refs/heads/main" &&
     env.GITHUB_WORKFLOW_REF === repo + "/.github/workflows/production-delivery.yml@refs/heads/main" &&
     /^[1-9]\d*$/.test(run) && /^[1-9]\d*$/.test(attempt) && /^[a-f0-9]{40}$/.test(sha) && token,
     "Unexpected staging context");
-  const sync = registered ? (repo === "tsilva/curriculum-vitae" ?
+  const sync = riftburn ? "Sync the allowlisted Production settings / deliver" : registered ? (repo === "tsilva/curriculum-vitae" ?
     "Production / deliver / sync / deliver" : "deliver / sync / deliver") : scummweb ? "publish / sync / sync / deliver" : "Sync Yomiru configuration to Production / sync / deliver";
   const url = `https://api.github.com/repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`;
   const start = Date.now();

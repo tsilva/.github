@@ -90,3 +90,16 @@ for (const [site, id, prefix] of [["aigrounds","1176162073",""],["modelarchviz",
     await assert.rejects(waitForSync({...context,GITHUB_REPOSITORY_ID:"1"},assert.fail,pause));
   });
 }
+
+test("Riftburn requires owner dispatch and the exact successful trusted step",async()=>{
+  const context={...env,GITHUB_REPOSITORY:"tsilva/riftburn",GITHUB_REPOSITORY_ID:"1499240245",
+    GITHUB_WORKFLOW_REF:"tsilva/riftburn/.github/workflows/production-delivery.yml@refs/heads/main"};
+  const done={...job,name:"Sync the allowlisted Production settings / deliver",
+    head_branch:"main",workflow_name:"Production delivery"};
+  const check=(change,edit)=>waitForSync({...context,...change},async()=>response([{...done,...edit}]),pause);
+  assert.equal((await check()).polls,1);
+  for(const key of ["GITHUB_ACTOR_ID","GITHUB_TRIGGERING_ACTOR","GITHUB_EVENT_NAME","GITHUB_WORKFLOW_REF"])
+    await assert.rejects(check({[key]:"other"}));
+  for(const patch of [{name:job.name},{run_attempt:2},{steps:[]},{conclusion:"failure"},{head_branch:"dev"}])
+    await assert.rejects(check({},patch));
+});

@@ -126,3 +126,22 @@ test("only the unexpired HIT at the observed location proves replacement",async(
   assert.equal(before.release,old);
   assert.equal(current.release,next);
 });
+
+test("only previously enrolled sites may use the prior homepage expression",()=>{
+  const previous=example();
+  previous.request[9].hash=hashes.beforeRiftburn;
+  for(const s of Object.values(sites)) {
+    if(s===sites.riftburn)assert.throws(()=>checkPolicy(s,previous));
+    else checkPolicy(s,previous);
+  }
+  previous.request[9].hash="unreviewed";
+  for(const s of Object.values(sites))assert.throws(()=>checkPolicy(s,previous));
+  const purge=readFileSync(new URL("../../workflows/refresh-riftburn.yml",import.meta.url),"utf8");
+  coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge);
+  assert.doesNotMatch(purge,/actions\/checkout|\buses:|inputs\.|purge_everything|CLOUDFLARE_CACHE_RULES_READ_TOKEN/);
+  assert.match(purge,/github.repository_id == '1499240245'/);
+  assert.match(purge,/github.actor_id == '26742'/);
+  assert.match(purge,/\.run_attempt == \$attempt/);
+  assert.match(purge,/\.conclusion == "success"/);
+  assert.throws(()=>coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge.replace("riftburn.tsilva.eu","example.test")));
+});

@@ -123,7 +123,8 @@ export async function probe(page, url, prefix, deployment, collect, config) {
       manifest: document.querySelector('meta[name="release-manifest"]')?.content,
       refs: [...document.querySelectorAll('script[src],link[rel="stylesheet"][href]')].map(e => e.src || e.href),
     }));
-    await verifyVite({html, deployment, manifest, refs, prefix, log:artifacts.DevtoolsLog, read: href =>
+    await verifyVite({origin:url.origin, html, deployment, manifest, refs, prefix, log:artifacts.DevtoolsLog, read: href =>
+      url.origin==="https://riftburn.tsilva.eu" ? readRiftburnManifest(href) :
       process.env.YOMIRU_DAILY_VERSION===deployment ? import("../vite-evidence.mjs").then(m=>m.readDailyManifest(href,deployment)) :
       page.evaluate(async url => {
         const res = await fetch(url,{credentials:"omit",redirect:"error",signal:AbortSignal.timeout(10000)});
@@ -276,12 +277,30 @@ if (!isMainThread && workerData?.href) {
 // Cloudflare loads JS detection in an iframe. Only its reserved path on the
 // canonical host is independent of the Vite graph. Never exempt application
 // scripts on that host or CDN resources with a similar name.
-function cloudflareDetection(url) {
-  return url.origin === "https://yomiru.tsilva.eu" &&
+function cloudflareDetection(url, origin) {
+  return url.origin === origin &&
     url.pathname.startsWith("/cdn-cgi/challenge-platform/") && url.pathname.endsWith(".js");
 }
 
-export async function verifyVite({html,deployment,manifest,refs,prefix,log,read}) {
+// The CDN allows reads from the registered game site. Fetch only the exact
+// immutable manifest and keep script and stylesheet checks in the browser.
+export async function readRiftburnManifest(href,request=fetch) {
+  const digest=new URL(href).searchParams.get("v");
+  assert.match(digest,/^[0-9a-f]{64}$/);
+  assert.equal(href,"https://assets-riftburn.tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest);
+  const origin="https://riftburn.tsilva.eu";
+  const response=await request(href,{headers:{Origin:origin},redirect:"error",signal:AbortSignal.timeout(15000)});
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get("access-control-allow-origin"),origin);
+  assert(!response.headers.has("cf-mitigated"));
+  const bytes=Buffer.from(await response.arrayBuffer());
+  assert.equal(createHash("sha256").update(bytes).digest("hex"),digest);
+  return bytes.toString("utf8");
+}
+
+export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deployment,manifest,refs,prefix,log,read}) {
+  if(origin==="https://riftburn.tsilva.eu")assert.equal(prefix,"https://assets-riftburn.tsilva.eu");
+  else assert.equal(origin,"https://yomiru.tsilva.eu");
   assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],deployment,"Wrong HTML release");
   const files = new Set();
   if (prefix) {
@@ -307,8 +326,8 @@ export async function verifyVite({html,deployment,manifest,refs,prefix,log,read}
     if (!resource) continue;
     const url = new URL(resource.url);
     if (!/\.(css|js)$/.test(url.pathname)) continue;
-    if (cloudflareDetection(url)) continue;
-    if (url.origin !== prefix && url.origin !== "https://yomiru.tsilva.eu") continue;
+    if (cloudflareDetection(url,origin)) continue;
+    if (url.origin !== prefix && url.origin !== origin) continue;
     assert(prefix && url.origin === prefix ? files.has(url.href) : url.pathname.startsWith("/assets/") &&
       ![...files].some(item=>item.includes("/site-assets/vite/")), "Foreign or mixed Vite asset");
     ids.add(params.requestId);
@@ -322,7 +341,7 @@ export async function verifyVite({html,deployment,manifest,refs,prefix,log,read}
     const url = new URL(href);
     if (url.origin === "https://static.cloudflareinsights.com" &&
         url.pathname.startsWith("/beacon.min.js/")) return false;
-    return url.origin !== "https://fonts.googleapis.com" && !cloudflareDetection(url);
+    return url.origin !== "https://fonts.googleapis.com" && !cloudflareDetection(url,origin);
   });
   for (const href of app) assert(seen.has(href),"Missing Vite response");
   for (const ext of [".js",".css"]) assert(app.some(href=>new URL(href).pathname.endsWith(ext)));

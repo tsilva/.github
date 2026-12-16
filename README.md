@@ -89,6 +89,21 @@ cache-only dispatch. Exclude both triggers from delivery, synchronization
 and purge jobs. Use the run title `Audit public HTML cache` to distinguish
 these checks from a release. Keep Lighthouse independent of these checks.
 
+Riftburn uses owner dispatch for website releases. Run the existing
+arena workflow separately only for an authorized server change. Prepare
+Vite tools during sync, then require both the shared sync check and the
+local registration check. A successful prior promotion can supply a transfer
+hint on the first attempt. Full transfers and retries require no hint.
+Verify every object even on incremental releases. Match the early artifact
+IDs, digest and transfer mode to the completed stage before promotion.
+
+For Riftburn, prove the pinned homepage purge while the hostname still
+bypasses shared caching. Only then add the exact host to the last public
+homepage rule and enable the warm replacement gate. Existing callers
+accept either reviewed version of that one rule during this rollout.
+Riftburn requires the new version. All other fingerprints stay exact.
+The existing five sites retain their original read-only workflow pin.
+
 Yomiru's daily audit reads the exact public manifest with the site Origin.
 Only an explicit Cloudflare challenge permits the promoted commit's cached
 index, with an owner receipt matching the run and digest. The HTML, JS

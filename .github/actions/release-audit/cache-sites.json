@@ -59,5 +59,17 @@
     "config": "vercel.json",
     "prefix": "https://assets-modelarchviz.tsilva.eu/site-assets/next",
     "purge": "tsilva/.github/.github/workflows/refresh-next.yml@a160737d516e003eb882635058702e6ee89abce1"
+  },
+  "riftburn": {
+    "id": "1499240245",
+    "host": "riftburn.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "vite",
+    "config": "vercel.json",
+    "prefix": "https://assets-riftburn.tsilva.eu",
+    "purge": "tsilva/.github/.github/workflows/refresh-riftburn.yml@b3c89446ad1c89ee7bfe3e235b001939885967dc"
   }
 }

@@ -142,3 +142,15 @@ test("only reserved read-only audits can be ignored without a delivery receipt",
   json("runs", {workflow_runs:[{...run,event:"workflow_dispatch",display_title:"Production delivery"},release]});
   assert.deepEqual(compare([suite], {GITHUB_RUN_NUMBER:"4"}), {});
 });
+
+test("owner Riftburn dispatch can reuse a promoted index without skipping a release", t => {
+  const {compare,json}=fixture(t);
+  const vars={GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_REPOSITORY:"tsilva/riftburn",
+    GITHUB_REPOSITORY_ID:"1499240245",GITHUB_REF:"refs/heads/main",GITHUB_RUN_ATTEMPT:"1",
+    GITHUB_ACTOR_ID:"26742",GITHUB_TRIGGERING_ACTOR:"tsilva"};
+  assert.deepEqual(compare([suite],vars),{base});
+  for (const key of Object.keys(vars).filter(k=>k!=="GITHUB_EVENT_NAME"))
+    assert.deepEqual(compare([suite],{...vars,[key]:"other"}),{});
+  json("release",{total_count:1,jobs:[]});
+  assert.deepEqual(compare([suite],vars),{});
+});

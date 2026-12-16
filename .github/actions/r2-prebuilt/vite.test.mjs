@@ -9,7 +9,7 @@ import { selectHandoff } from "./observe.mjs";
 import { viteAddress, publicReleaseAsset, sha256Of } from "../publish-r2-assets/assets.mjs";
 import { projectFor } from "../publish-r2-assets/projects.mjs";
 import { serve, viteType } from "../publish-r2-assets/yomiru-worker.mjs";
-import { assetPrefix, verifyVite } from "../release-audit/verify/pages.mjs";
+import { assetPrefix, verifyVite, readRiftburnManifest } from "../release-audit/verify/pages.mjs";
 
 const env = { GITHUB_REPOSITORY: "tsilva/yomiru", GITHUB_REPOSITORY_ID:"1462854175",
   GITHUB_REF:"refs/heads/main", GITHUB_RUN_ATTEMPT:"1", GITHUB_RUN_ID:"12", GITHUB_SHA:"a".repeat(40),
@@ -114,4 +114,29 @@ test("only Vite accepts the bare HTTPS origin spelling", () => {
   }
   assert.throws(() => assetPrefix(project.cdn, "next"));
   assert.equal(assetPrefix(project.cdn + "/site-assets/next", "next"), project.cdn + "/site-assets/next");
+});
+
+test("Riftburn checks exact public bytes and rejects mixed Vite requests", async()=>{
+  const origin="https://riftburn.tsilva.eu",prefix="https://assets-riftburn.tsilva.eu";
+  const objects=["js","css"].map(ext=>{
+    const key="site-assets/vite/"+sha256Of("group")+"/assets/index."+ext;
+    return {key,url:prefix+"/"+key+"?v="+sha256Of(ext),sha256:sha256Of(ext)};
+  });
+  const plan=JSON.stringify({objects}),digest=sha256Of(plan);
+  const manifest=prefix+"/site-assets/"+digest+"/publication.json?v="+digest;
+  const read=href=>readRiftburnManifest(href,async()=>new Response(plan,{headers:{"access-control-allow-origin":origin}}));
+  const refs=objects.map(o=>o.url);
+  const log=refs.flatMap((url,requestId)=>[
+    {method:"Network.responseReceived",params:{requestId,response:{url,status:200,mimeType:requestId?"text/css":"application/javascript"}}},
+    {method:"Network.loadingFinished",params:{requestId}},
+  ]);
+  const input={origin,prefix,manifest,refs,log,read,deployment:"gha-12-1",
+    html:'<html data-dpl-id="gha-12-1"><meta name="release-manifest" content="'+manifest+'">'};
+  await verifyVite(input);
+  await assert.rejects(verifyVite({...input,prefix:project.cdn}));
+  await assert.rejects(verifyVite({...input,log:[...log,{method:"Network.requestWillBeSent",
+    params:{requestId:3,request:{url:origin+"/other.js"}}}]}));
+  await assert.rejects(read(manifest.replace("riftburn","yomiru")));
+  for(const status of [200,403,404])await assert.rejects(readRiftburnManifest(manifest,async()=>
+    new Response("wrong",{status,headers:{"access-control-allow-origin":origin}})));
 });
