@@ -1,0 +1,63 @@
+{
+  "scummweb": {
+    "id": "1194484994",
+    "host": "scummweb.tsilva.eu",
+    "routes": [
+      "/",
+      "/compatibility"
+    ],
+    "ttl": 86400,
+    "framework": "next",
+    "config": null,
+    "prefix": "https://games.scummweb.tsilva.eu/site-assets/next",
+    "purge": "tsilva/scummweb/.github/workflows/refresh-pages.yml@6591838baa50923b1142d13740e2623d8372c998"
+  },
+  "yomiru": {
+    "id": "1462854175",
+    "host": "yomiru.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "vite",
+    "config": "web/vercel.json",
+    "prefix": "https://assets-yomiru.tsilva.eu",
+    "purge": "tsilva/.github/.github/workflows/refresh-pages.yml@cb1b216d765089b4c65db9c3527a645c9fb65ead"
+  },
+  "curriculum-vitae": {
+    "id": "751968666",
+    "host": "www.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "next",
+    "config": "web/vercel.json",
+    "prefix": "",
+    "purge": "tsilva/.github/.github/workflows/refresh-cv.yml@bfbc8c863d2086abc0ff7eec365749c181a5db42"
+  },
+  "aigrounds": {
+    "id": "1176162073",
+    "host": "aigrounds.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "next",
+    "config": "vercel.json",
+    "prefix": "https://assets-aigrounds.tsilva.eu/site-assets/next",
+    "purge": "tsilva/.github/.github/workflows/refresh-next.yml@a160737d516e003eb882635058702e6ee89abce1"
+  },
+  "modelarchviz": {
+    "id": "1253290016",
+    "host": "modelarchviz.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "next",
+    "config": "vercel.json",
+    "prefix": "https://assets-modelarchviz.tsilva.eu/site-assets/next",
+    "purge": "tsilva/.github/.github/workflows/refresh-next.yml@a160737d516e003eb882635058702e6ee89abce1"
+  }
+}
