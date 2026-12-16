@@ -3,6 +3,26 @@ import assert from "node:assert/strict";
 // Each origin pair must own an isolated site-assets/ namespace. The Worker
 // independently verifies the signed repository, environment, caller and job.
 const projects = new Map([
+  ["1253290016", {
+    repository: "tsilva/modelarchviz",
+    publisher: "https://modelarchviz-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://modelarchviz.tsilva.eu",
+    cdn: "https://assets-modelarchviz.tsilva.eu",
+    allowNext: true,
+    ownerReceipt: true,
+    minObjects: 3,
+    receiptWorkflow: "public-asset-receipt.yml",
+  }],
+  ["1176162073", {
+    repository: "tsilva/aigrounds",
+    publisher: "https://aigrounds-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://aigrounds.tsilva.eu",
+    cdn: "https://assets-aigrounds.tsilva.eu",
+    allowNext: true,
+    ownerReceipt: true,
+    minObjects: 3,
+    receiptWorkflow: "public-asset-receipt.yml",
+  }],
   ["1462854175", {
     repository: "tsilva/yomiru",
     publisher: "https://yomiru-site-asset-publisher.eng-tiago-silva.workers.dev",

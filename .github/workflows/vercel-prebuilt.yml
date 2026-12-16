@@ -55,6 +55,9 @@ on:
         description: Include the reviewed hosted Runvault runtime for TubeScribe.
         type: boolean
         default: false
+      next_r2:
+        type: boolean
+        default: false
       promote:
         type: boolean
         default: false
@@ -64,6 +67,12 @@ on:
       SENTRY_AUTH_TOKEN:
         required: false
     outputs:
+      manifest:
+        value: ${{ jobs.deliver.outputs.manifest }}
+      public_artifact:
+        value: ${{ jobs.deliver.outputs.public_artifact }}
+      incremental:
+        value: ${{ jobs.deliver.outputs.incremental }}
       staged_deployment:
         value: ${{ jobs.deliver.outputs.deployment }}
       sentry_artifact:
@@ -87,6 +96,9 @@ jobs:
     environment: Production
     timeout-minutes: 30
     outputs:
+      manifest: ${{ steps.package.outputs.manifest }}
+      public_artifact: ${{ steps.assets.outputs.artifact-id }}
+      incremental: ${{ steps.package.outputs.incremental }}
       deployment: ${{ steps.deploy.outputs.id }}
       sentry_artifact: ${{ steps.handoff.outputs.artifact-id }}
     steps:
@@ -130,7 +142,32 @@ jobs:
           node-version: ${{ env.NODE_MAJOR }}
           package-manager-cache: false
 
+      - uses: $/.github/actions/r2-prebuilt
+        if: inputs.next_r2
+        id: policy
+        with:
+          promote: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: inputs.next_r2
+        id: cli-cache
+        with:
+          path: ${{ runner.temp }}/verified-vercel-cli/node_modules
+          key: verified-vercel-cli-linux-x64-node24-${{ steps.policy.outputs.cli-key }}
+      - name: Require registered Next delivery and verified CLI
+        id: install
+        if: inputs.next_r2
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+          REGISTERED: ${{ steps.policy.outputs.project }}
+          REQUESTED: ${{ inputs.project_id }}
+          HANDOFF: ${{ inputs.sentry_handoff }}
+        run: |
+          set -euo pipefail
+          [[ "$REGISTERED" =~ ^(modelarchviz|aigrounds)$ && "$REGISTERED" == "$VERCEL_PROJECT_NAME" ]]
+          [[ "$REQUESTED" == "$VERCEL_PROJECT_ID" && "$HANDOFF" == true && "$APP_ROOT" == "." && "$NODE_MAJOR" == 24 ]]
+          bash "$TOOLS/install-cli.sh"
       - name: Install the pinned Vercel CLI
+        if: ${{ !inputs.next_r2 }}
         run: |
           npm install --prefix "$RUNNER_TEMP/vercel-cli" --no-save --ignore-scripts --min-release-age=1 vercel@65.4.0
           echo "$RUNNER_TEMP/vercel-cli/node_modules/.bin" >> "$GITHUB_PATH"
@@ -305,6 +342,7 @@ jobs:
           VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
           VERCEL_GIT_COMMIT_REF: ${{ github.ref_name }}
           VERCEL_DEPLOYMENT_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
+          NEXT_R2: ${{ inputs.next_r2 }}
           VERCEL_SKEW_PROTECTION_ENABLED: '1'
           REQUIRE_SOURCE_MAPS: ${{ inputs.source_maps && inputs.sentry_browser_sources == '' }}
           SENTRY_MAP_HANDOFF: ${{ inputs.sentry_handoff }}
@@ -365,11 +403,49 @@ jobs:
           archive: false
           retention-days: 1
 
+      - name: Restore a public index as an untrusted deduplication hint
+        if: inputs.next_r2 && github.event_name == 'workflow_run' && github.run_attempt == 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/next-index/publication.json
+          key: next-index-v1-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: next-index-v1-${{ github.repository_id }}-
+      - name: Package immutable public assets after sealing source maps
+        id: package
+        if: inputs.next_r2
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+        run: |
+          set -euo pipefail
+          index="$RUNNER_TEMP/next-index/publication.json"
+          full="$RUNNER_TEMP/public-files"
+          node "$TOOLS/package.mjs" "$full"
+          incremental=false
+          if [[ -f "$index" && "$GITHUB_EVENT_NAME" == workflow_run && "$GITHUB_RUN_ATTEMPT" == 1 ]]; then
+            incremental=true
+          fi
+          INCREMENTAL=$incremental node "$TOOLS/asset-handoff.mjs" "$full" "$RUNNER_TEMP/handoff" "$index"
+          echo "incremental=$incremental" >> "$GITHUB_OUTPUT"
+          echo "manifest=$(sha256sum "$full/publication.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.next_r2
+        id: assets
+        with:
+          path: ${{ runner.temp }}/handoff/
+          name: public-assets-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.package.outputs.manifest }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Stage and verify the prebuilt deployment
         id: deploy
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           SENTRY_HANDOFF: ${{ inputs.sentry_handoff }}
+          NEXT_R2: ${{ inputs.next_r2 }}
+          MANIFEST: ${{ steps.package.outputs.manifest }}
+          ASSET_ID: ${{ steps.assets.outputs.artifact-id }}
           HANDOFF_ID: ${{ steps.handoff.outputs.artifact-id }}
         run: |
           set -euo pipefail
@@ -381,6 +457,10 @@ jobs:
           if [[ "$APP_ROOT" != . ]]; then
             # The explicit environment IDs would take precedence over repo.json.
             deploy=(env -u VERCEL_ORG_ID -u VERCEL_PROJECT_ID vercel deploy)
+          fi
+          if [[ "$NEXT_R2" == true ]]; then
+            [[ "$MANIFEST" =~ ^[0-9a-f]{64}$ && "$ASSET_ID" =~ ^[1-9][0-9]*$ ]]
+            deploy+=(--meta "publicManifest=$MANIFEST")
           fi
           response=$("${deploy[@]}" --prebuilt --prod --skip-domain --archive=tgz --yes --non-interactive \
             --meta "prebuiltCommit=$GITHUB_SHA" --meta "prebuiltRun=$GITHUB_RUN_ID" \
@@ -400,6 +480,13 @@ jobs:
           printf '%s\n\n%s\n' "Verified staged prebuilt deployment for $GITHUB_SHA" "$url" >> "$GITHUB_STEP_SUMMARY"
           printf 'Verified staged prebuilt deployment %s %s\n' "$id" "$url"
 
+      - name: Save verified CLI
+        if: steps.install.outputs.save == 'true' && steps.cli-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/verified-vercel-cli/node_modules
+          key: verified-vercel-cli-linux-x64-node24-${{ steps.policy.outputs.cli-key }}
       - name: Promote the verified deployment
         if: inputs.promote
         env:

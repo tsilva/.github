@@ -23,6 +23,7 @@ def api(path, binary=False):
 def promoted(get=api):
     # A docs-only push can be newer than the live deployment. A post-promotion
     # failure also leaves a release live, so inspect the promotion job itself.
+    name = "Production / publish / promote" if os.environ.get("GITHUB_REPOSITORY") == "tsilva/curriculum-vitae" else "publish / promote"
     for page in range(1, 5):
         runs = get(f"workflows/production-delivery.yml/runs?branch=main&per_page=25&page={page}")["workflow_runs"]
         for run in runs:
@@ -45,7 +46,7 @@ def promoted(get=api):
                     raise ValueError("Incomplete promotion evidence")
                 jobs = [job for job in result["jobs"] if job["run_id"] == rid and job["run_attempt"] == attempt
                         and job["head_sha"] == run["head_sha"] and job["conclusion"] == "success"]
-                promotion = next((job for job in jobs if job["name"] == "publish / promote"), None)
+                promotion = next((job for job in jobs if job["name"] == name), None)
                 if promotion:
                     if attempt != run["run_attempt"]:
                         start = get(f"runs/{rid}/attempts/{attempt}")["run_started_at"]
@@ -62,7 +63,7 @@ def promoted(get=api):
                         and any(job["name"] == "publish" and job["conclusion"] == "skipped"
                                 for job in result["jobs"])):
                     continue
-                if "publish / promote" in names or "publish / verify-pages" not in names:
+                if name in names or "publish / verify-pages" not in names:
                     break
             if run["conclusion"] == "success" and not any(
                 job["name"] == "Check for documentation or test changes" and any(

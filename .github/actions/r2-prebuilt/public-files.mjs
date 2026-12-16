@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { mkdir, readFile, readdir, realpath, unlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { immutableCacheControl, publicReleaseAsset, sha256Of } from "../publish-r2-assets/assets.mjs";
+
+// Keep workers and dynamically resolved support files same-origin. Older deep
+// links get a temporary redirect, never an immutable response under a stable key.
+export async function externalizePublic(output, directory, project) {
+  const root = await realpath(join(output, "static"));
+  const path = join(output, "config.json");
+  const config = JSON.parse(await readFile(path));
+  assert.equal(config.deploymentId, project.deploymentId);
+  let files, contentType;
+  if (project.repository === "tsilva/modelarchviz") {
+    files = (await readdir(join(root, "papers"))).filter(n => /^[a-z0-9-]+\.pdf$/.test(n)).sort()
+      .map(n => "papers/" + n);
+    assert.ok(files.length, "No public papers");
+    contentType = "application/pdf";
+  } else {
+    assert.equal(project.repository, "tsilva/aigrounds");
+    files = ["ocr-line-detection/vendor/ort-wasm-simd-threaded.wasm"];
+    contentType = "application/wasm";
+  }
+  const plan = [];
+  for (const file of files) {
+    const source = join(root, file);
+    assert.equal(await realpath(source), source);
+    const bytes = await readFile(source);
+    assert.ok(bytes.length > 0 && bytes.length <= 16 * 1024 * 1024);
+    const sha256 = sha256Of(bytes);
+    const address = publicReleaseAsset("/" + file, sha256, project.cdn);
+    const target = join(directory, address.key);
+    await mkdir(dirname(target), {recursive: true});
+    await writeFile(target, bytes, {flag: "wx"});
+    plan.push({...address, sha256, contentType, size: bytes.length, cacheControl: immutableCacheControl});
+    config.routes.unshift({src: "^/" + file.replaceAll(".", "\\.") + "$", status: 307,
+      headers: {Location: address.url, "Cache-Control": "no-store"}});
+    if (config.overrides) delete config.overrides[file];
+    await unlink(source);
+  }
+  await writeFile(path, JSON.stringify(config) + "\n");
+  console.log("Public files moved to R2", plan.length, plan.reduce((n, o) => n + o.size, 0), "bytes");
+  return plan;
+}

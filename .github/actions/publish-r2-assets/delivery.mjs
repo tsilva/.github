@@ -40,7 +40,7 @@ export async function verifyDelivery(checks, request, exactReceipt, site) {
   let challenged = 0;
   await pool(checks, async (asset) => {
     try {
-      await verifyPublicReleaseAsset(asset, request, { site, range: asset.key.includes("/data/") });
+      await verifyPublicReleaseAsset(asset, request, { site, range: asset.key.includes("/data/") || asset.contentType === "application/pdf" });
     } catch (error) {
       if (!(error instanceof PublicAssetChallenge) || !exactReceipt) throw error;
       challenged++;

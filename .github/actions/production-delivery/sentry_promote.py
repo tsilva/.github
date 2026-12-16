@@ -1,5 +1,7 @@
 """Promote the exact staged prebuilt after the Sentry job succeeds."""
 
+import os
+import re
 import sys
 import time
 
@@ -31,6 +33,10 @@ def promote():
         "alias": [],
     }
     metadata = staged.get("meta") or {}
+    if "NEXT_MANIFEST" in os.environ:
+        manifest = os.environ["NEXT_MANIFEST"]
+        if not re.fullmatch("[a-f0-9]{64}", manifest) or metadata.get("publicManifest") != manifest:
+            raise delivery.DeliveryError("Staged deployment does not match the published manifest.")
     if (
         any(staged.get(key) != value for key, value in expected.items())
         or metadata.get("prebuiltCommit") != sha

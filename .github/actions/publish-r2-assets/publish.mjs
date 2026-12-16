@@ -186,7 +186,7 @@ export async function waitForReceipt(digest, project, env = process.env, request
     assert.equal(response.status, 200, "Could not read independent verification receipts");
     const { workflow_runs: runs } = await response.json();
     if (runs.some((run) => run.head_repository?.full_name === repo && run.repository?.full_name === repo &&
-      (!project.allowVite || (run.actor?.id === 26742 && run.triggering_actor?.id === 26742)) &&
+      (!(project.allowVite || project.ownerReceipt) || (run.actor?.id === 26742 && run.triggering_actor?.id === 26742)) &&
       run.head_sha === env.GITHUB_SHA && run.head_branch === "main" && run.conclusion === "success" &&
       run.event === "workflow_dispatch" && run.path === ".github/workflows/" + workflow &&
       run.display_title === title)) {

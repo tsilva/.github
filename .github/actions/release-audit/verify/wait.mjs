@@ -4,8 +4,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-const promotion = "publish / promote";
-const purge = "publish / refresh-pages / purge";
+const cv = process.env.GITHUB_REPOSITORY === "tsilva/curriculum-vitae";
+const promotion = cv ? "Production / publish / promote" : "publish / promote";
+const purge = cv ? "refresh / purge" : "publish / refresh-pages / purge";
 
 function completed(jobs, name, run, attempt, sha) {
   const found = jobs.filter(job => job.name === name);
