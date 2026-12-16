@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { publicReleaseAsset, immutableCacheControl, sha256Of } from "./assets.mjs";
-import { published, releaseIdentity, verifyManifest } from "./confirm-vite.mjs";
-import { waitForReceipt } from "./publish.mjs";
+import { published, uploadComplete, releaseIdentity, verifyManifest } from "./confirm-vite.mjs";
+import { finishVite, waitForReceipt } from "./publish.mjs";
 
 const sha = "a".repeat(40);
 const repo = {id:1462854175,full_name:"tsilva/yomiru"};
@@ -78,4 +78,48 @@ test("a failed relative import blocks an otherwise valid receipt", async () => {
       "content-type":index?"application/json":"text/javascript"}});
   };
   await assert.rejects(verifyManifest(sha256Of(manifest),serve),/Incorrect bytes/);
+});
+
+test("require positive storage evidence for this exact attempt before CDN reads", () => {
+  const env = releaseIdentity(run,"12",sha);
+  const step = { name:"Store immutable Vite assets",status:"completed",conclusion:"success" };
+  const job = {name:"publish / publish-assets / publish", run_id:12, run_attempt:2, head_sha:sha,
+    status:"in_progress",steps:[step]};
+  const check = (jobs,total_count=jobs.length) => uploadComplete({jobs,total_count},env);
+  assert(check([job]));
+  assert(!check([]));
+  assert(!check([job],2));
+  assert(!check([{...job,steps:[]}]));
+  assert(!check([{...job,steps:[{...step,status:"in_progress"}]}]));
+  for (const change of [{run_id:42},{run_attempt:1},{head_sha:"b".repeat(40)},
+    {steps:[step,step]},{status:"completed",conclusion:"failure"},
+    ...["failure","skipped","cancelled"].map(conclusion=>({steps:[{...step,conclusion}]}))]) {
+    assert.throws(()=>check([{...job,...change}]));
+  }
+  assert.throws(()=>check([job,job]));
+});
+
+test("split publication binds every public check and a late challenge receipt to storage", async () => {
+  const cdn="https://assets-yomiru.tsilva.eu", site="https://yomiru.tsilva.eu";
+  const objects=[1,2,3,4].map(n=>({...publicReleaseAsset("/"+n+".png",sha256Of("a"),cdn),
+    size:1,sha256:sha256Of("a"),contentType:"image/png",cacheControl:immutableCacheControl}));
+  const bytes=Buffer.from(JSON.stringify({objects})),digest=sha256Of(bytes);
+  const stored={mode:"storage",manifestSha256:digest,storageMs:100,assets:4,uploaded:3,reused:1};
+  const project={site,cdn,allowVite:true,minObjects:4};
+  let reads=0, confirmations=0;
+  const finish=(change={},status=403)=>finishVite(bytes,{...stored,...change},digest,project,async hash=>{
+    assert.equal(hash,digest);
+    assert.equal(reads,4);
+    confirmations++;
+  },async()=>{reads++;return new Response(null,{status,headers:{"cf-mitigated":"challenge"}});});
+  for (const change of [{mode:"full"},{manifestSha256:sha},{assets:3},{uploaded:1}]) {
+    await assert.rejects(finish(change));
+  }
+  assert.equal(reads,0);
+  const receipt=await finish();
+  assert.equal(receipt.mode,"full");
+  assert.equal(receipt.publicChecks,4);
+  assert.equal(confirmations,1);
+  await assert.rejects(finish({},404), /404/);
+  assert.equal(confirmations,1);
 });

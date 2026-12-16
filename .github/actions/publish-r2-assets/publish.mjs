@@ -25,7 +25,7 @@ async function getIdentity(request, tokenAudience, env = process.env) {
 export async function publishSiteAssets(directory, project, expectedDigest, request = fetch, identity = getIdentity,
   { mode = "full", verifiedManifest, confirmChallenges, incremental = false } = {}) {
   assert.ok(mode === "full" || mode === "storage", "Unknown asset verification mode");
-  const { publisher, cdn, site, minObjects = 1 } = project;
+  const { publisher, cdn, minObjects = 1 } = project;
   const started = Date.now();
   const root = await realpath(directory);
   // Local artifact only. Bound the file before reading and reject links in any path component.
@@ -110,19 +110,53 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
     assert.equal(sha256Of(body), asset.sha256, asset.key);
     await send(asset.key, "PUT", asset.contentType, body, asset.sha256);
   });
+  const publication = {
+    manifestSha256, assets: objects.length, ...(incremental ? { omitted: omitted.size } : {}),
+    reused: objects.length - uploads.length, uploaded: uploads.length,
+    uploadedBytes: uploads.reduce((n, file) => n + file.size, 0),
+    ...(project.allowVite && { storageMs: Date.now() - started }),
+  };
+  return checkPublication(publication, objects, project, fetchWithRetry, started,
+    {mode, verifiedManifest, confirmChallenges});
+}
+
+async function checkPublication(publication, objects, project, request, started,
+  {mode, verifiedManifest, confirmChallenges}) {
+  const {manifestSha256} = publication;
   const exact = verifiedManifest === manifestSha256;
   const checks = mode === "full" ? objects : [];
   const uploadedAt = Date.now();
-  const challenged = await verifyDelivery(checks, fetchWithRetry, exact || Boolean(confirmChallenges), site);
+  const challenged = await verifyDelivery(checks, request, exact || Boolean(confirmChallenges), project.site);
   const checkedAt = Date.now();
   if (challenged && !exact) await confirmChallenges(manifestSha256);
   return {
-    manifestSha256, assets: objects.length, ...(incremental ? { omitted: omitted.size } : {}), reused: objects.length - uploads.length,
-    uploaded: uploads.length, uploadedBytes: uploads.reduce((n, file) => n + file.size, 0),
-    ...(project.allowVite && { storageMs: uploadedAt - started, publicMs: checkedAt - uploadedAt,
-      receiptMs: Date.now() - checkedAt }),
+    ...publication,
+    ...(project.allowVite && { publicMs: checkedAt - uploadedAt, receiptMs: Date.now() - checkedAt }),
     mode, publicChecks: checks.length, challenged, elapsedMs: Date.now() - started,
   };
+}
+
+// A successful storage step is visible to the independent verifier before
+// any CDN requests. Only this second step emits the full public receipt.
+export async function finishVite(bytes, stored, digest, project, confirmChallenges, request = fetch) {
+  assert(project.allowVite && typeof confirmChallenges === "function");
+  assert.equal(sha256Of(bytes), digest, "Changed publication manifest");
+  assert.equal(stored.manifestSha256, digest);
+  assert.equal(stored.mode, "storage");
+  const {objects} = JSON.parse(bytes);
+  assert(Array.isArray(objects) && objects.length >= project.minObjects && objects.length <= 1024);
+  assert.equal(stored.assets, objects.length);
+  assert.equal(stored.uploaded + stored.reused, objects.length);
+  assert(Number.isSafeInteger(stored.storageMs) && stored.storageMs >= 0);
+  // Only previously validated public URLs from this project's CDN can be read.
+  for (const asset of objects) {
+    const url = new URL(asset.url);
+    assert(url.origin === project.cdn && !url.username && !url.password &&
+      url.pathname === "/" + asset.key && url.pathname.startsWith("/site-assets/") &&
+      url.search === "?v=" + asset.sha256 && !url.hash);
+  }
+  return checkPublication(stored, objects, project, (url, opts) => retryRequest(request, url, opts),
+    Date.now() - stored.storageMs, {mode:"full", confirmChallenges});
 }
 
 // An independent verifier can attest to this exact build while the original

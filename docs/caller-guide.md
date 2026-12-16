@@ -774,7 +774,13 @@ tracks these inputs. Cache saving starts after the artifact handoff.
 
 Start the owner verifier from the caller's pinned revision during staging
 with `node .github/actions/publish-r2-assets/confirm-vite.mjs RUN_ID FULL_SHA`.
-It waits for a complete handoff, checks every public URL and relative import,
+For split Vite verification, run the storage publisher first in a step named
+`Store immutable Vite assets` in the registered publisher job. Immediately
+follow it with `publish-r2-assets/verify-vite` at the same pin. Pass the
+staged digest, the publisher's manifest path and storage receipt. Require
+the second step's full receipt for promotion. The owner helper waits for
+the handoff and a successful storage step from the same attempt before
+making any public request. It checks every public URL and relative import,
 then requests a receipt for that release. A challenge requires a successful
 matching receipt. Storage, public response and receipt timings are reported
 separately. The publisher checks promptly for early receipts and backs off
