@@ -30,7 +30,8 @@ test("publisher selects the newest complete compatible hosted runtime or falls b
   install("24.1.0");
   install("24.30.0", "24.30.0", false);
   install("24.29.0", "22.0.0");
-  install("26.0.0");
+  const node26=install("26.0.0");
+  assert.deepEqual(run("github-hosted","26"), [node26,"found=true"]);
   assert.deepEqual(run(), ["", ""]);
   install("24.9.0");
   const selected = install("24.22.3");

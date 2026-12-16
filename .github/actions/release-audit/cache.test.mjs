@@ -162,3 +162,56 @@ test("DemoLab requires both rules, fixed purge targets and isolated credentials"
   assert.match(purge,/\.run_attempt == \$attempt/);
   assert.match(purge,/\.conclusion == "success"/);
 });
+
+test("the header transition admits only the reviewed rule, with the current bypass",()=>{
+  const p=example();
+  p.request[9].hash=hashes.beforeHeaderCase;
+  for(const s of Object.values(sites)){
+    if(s===sites.demolab)assert.throws(()=>checkPolicy(s,p));
+    else checkPolicy(s,p);
+  }
+  p.request[8].hash=hashes.beforeDemoLab[0];
+  for(const s of Object.values(sites))assert.throws(()=>checkPolicy(s,p));
+});
+
+test("mixed-case requests must bypass on the wire and failed responses close their connections",async()=>{
+  const {wireReader,wireVariants}=await import("./edge.mjs");
+  const url="https://demolab.tsilva.eu/";
+  const seen=[];
+  let closed=0,broken="";
+  const open=()=>({
+    async read(target,headers){
+      assert.equal(target,url);
+      const key=Object.keys(headers)[0];
+      seen.push(key);
+      return {status:200,headers:{"cf-cache-status":key===broken?"HIT":"DYNAMIC"}};
+    },
+    close(){closed++}
+  });
+  await wireVariants(url,open);
+  assert.deepEqual(seen,["Authorization","Range","RSC","Next-Router-Prefetch"]);
+  for(const name of seen.slice()){
+    broken=name;
+    await assert.rejects(wireVariants(url,open),/uncached/);
+  }
+  assert.equal(closed,20);
+  const client=wireReader();
+  try {assert.throws(()=>client.read("https://example.test/"))}finally{client.close()}
+});
+
+test("persistent observations still require a fresh browser HIT and never mask stale pages",async()=>{
+  const {replacement,prepareObservers}=await import("./edge.mjs");
+  const old="gha-99-1",next="gha-100-1";
+  const doc=(release,pop)=>({headers:{"cf-cache-status":"HIT","content-type":"text/html","cache-control":"max-age=0",
+    "cf-ray":"abc-"+pop,age:"1"},status:200,body:'<html data-dpl-id="'+release+'">'});
+  let current=old;
+  const observer=await prepareObservers("https://example.test/",inspectHTML(doc(old,"ATL")),
+    async()=>async()=>doc(current,current===old?"ATL":"DFW"),async()=>doc(current,"LIS"));
+  current=next;
+  const verify=()=>replacement(observer,"https://example.test/",next,86400,async()=>{});
+  assert.equal((await verify()).before.pop,"LIS");
+  observer.contexts=[async()=>doc(old,"DFW")];
+  await assert.rejects(verify(),/Stale response/);
+  observer.contexts=[async()=>{throw Error("unavailable")}];
+  await assert.rejects(verify(),/Missing browser HIT/);
+});
