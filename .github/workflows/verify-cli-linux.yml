@@ -1,0 +1,31 @@
+name: Check locked staging tools
+on:
+  push:
+    branches: [codex/yomiru-delivery-speed-20261216]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Cold, warm and tampered staging tools
+        run: |
+          set -euo pipefail
+          script=.github/actions/r2-prebuilt/install-cli.sh
+          npm --version
+          bash "$script"
+          VERCEL_TELEMETRY_DISABLED=1 "$(head -1 "$GITHUB_PATH")/vercel" --version
+          npm_config_offline=true bash "$script"
+          file="$RUNNER_TEMP/verified-vercel-cli/node_modules/.bin/vercel"
+          echo tampered >> "$file"
+          bash "$script"
+          if grep -q tampered "$(tail -1 "$GITHUB_PATH")/vercel"; then exit 1; fi
+          test "$(tail -1 "$GITHUB_PATH")" != "$(head -1 "$GITHUB_PATH")"
