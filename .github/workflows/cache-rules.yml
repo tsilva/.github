@@ -39,10 +39,13 @@ jobs:
             ["1194484994", "scummweb"],
             ["751968666", "curriculum-vitae"],
             ["1462854175", "yomiru"],
+            ["1499240245", "riftburn"],
             ["1176162073", "aigrounds"],
             ["1253290016", "modelarchviz"],
           ]).get(env.GITHUB_REPOSITORY_ID);
           if (!site || env.GITHUB_REPOSITORY !== "tsilva/" + site) throw Error("Unknown homepage");
+          if (site === "riftburn" && !["workflow_dispatch", "schedule"].includes(env.GITHUB_EVENT_NAME))
+            throw Error("Unexpected Riftburn event");
           const {createHash} = await import("node:crypto");
           const {appendFileSync} = await import("node:fs");
           let step = "GitHub OIDC";
