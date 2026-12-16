@@ -5,6 +5,17 @@
     "vercel": "65.4.0"
   },
   "overrides": {
-    "tar": "8.1.8"
+    "tar": "8.1.8",
+    "undici@<7": "6.29.2",
+    "ajv@8": "8.20.0",
+    "glob@13": "14.0.9",
+    "minimatch@10": "11.0.13",
+    "js-yaml@4": "4.3.3",
+    "semver@6": "6.3.2",
+    "semver@7": "7.8.6",
+    "smol-toml": "1.9.1",
+    "path-to-regexp@6": "6.3.0",
+    "path-to-regexp@8": "8.4.2",
+    "zod": "4.6.7"
   }
 }

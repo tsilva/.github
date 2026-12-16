@@ -2,7 +2,7 @@
 # The digest covers Linux x64 package contents, executable bits and symlinks.
 set -euo pipefail
 tools="$(cd "$(dirname "$0")" && pwd)"
-expected=7a6cf6f5a2d7a2be9e6289c783865dff9a72a6f3c29b52ec4f513f6f336752d5
+expected=aeb0c2a7ff5cb1e3b97635a2b3db2e848dfe33c039fdfc95769c338b2a7d111f
 cached="$RUNNER_TEMP/verified-vercel-cli"
 verify() {
   [[ -d "$1" && ! -L "$1" && -d "$1/node_modules" && ! -L "$1/node_modules" ]] || return 1

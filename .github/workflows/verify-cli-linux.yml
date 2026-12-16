@@ -23,6 +23,15 @@ jobs:
           npm --version
           bash "$script"
           VERCEL_TELEMETRY_DISABLED=1 "$(head -1 "$GITHUB_PATH")/vercel" --version
+          cli="$(head -1 "$GITHUB_PATH")/vercel"
+          (
+            mkdir -p "$RUNNER_TEMP/fixture/.vercel"
+            cd "$RUNNER_TEMP/fixture"
+            echo '{"projectId":"prj_test","orgId":"team_test","projectName":"fixture","settings":{"framework":"vite","installCommand":"true","buildCommand":"mkdir -p dist && echo hello > dist/index.html","outputDirectory":"dist"}}' > .vercel/project.json
+            echo '{"name":"fixture","private":true}' > package.json
+            VERCEL_TELEMETRY_DISABLED=1 "$cli" build --prod --non-interactive
+            grep -q hello .vercel/output/static/index.html
+          )
           npm_config_offline=true bash "$script"
           file="$RUNNER_TEMP/verified-vercel-cli/node_modules/.bin/vercel"
           echo tampered >> "$file"
