@@ -1,0 +1,37 @@
+name: CV prebuilt delivery
+on:
+  workflow_call:
+    inputs:
+      promote:
+        type: boolean
+        default: false
+    secrets:
+      VERCEL_TOKEN:
+        required: true
+permissions: {}
+jobs:
+  deliver:
+    if: github.repository_id == '751968666' && github.repository == 'tsilva/curriculum-vitae'
+    uses: tsilva/.github/.github/workflows/production-runtime-sync.yml@bfbc8c863d2086abc0ff7eec365749c181a5db42
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  publish:
+    if: github.repository_id == '751968666' && github.repository == 'tsilva/curriculum-vitae'
+    uses: ./.github/workflows/next-release.yml
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    with:
+      parallel-preparation: true
+      project_id: prj_r3jpAdDLcGZ4u6N7kvmjwXLZh2kN
+      project_name: curriculum-vitae
+      production_domains: '["www.tsilva.eu","tsilva.eu","cv.tsilva.eu"]'
+      public_environment: '["NEXT_PUBLIC_GA_MEASUREMENT_ID","NEXT_PUBLIC_SENTRY_DSN","SENTRY_BASE_URL","SENTRY_ORG","SENTRY_PROJECT"]'
+      promote: ${{ inputs.promote }}
+    secrets:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

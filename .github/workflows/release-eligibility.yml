@@ -1,0 +1,45 @@
+name: Verify release eligibility
+on:
+  workflow_call:
+    outputs:
+      publish:
+        description: Required exact CI and snapshot succeeded and release is needed
+        value: >-
+          ${{ jobs.checks.outputs.verified == 'true' && jobs.changes.outputs.reviewed == 'true' &&
+          jobs.changes.outputs.skip != 'true' &&
+          (jobs.scan.outputs.verified == 'true' || jobs.changes.outputs.snapshot == 'true') }}
+      incremental:
+        description: Complete comparison permits incremental transfer with full verification
+        value: ${{ jobs.changes.outputs.incremental }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  checks:
+    uses: ./.github/workflows/production-ci-check.yml
+    with:
+      verify-caller-boundaries: false
+  changes:
+    name: Check for documentation or test changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      reviewed: ${{ steps.diff.outcome == 'success' }}
+      skip: ${{ steps.diff.outputs.skip_delivery }}
+      snapshot: ${{ steps.diff.outputs.verified }}
+      incremental: ${{ steps.diff.outputs.storage_only }}
+    steps:
+      - id: diff
+        uses: $/.github/actions/r2-prebuilt/changes
+        with:
+          extra-test-pattern: '^scripts/[^/]+[.]test[.]mjs$'
+          full-check-pattern: '^scripts/(prepare-ocr-assets|generate-model-artifacts)[.]mjs$'
+      - name: Record intentional delivery skip
+        if: steps.diff.outputs.skip_delivery == 'true'
+        run: echo "Only documentation or tests changed since the last confirmed promotion." >> "$GITHUB_STEP_SUMMARY"
+  scan:
+    needs: changes
+    if: needs.changes.outputs.skip != 'true' && needs.changes.outputs.snapshot != 'true'
+    uses: ./.github/workflows/secret-scanning.yml
+    with:
+      current_files: true

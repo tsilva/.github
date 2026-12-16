@@ -6,10 +6,11 @@ confirm_snapshot() {
   # Missing evidence (including partial reruns) requires a fresh scan.
   gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN/attempts/$CI_ATTEMPT/jobs?per_page=100" |
     jq -e --arg sha "$GITHUB_SHA" --argjson run "$CI_RUN" --argjson attempt "$CI_ATTEMPT" '
-      any(.jobs[];
+      .total_count == (.jobs | length) and
+      ([.jobs[] | select(
         .name == "Production snapshot / Scan committed secrets" and
         .run_id == $run and .run_attempt == $attempt and .head_sha == $sha and
-        .status == "completed" and .conclusion == "success")' >/dev/null
+        .status == "completed" and .conclusion == "success")] | length == 1)' >/dev/null
 }
 confirm_snapshot &
 snapshot_pid=$!
@@ -17,7 +18,8 @@ runs="$repo/actions/workflows/production-delivery.yml/runs"
 # A successful run can have intentionally skipped publication.
 # Only walk past explicit skips. Missing history requires a full delivery.
 last_promotion() {
-  local candidates run attempt sha jobs state compare_pid
+  local candidates run attempt sha jobs state compare_pid promotion="publish / promote"
+  if [[ "$GITHUB_REPOSITORY" == tsilva/curriculum-vitae ]]; then promotion="Production / publish / promote"; fi
   candidates=$(gh api "$runs?branch=main&status=success&per_page=5" |
     jq -r --argjson number "$GITHUB_RUN_NUMBER" '
       .workflow_runs[] | select(.run_number < $number) |
@@ -29,11 +31,11 @@ last_promotion() {
     # Discard its result on an explicit skip or missing evidence.
     gh api "$repo/compare/$sha...$GITHUB_SHA" > "$RUNNER_TEMP/changes.json" &
     compare_pid=$!
-    state=$(gh api "$jobs" | jq -er --arg sha "$sha" --argjson run "$run" --argjson attempt "$attempt" '
+    state=$(gh api "$jobs" | jq -er --arg promotion "$promotion" --arg sha "$sha" --argjson run "$run" --argjson attempt "$attempt" '
       select(.total_count == (.jobs | length)) |
       [.jobs[] | select(.run_id == $run and .run_attempt == $attempt and .head_sha == $sha and .conclusion == "success")] |
-      if any(.name == "publish / promote") then "promoted"
-      elif any(.name == "Check for documentation or test changes" and
+      if any(.name == $promotion) then "promoted"
+      elif any((.name == "Check for documentation or test changes" or .name == "eligibility / Check for documentation or test changes") and
         any(.steps[]?; .name == "Record intentional delivery skip" and .conclusion == "success"))
       then "skipped" else error("Missing promotion or explicit delivery skip") end') || state=unknown
     if [[ "$state" == promoted ]]; then

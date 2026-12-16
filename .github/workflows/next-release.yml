@@ -3,6 +3,12 @@ name: Verified Next.js release with immutable public assets
 on:
   workflow_call:
     inputs:
+      parallel-preparation:
+        type: boolean
+        default: false
+      full-handoff:
+        type: boolean
+        default: false
       project_id:
         type: string
         required: true
@@ -28,14 +34,19 @@ jobs:
   stage:
     if: >-
       (github.repository_id == '1176162073' && github.repository == 'tsilva/aigrounds') ||
-      (github.repository_id == '1253290016' && github.repository == 'tsilva/modelarchviz')
+      (github.repository_id == '1253290016' && github.repository == 'tsilva/modelarchviz') ||
+      (github.repository_id == '751968666' && github.repository == 'tsilva/curriculum-vitae' && inputs.parallel-preparation)
     permissions:
       contents: read
+      actions: read
     uses: ./.github/workflows/vercel-prebuilt.yml
     with:
       project_id: ${{ inputs.project_id }}
       project_name: ${{ inputs.project_name }}
-      next_r2: true
+      next_r2: ${{ github.repository_id != '751968666' }}
+      root_directory: ${{ github.repository_id == '751968666' && 'web' || '' }}
+      parallel-preparation: ${{ inputs.parallel-preparation }}
+      full-handoff: ${{ inputs.full-handoff }}
       production_domains: ${{ inputs.production_domains }}
       public_environment: ${{ inputs.public_environment }}
       sentry_handoff: true
@@ -44,18 +55,40 @@ jobs:
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
+  handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      maps: ${{ steps.observe.outputs.sentry-artifact }}
+      files: ${{ steps.observe.outputs.public-assets }}
+      digest: ${{ steps.observe.outputs.manifest }}
+    steps:
+      - uses: $/.github/actions/hosted-node
+        with:
+          node-version: 24
+      - if: inputs.parallel-preparation
+        uses: $/.github/actions/r2-prebuilt/wait
+      - id: observe
+        uses: $/.github/actions/r2-prebuilt/observe
+        with:
+          assets: ${{ github.repository_id != '751968666' }}
+
   upload:
-    needs: stage
+    needs: handoff
     permissions:
       contents: read
       actions: read
       id-token: write
     uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@c1ffc9df7375af1128910a069a0d1262e138546f
     with:
-      artifact_id: ${{ needs.stage.outputs.sentry_artifact }}
+      artifact_id: ${{ needs.handoff.outputs.maps }}
 
   assets:
-    needs: stage
+    needs: handoff
+    if: github.repository_id != '751968666'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -73,15 +106,15 @@ jobs:
         uses: $/.github/actions/publish-r2-assets
         id: store
         with:
-          artifact-id: ${{ needs.stage.outputs.public_artifact }}
-          manifest: ${{ needs.stage.outputs.manifest }}
-          incremental: ${{ needs.stage.outputs.incremental }}
+          artifact-id: ${{ needs.handoff.outputs.files }}
+          manifest: ${{ needs.handoff.outputs.digest }}
+          incremental: ${{ !inputs.full-handoff && github.event_name == 'workflow_run' && github.run_attempt == 1 }}
           verification: storage
       - name: Verify the exact public manifest and files
         uses: $/.github/actions/publish-r2-assets/verify-public
         id: verify
         with:
-          manifest: ${{ needs.stage.outputs.manifest }}
+          manifest: ${{ needs.handoff.outputs.digest }}
           manifest-path: ${{ steps.store.outputs.manifest-path }}
           storage: ${{ steps.store.outputs.receipt }}
 
@@ -90,24 +123,26 @@ jobs:
         continue-on-error: true
         env:
           FILE: ${{ steps.store.outputs.manifest-path }}
-          DIGEST: ${{ needs.stage.outputs.manifest }}
+          DIGEST: ${{ needs.handoff.outputs.digest }}
         run: |
           set -euo pipefail
-          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && -f "$FILE" && ! -L "$FILE" ]]
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && -f "$FILE" && ! -L "$FILE" ]] || exit 1
           echo "$DIGEST  $FILE" | sha256sum -c -
           # Bound both the job output and the receiving process environment.
-          [[ $(wc -c < "$FILE") -le 1048576 ]]
+          [[ $(wc -c < "$FILE") -le 1048576 ]] || exit 1
           data=$(gzip -nc "$FILE" | base64 | tr -d '\n')
-          [[ ${#data} -le 98304 ]]
+          [[ ${#data} -le 98304 ]] || exit 1
           echo "data=$data" >> "$GITHUB_OUTPUT"
 
   promote:
     outputs:
       version: ${{ steps.version.outputs.id }}
-    needs: [stage, upload, assets]
+    needs: [stage, handoff, upload, assets]
     if: >-
-      inputs.promote && needs.upload.result == 'success' && needs.stage.outputs.sentry_artifact != '' &&
-      needs.assets.result == 'success'
+      !cancelled() && inputs.promote && needs.stage.result == 'success' &&
+      needs.handoff.result == 'success' && needs.upload.result == 'success' &&
+      ((github.repository_id == '751968666' && needs.assets.result == 'skipped') ||
+       (github.repository_id != '751968666' && needs.assets.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     environment:
@@ -117,12 +152,29 @@ jobs:
       actions: read
       contents: read
     steps:
+      - name: Match the early handoff with the verified staged deployment
+        env:
+          MAPS: ${{ needs.handoff.outputs.maps }}
+          STAGED_MAPS: ${{ needs.stage.outputs.sentry_artifact }}
+          FILES: ${{ needs.handoff.outputs.files }}
+          STAGED_FILES: ${{ needs.stage.outputs.public_artifact }}
+          DIGEST: ${{ needs.handoff.outputs.digest }}
+          STAGED_DIGEST: ${{ needs.stage.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          [[ "$MAPS" =~ ^[1-9][0-9]*$ && "$MAPS" == "$STAGED_MAPS" ]] || exit 1
+          [[ "$FILES" == "$STAGED_FILES" && "$DIGEST" == "$STAGED_DIGEST" ]] || exit 1
+          if [[ "$GITHUB_REPOSITORY_ID" != 751968666 ]]; then
+            [[ "$FILES" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+            echo "NEXT_MANIFEST=$DIGEST" >> "$GITHUB_ENV"
+          fi
       - name: Require verification of every published object
+        if: github.repository_id != '751968666'
         env:
           RECEIPT: ${{ needs.assets.outputs.receipt }}
           DIGEST: ${{ needs.stage.outputs.manifest }}
         run: |
-          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
           jq -e --arg digest "$DIGEST" '.manifestSha256 == $digest and .mode == "full" and
             .assets >= 3 and .publicChecks == .assets and .uploaded + .reused == .assets' <<< "$RECEIPT"
       - uses: $/.github/actions/production-delivery/promote-sentry
@@ -130,21 +182,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           SENTRY_STAGED_DEPLOYMENT: ${{ needs.stage.outputs.staged_deployment }}
-          NEXT_MANIFEST: ${{ needs.stage.outputs.manifest }}
       - id: version
         run: echo "id=gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Save only the manifest from this promotion
+        if: github.repository_id != '751968666'
         continue-on-error: true
         env:
           DIGEST: ${{ needs.stage.outputs.manifest }}
           INDEX_DATA: ${{ needs.assets.outputs.index }}
         run: |
           set -euo pipefail
-          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && -n "$INDEX_DATA" ]]
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && -n "$INDEX_DATA" ]] || exit 1
           mkdir "$RUNNER_TEMP/next-index"
           cd "$RUNNER_TEMP/next-index"
           printf '%s' "$INDEX_DATA" | base64 -d | gzip -dc | head -c 1048577 > publication.json
-          [[ $(wc -c < publication.json) -le 1048576 ]]
+          [[ $(wc -c < publication.json) -le 1048576 ]] || exit 1
           echo "$DIGEST  publication.json" | sha256sum -c -
         id: index
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -155,15 +207,17 @@ jobs:
           key: next-index-v1-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   verify-pages:
-    needs: promote
+    needs: [stage, handoff, upload, assets]
+    if: inputs.promote && github.repository_id != '751968666'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: $/.github/actions/release-audit/verify
         with:
           shared-browser: true
           pages: https://${{ inputs.project_name }}.tsilva.eu/
           asset-prefix: https://assets-${{ inputs.project_name }}.tsilva.eu/site-assets/next
-          deployment: ${{ needs.promote.outputs.version }}
+          wait-for-purge: true

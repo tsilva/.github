@@ -100,10 +100,14 @@ test("parallel snapshot evidence must match the CI run, attempt and exact SHA", 
   const event = { CI_RUN: "50", CI_ATTEMPT: "2" };
   const scan = { name: "Production snapshot / Scan committed secrets", run_id: 50, run_attempt: 2,
     head_sha: head, status: "completed", conclusion: "success" };
-  json("scan", { jobs: [scan] });
+  json("scan", { total_count: 1, jobs: [scan] });
   assert.equal(compare([suite], event).verified, "true");
+  for (const batch of [{total_count: 2, jobs: [scan]}, {total_count: 2, jobs: [scan, scan]}]) {
+    json("scan", batch);
+    assert.equal(compare([suite], event).verified, undefined);
+  }
   for (const change of [{ run_id: 49 }, { run_attempt: 1 }, { head_sha: skipped }, { conclusion: "failure" }]) {
-    json("scan", { jobs: [{ ...scan, ...change }] });
+    json("scan", { total_count: 1, jobs: [{ ...scan, ...change }] });
     assert.equal(compare([suite], event).verified, undefined);
   }
 });

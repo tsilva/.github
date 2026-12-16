@@ -1,0 +1,9 @@
+name: Require exact configuration synchronization
+description: Wait for the successful configuration step on the registered release
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: node "$GITHUB_ACTION_PATH/../wait-sync.mjs"

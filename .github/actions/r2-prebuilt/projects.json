@@ -76,5 +76,18 @@
     ],
     "required": [],
     "forbidden": []
+  },
+  "751968666": {
+    "repository": "tsilva/curriculum-vitae",
+    "project": "curriculum-vitae",
+    "projectId": "prj_r3jpAdDLcGZ4u6N7kvmjwXLZh2kN",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "staticRoutes": [
+      "index"
+    ],
+    "required": [],
+    "forbidden": []
   }
 }

@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 const cv = process.env.GITHUB_REPOSITORY === "tsilva/curriculum-vitae";
+const uncachedNext = new Map([["tsilva/aigrounds","1176162073"],["tsilva/modelarchviz","1253290016"]]);
 const promotion = cv ? "Production / publish / promote" : "publish / promote";
 const purge = cv ? "refresh / purge" : "publish / refresh-pages / purge";
 
@@ -30,9 +31,11 @@ export async function inspect({run, attempt, sha}, get) {
   const jobs = await list(attempt);
   if (!jobs) return;
   const promoted = completed(jobs, promotion, run, attempt, sha);
-  const refreshed = completed(jobs, purge, run, attempt, sha);
+  const {GITHUB_REPOSITORY: repo, GITHUB_REPOSITORY_ID: id} = process.env;
+  const needsPurge = !(uncachedNext.has(repo) && uncachedNext.get(repo) === id);
+  const refreshed = needsPurge ? completed(jobs, purge, run, attempt, sha) : promoted;
   if (!promoted || !refreshed) return;
-  assert(refreshed.started_at >= promoted.completed_at, "Purge predates promotion");
+  if (needsPurge) assert(refreshed.started_at >= promoted.completed_at, "Purge predates promotion");
   // Partial retries copy already successful jobs into the new attempt.
   // Match their actual execution times before accepting an older version.
   for (let n = attempt; n > Math.max(0, attempt - 10); n--) {
@@ -58,7 +61,7 @@ export async function waitForPurge(identity, get, pause = sleep, now = Date.now)
     try {
       const version = await inspect(identity, get);
       if (version) {
-        console.error("Confirmed promotion and purge", version, "polls", polls, "elapsed ms", now() - start);
+        console.error("Confirmed release evidence", version, "polls", polls, "elapsed ms", now() - start);
         return version;
       }
     } catch (error) {

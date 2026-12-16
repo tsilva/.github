@@ -75,3 +75,18 @@ test("ScummWEB requires the matching trusted sync step on both automatic release
   await assert.rejects(waitForSync(scumm,async()=>response([good],2),pause));
   await assert.rejects(waitForSync({...scumm,GITHUB_REPOSITORY_ID:"1462854175"},async()=>response([good]),pause));
 });
+
+for (const [site, id, prefix] of [["aigrounds","1176162073",""],["modelarchviz","1253290016",""],
+  ["curriculum-vitae","751968666","Production / "]]) {
+  test(site + " requires its own successful configuration step on this attempt", async () => {
+    const context = {...env,GITHUB_REPOSITORY:"tsilva/"+site,GITHUB_REPOSITORY_ID:id,
+      GITHUB_WORKFLOW_REF:"tsilva/"+site+"/.github/workflows/production-delivery.yml@refs/heads/main",
+      GITHUB_EVENT_NAME:"workflow_run"};
+    const active = {...job,name:prefix+"deliver / sync / deliver",head_branch:"main",workflow_name:"Production delivery"};
+    const check = changes => waitForSync(context,async () => response([{...active,...changes}]),pause);
+    assert.equal((await check({})).polls,1);
+    for (const change of [{run_attempt:2},{conclusion:"failure"},{head_branch:"feature"},
+      {steps:[]},{steps:[{...step,conclusion:"skipped"}]}]) await assert.rejects(check(change));
+    await assert.rejects(waitForSync({...context,GITHUB_REPOSITORY_ID:"1"},assert.fail,pause));
+  });
+}

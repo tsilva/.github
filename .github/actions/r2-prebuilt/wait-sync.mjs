@@ -7,16 +7,23 @@ const operation = "Fetch the caller's allowlisted secrets and sync Production";
 export async function waitForSync(env, request = fetch, pause = sleep) {
   const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, GITHUB_SHA: sha, GH_TOKEN: token } = env;
   const repo = env.GITHUB_REPOSITORY;
+  const next = new Map([
+    ["tsilva/aigrounds","1176162073"], ["tsilva/modelarchviz","1253290016"],
+    ["tsilva/curriculum-vitae","751968666"],
+  ]);
+  const registered = next.has(repo) && next.get(repo) === env.GITHUB_REPOSITORY_ID &&
+    ["workflow_dispatch", "workflow_run"].includes(env.GITHUB_EVENT_NAME);
   const scummweb = repo === "tsilva/scummweb" && env.GITHUB_REPOSITORY_ID === "1194484994" &&
     ["workflow_dispatch", "workflow_run"].includes(env.GITHUB_EVENT_NAME);
   const yomiru = repo === "tsilva/yomiru" && env.GITHUB_REPOSITORY_ID === "1462854175" &&
     env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_ACTOR_ID === "26742" &&
     env.GITHUB_TRIGGERING_ACTOR === "tsilva" && attempt === "1";
-  assert((scummweb || yomiru) && env.GITHUB_REF === "refs/heads/main" &&
+  assert((scummweb || yomiru || registered) && env.GITHUB_REF === "refs/heads/main" &&
     env.GITHUB_WORKFLOW_REF === repo + "/.github/workflows/production-delivery.yml@refs/heads/main" &&
     /^[1-9]\d*$/.test(run) && /^[1-9]\d*$/.test(attempt) && /^[a-f0-9]{40}$/.test(sha) && token,
     "Unexpected staging context");
-  const sync = scummweb ? "publish / sync / sync / deliver" : "Sync Yomiru configuration to Production / sync / deliver";
+  const sync = registered ? (repo === "tsilva/curriculum-vitae" ?
+    "Production / deliver / sync / deliver" : "deliver / sync / deliver") : scummweb ? "publish / sync / sync / deliver" : "Sync Yomiru configuration to Production / sync / deliver";
   const url = `https://api.github.com/repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`;
   const start = Date.now();
   for (let poll = 1; poll <= 48; poll++) {
@@ -31,7 +38,7 @@ export async function waitForSync(env, request = fetch, pause = sleep) {
       const job = matches[0];
       if (job) {
         assert(job.run_id === Number(run) && job.run_attempt === Number(attempt) && job.head_sha === sha &&
-          (!scummweb || (job.workflow_name === "Production delivery" && job.head_branch === "main")),
+          (yomiru || (job.workflow_name === "Production delivery" && job.head_branch === "main")),
           "Configuration job does not match release");
         if (job.status === "completed") {
           assert.equal(job.conclusion, "success", "Configuration job failed");
