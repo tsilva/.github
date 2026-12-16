@@ -43,6 +43,31 @@ class DeliveryTests(unittest.TestCase):
             "CLOUDFLARE_API_TOKEN": "fake-cloudflare",
         }
 
+    def test_riftburn_can_only_sync_its_own_public_monitoring_config(self):
+        env = {
+            "GITHUB_REPOSITORY": "tsilva/riftburn",
+            "GITHUB_REPOSITORY_ID": "1499240245",
+            "GITHUB_REPOSITORY_OWNER_ID": "26742",
+            "SHARED_DELIVERY_REVISION": "a" * 40,
+        }
+        with patch.dict(os.environ, env, clear=True):
+            config = d.configuration()
+            self.assertTrue(config["syncOnly"])
+            self.assertEqual(config["identityId"], "672c01c3-c025-40f9-b89b-5abcc03e8261")
+            self.assertEqual(config["infisicalProjectId"], "b5012b75-518f-48a1-a517-c71d2f005294")
+            self.assertEqual(config["vercelProjectId"], "prj_8whtWXvfV3jIGbxgntsMwIFUrqmK")
+            self.assertEqual(config["vercelTeamId"], "team_eE2Iv7IMqPOx8ZVN2xNfR2f0")
+            self.assertEqual(config["productionDomains"], ["riftburn.tsilva.eu"])
+            self.assertEqual(config["secretNames"], ["VITE_GA_MEASUREMENT_ID", "VITE_SENTRY_DSN"])
+            self.assertEqual(config["configNames"], config["secretNames"])
+            self.assertNotIn("buildOnlySecretNames", config)
+            for mode in ({"ga4_config_only": True}, {"tubescribe_providers_only": True}):
+                with self.assertRaises(d.DeliveryError):
+                    d.configuration(**mode)
+        with patch.dict(os.environ, env | {"GITHUB_REPOSITORY": "tsilva/example"}, clear=True):
+            with self.assertRaises(d.DeliveryError):
+                d.configuration()
+
     def test_tubescribe_provider_sync_uses_only_two_pinned_production_secrets(self):
         env = {
             "GITHUB_REPOSITORY": "tsilva/tubescribe",
@@ -837,10 +862,10 @@ class SharedBoundaryTests(unittest.TestCase):
             d.main()
         context.assert_not_called()
 
-    def test_mapping_has_eighteen_separate_fixed_sources_and_destinations(self):
-        self.assertEqual(len(self.apps), 18)
-        self.assertEqual(len({v["infisicalProjectId"] for v in self.apps.values()}), 18)
-        self.assertEqual(len({v["vercelProjectId"] for v in self.apps.values()}), 18)
+    def test_mapping_has_nineteen_separate_fixed_sources_and_destinations(self):
+        self.assertEqual(len(self.apps), 19)
+        self.assertEqual(len({v["infisicalProjectId"] for v in self.apps.values()}), 19)
+        self.assertEqual(len({v["vercelProjectId"] for v in self.apps.values()}), 19)
         self.assertFalse({"GITHUB_PRODUCTION_DISPATCH_TOKEN", "INFISICAL_WEBHOOK_SIGNING_KEYS"} & set(self.config["secretNames"]))
         for key, app in self.apps.items():
             self.assertEqual(key, str(app["githubRepositoryId"]))
