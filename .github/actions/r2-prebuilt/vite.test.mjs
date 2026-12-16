@@ -140,3 +140,22 @@ test("Riftburn checks exact public bytes and rejects mixed Vite requests", async
   for(const status of [200,403,404])await assert.rejects(readRiftburnManifest(manifest,async()=>
     new Response("wrong",{status,headers:{"access-control-allow-origin":origin}})));
 });
+
+test("Riftburn daily verification requires the public release reader and exact manifest",async()=>{
+  const plan='{"objects":[]}',digest=sha256Of(plan);
+  const href="https://assets-riftburn.tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest;
+  const site="https://riftburn.tsilva.eu";
+  const request=(status,extra={})=>async(url,options)=>{
+    assert.equal(url,href);
+    assert.deepEqual(options.headers,{Origin:site,
+      "User-Agent":"Riftburn-Release-Verification/1.0 (+https://github.com/tsilva/riftburn)"});
+    assert.equal(options.redirect,"error");
+    return new Response(plan,{status,headers:{"access-control-allow-origin":site,...extra}});
+  };
+  assert.equal(await readRiftburnManifest(href,request(200)),plan);
+  for(const status of [301,302,403,404,500]) await assert.rejects(readRiftburnManifest(href,request(status)));
+  for(const headers of [{"cf-mitigated":"challenge"},{"set-cookie":"test=1"},{"access-control-allow-origin":"*"}])
+    await assert.rejects(readRiftburnManifest(href,request(200,headers)));
+  for(const suffix of ["&v="+digest,"#x","?other"])
+    await assert.rejects(readRiftburnManifest(href+suffix,request(200)));
+});
