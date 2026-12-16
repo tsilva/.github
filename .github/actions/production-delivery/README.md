@@ -277,6 +277,11 @@ caller and the exact reusable workflow revision. The key is a Vercel Production
 Secret. Waldofinder's separate GitHub Actions job builds and deploys the prebuilt
 artifact after synchronization.
 
+PaperClean reads `PAPERCLEAN_CONVERSION_ENABLED` from its Production vault
+at `/` and delivers it as a private Vercel Production Secret. Preserve the
+disabled state during migration. Enabling document processing requires a
+separate operational decision.
+
 TubeScribe syncs its bucket-scoped `AWS_ACCESS_KEY_ID` and
 `AWS_SECRET_ACCESS_KEY` from Production `/` in `tubescribe-production`.
 Both are Vercel Production Secrets for its private R2 archive. The Neon
