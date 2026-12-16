@@ -51,20 +51,42 @@ export async function browserCheck(fn) {
   try {
     const browser=await connect({browserURL:"http://127.0.0.1:"+chrome.port});
 
-    const observeOnce=(url,extra={})=>new Promise((resolve,reject)=>{
-      const worker=new Worker(new URL(import.meta.url),{workerData:{url,extra,browserURL:"http://127.0.0.1:"+chrome.port},execArgv:[]});
+    const observeOnce=(url,extra={},contextId)=>new Promise((resolve,reject)=>{
+      const worker=new Worker(new URL(import.meta.url),{workerData:{url,extra,contextId,browserURL:"http://127.0.0.1:"+chrome.port},execArgv:[]});
       worker.once("error",reject);
       worker.once("message",value=>{resolve(value);void worker.terminate()});
       worker.once("exit",()=>reject(Error("Incomplete observation")));
     });
-    const read=async(url,extra)=>{
-      try { return await observeOnce(url,extra) }
-      catch(e){
-        if(!/Target closed|Session closed|Timeout|ECONNRESET/.test(e.message))throw e;
-        return observeOnce(url,extra);
+    // Bound the hosted runner load when checking more than one route.
+    const queued=[];
+    let active=0;
+    const read=async(url,extra,contextId)=>{
+      if(active>=8)await new Promise(resolve=>queued.push(resolve));
+      else active++;
+      try {
+        return await attempt(url,extra,contextId);
+      } finally {
+        if(queued.length)queued.shift()();
+        else active--;
       }
     };
-    try {return await fn(read)} finally {browser.disconnect()}
+    const attempt=async(url,extra,contextId)=>{
+      try { return await observeOnce(url,extra,contextId) }
+      catch(e){
+        if(!/Target closed|Session closed|Timeout|ECONNRESET/.test(e.message))throw e;
+        return observeOnce(url,extra,contextId);
+      }
+    };
+    const session=async()=>{
+      const ctx=await browser.createBrowserContext();
+      assert(ctx.id,"Missing observer context");
+      return async url=>{
+        const cookies=await ctx.cookies();
+        if(cookies.length)await ctx.deleteCookie(...cookies);
+        return read(url,{},ctx.id);
+      };
+    };
+    try {return await fn(read,session)} finally {browser.disconnect()}
   } finally { await chrome.kill(); }
 }
 
@@ -94,16 +116,18 @@ export async function variants(read,url,framework) {
   return cases.length;
 }
 
-async function observe({url,extra,browserURL}) {
+async function observe({url,extra,contextId,browserURL}) {
   const local=createRequire(new URL("browser/package.json",import.meta.url));
   const locked=createRequire(local.resolve("lighthouse"));
   const {connect}=await import(locked.resolve("puppeteer-core"));
   const {navigationGather}=await import(local.resolve("lighthouse/core/gather/navigation-runner.js"));
   const {default:desktop}=await import(local.resolve("lighthouse/core/config/desktop-config.js"));
   const browser=await connect({browserURL,defaultViewport:null});
-  const ctx=await browser.createBrowserContext();
+  const ctx=contextId ? browser.browserContexts().find(c=>c.id===contextId) : await browser.createBrowserContext();
+  assert(ctx, 'Missing observer context');
   try{
     const page=await ctx.newPage();
+    await page.setCacheEnabled(false);
     const received = new Promise(resolve=>page.on("response",response=>{
       if(response.request().resourceType()==="document" && response.frame()===page.mainFrame())resolve(response);
     }));
@@ -126,3 +150,46 @@ async function observe({url,extra,browserURL}) {
   }
 }
 if(!isMainThread)parentPort.postMessage(await observe(workerData));
+
+// The gate already warmed one entry per URL. Keep two additional isolated
+// contexts open while the existing evidence pipe waits for promotion. Routing
+// can change between requests, so only pair observations from the same PoP.
+export async function prepareObservers(url,baseline,session) {
+  assert.equal(baseline.cache,"HIT");
+  const contexts=await Promise.all([session(),session()]);
+  const entries=[baseline];
+  const attempts=await Promise.allSettled(contexts.map(read=>warm(read,url,baseline.release)));
+  for(const item of attempts){
+    if(item.status==="fulfilled") entries.push(item.value);
+    else console.log("Additional warm observation unavailable",url);
+  }
+  return {contexts,entries};
+}
+
+export function paired(entries, current, expected, ttl) {
+  assert.equal(current.release,expected,"Wrong promoted release");
+  const before=entries.find(item=>item.pop===current.pop);
+  assert(before,"Missing prior HIT at this Cloudflare location");
+  assert(entries.every(item=>item.release===entries[0].release),"Mixed warm evidence");
+  transition(before,current,ttl);
+  return before;
+}
+
+class StaleResponse extends Error {}
+
+export async function replacement({entries,contexts},url,expected,ttl,pause=sleep) {
+  for(let n=0;n<5;n++){
+    const results=await Promise.allSettled(contexts.map(async read=>{
+      const current=inspectHTML(await read(url));
+      console.log(url,current.cache,current.release,current.pop,current.age);
+      if(current.release!==expected)throw new StaleResponse("Stale response at "+current.pop);
+      const before=paired(entries,current,expected,ttl);
+      return {current,before};
+    }));
+    const match=results.find(item=>item.status==="fulfilled");
+    const stale=results.find(item=>item.status==="rejected" && item.reason instanceof StaleResponse);
+    if(match && !stale)return match.value;
+    if(n===4)throw (stale||results[0]).reason;
+    await pause([150,300,600,1200][n]);
+  }
+}

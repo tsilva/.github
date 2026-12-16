@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync,appendFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
-import {registered,browserCheck,warm,variants} from "./edge.mjs";
+import {registered,browserCheck,warm,variants,prepareObservers,replacement} from "./edge.mjs";
 import {localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
@@ -46,34 +46,50 @@ if(mode==="before"||mode==="daily")setup();
 if(mode==="daily"){
   expected=execFileSync("python3",["-c","from audit import promoted; print(promoted())"],
     {cwd:fileURLToPath(new URL(".",import.meta.url)),encoding:"utf8",timeout:90000}).trim();
-} else if(mode==="after") {
+  assert.match(expected,/^gha-[1-9]\d*-[1-9]\d*$/);
+} else assert(["before","after"].includes(mode));
+async function confirmed() {
   let value="";
   for await (const chunk of process.stdin)value+=chunk;
-  expected=value.trim();
-  assert(expected.startsWith("gha-"+env.GITHUB_RUN_ID+"-") &&
-    Number(expected.split("-")[2])<=Number(env.GITHUB_RUN_ATTEMPT));
-} else assert.equal(mode,"before");
-if(mode!=="before")assert.match(expected,/^gha-[1-9]\d*-[1-9]\d*$/);
+  const version=value.trim();
+  assert.match(version,/^gha-[1-9]\d*-[1-9]\d*$/);
+  assert(version.startsWith("gha-"+env.GITHUB_RUN_ID+"-") &&
+    Number(version.split("-")[2])<=Number(env.GITHUB_RUN_ATTEMPT));
+  return version;
+}
 delete env.GH_TOKEN;
 delete env.POLICY;
 env.SHARED_BROWSER="true";
 env.FRAMEWORK=site.framework;
 const baseline=mode==="after"?JSON.parse(readFileSync(file,"utf8")):{};
 const records={};
-await browserCheck(async read=>{
-  for(const url of urls){
-    if(mode==="after")assert(baseline[url],"Missing previous release");
-    const results=await Promise.allSettled([
-      warm(read,url,expected,baseline[url],site.ttl),
+async function drain(tasks) {
+  const results=await Promise.allSettled(tasks);
+  for(const result of results)if(result.status==="rejected")throw result.reason;
+  return results.map(result=>result.value);
+}
+await browserCheck(async (read,session)=>{
+  const observers={};
+  if(mode==="after"){
+    // Run alongside the credentialed evidence waiter in its own process.
+    // The preflight HIT is mandatory even if no extra location is reachable.
+    await drain(urls.map(async url=>{
+      assert(baseline[url],"Missing previous release");
+      observers[url]=await prepareObservers(url,baseline[url],session);
+    }));
+    expected=await confirmed();
+  }
+  await drain(urls.map(async url=>{
+    const [{current:now,before},count]=await drain([
+      mode==="after"?replacement(observers[url],url,expected,site.ttl):
+        warm(read,url,expected).then(current=>({current})),
       mode==="before"?0:variants(read,url,site.framework)
     ]);
-    for(const result of results)if(result.status==="rejected")throw result.reason;
-    const [now,count]=results.map(result=>result.value);
     records[url]=now;
     summary("- "+url+" "+now.pop+" HIT "+now.release+" (Age "+now.age+"s), browser revalidation"+
-      (baseline[url]?", replaced "+baseline[url].release+" before expiry":"")+
+      (before?", replaced "+before.release+" at "+before.pop+" before expiry":"")+
       (count?", "+count+"/"+count+" variants bypassed":""));
-  }
+  }));
 });
 if(mode==="before"){
   assert.equal(new Set(Object.values(records).map(r=>r.release)).size,1,"Mixed previous releases");
