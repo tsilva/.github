@@ -1,0 +1,41 @@
+{
+  "751968666": {
+    "repo": "tsilva/curriculum-vitae",
+    "branch": "main",
+    "project": "b1212394-b926-4c4b-9cba-07f26b80a0a1",
+    "keys": [
+      "CV_SYNC_APP_PRIVATE_KEY"
+    ],
+    "environment": null
+  },
+  "1265171001": {
+    "repo": "tsilva/gradlab",
+    "branch": "main",
+    "project": "1f701d34-da7a-4afe-a18b-1ae2f439c60e",
+    "keys": [
+      "MODAL_TOKEN_ID",
+      "MODAL_TOKEN_SECRET"
+    ],
+    "environment": null
+  },
+  "1181871073": {
+    "repo": "tsilva/env-StableRetro-turbo",
+    "branch": "turbo",
+    "project": "1558f6ea-b456-4990-96bf-a4066d315f41",
+    "keys": [
+      "R2_ACCESS_KEY_ID",
+      "R2_SECRET_ACCESS_KEY"
+    ],
+    "environment": "parity"
+  },
+  "1297715464": {
+    "repo": "tsilva/env-BreakoutAtari2600-turbo-native",
+    "branch": "main",
+    "project": "8d97d729-04ef-4bbb-a139-d8b378819fe5",
+    "keys": [
+      "R2_ACCESS_KEY_ID",
+      "R2_SECRET_ACCESS_KEY"
+    ],
+    "environment": "oracle"
+  }
+}
