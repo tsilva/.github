@@ -16,13 +16,16 @@ confirm_snapshot &
 snapshot_pid=$!
 runs="$repo/actions/workflows/production-delivery.yml/runs"
 # A successful run can have intentionally skipped publication.
-# Only walk past explicit skips. Missing history requires a full delivery.
+# Exclude the reserved scheduled/manual read-only audit. Walk past only explicit
+# skips in the remaining releases. Missing history requires a full delivery.
 last_promotion() {
   local candidates run attempt sha jobs state compare_pid promotion="publish / promote"
   if [[ "$GITHUB_REPOSITORY" == tsilva/curriculum-vitae ]]; then promotion="Production / publish / promote"; fi
-  candidates=$(gh api "$runs?branch=main&status=success&per_page=5" |
+  candidates=$(gh api "$runs?branch=main&status=success&per_page=50" |
     jq -r --argjson number "$GITHUB_RUN_NUMBER" '
-      .workflow_runs[] | select(.run_number < $number) |
+      [.workflow_runs[] | select(.run_number < $number) |
+       select(((.event == "schedule" or .event == "workflow_dispatch") and
+               .display_title == "Audit public HTML cache") | not)][:5][] |
       [.id, .run_attempt, .head_sha] | @tsv') || return 1
   while read -r run attempt sha; do
     [[ "$run" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ && "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1

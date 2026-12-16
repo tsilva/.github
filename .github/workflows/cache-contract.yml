@@ -11,7 +11,7 @@ jobs:
   rules:
     permissions:
       id-token: write
-    uses: ./.github/workflows/cache-rules.yml
+    uses: tsilva/.github/.github/workflows/cache-rules.yml@8c46fca16eb2f3433c32fca3ef79e95d102857f3
   probe:
     needs: rules
     if: always() && !cancelled()

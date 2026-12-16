@@ -19,8 +19,8 @@ export function checkPolicy(site, policy) {
     assert.equal(rule.action,"set_cache_settings");
     assert.equal(rule.cache,![6,8].includes(index),"Unexpected eligibility at "+(index+1));
     if (![1,5,9].includes(index)) continue;
-    assert.equal(rule.browser,"respect_origin","Browser override");
-    assert.equal(rule.edge,"bypass_by_default","Edge override");
+    assert.equal(rule.browser,"respect_origin","Browser override at request rule "+(index+1));
+    assert.equal(rule.edge,"bypass_by_default","Edge override at request rule "+(index+1));
     assert(!rule.custom,"Unreviewed cache key");
     for(const entry of rule.status||[]) {
       const lo=entry.status_code ?? entry.status_code_range?.from ?? 100;
@@ -44,6 +44,10 @@ export function headerPolicy(site, config) {
     assert.deepEqual(values("cloudflare-cdn-cache-control"),["public, max-age="+site.ttl],"Unexpected Cloudflare-only lifetime");
     for(const cc of values("cache-control"))assert.match(cc,/^public, max-age=0, must-revalidate$/);
   }
+}
+
+export function localAdapter(caller) {
+  return /^ +uses: +[.]\/[.]github\/workflows\/prebuilt-delivery[.]yml *$/m.test(caller);
 }
 
 export function coverage(site, source, purgeSource) {
