@@ -159,10 +159,10 @@ jobs:
           fi
 
       - uses: $/.github/actions/hosted-node
-        if: inputs.parallel-preparation
+        if: inputs.parallel-preparation || inputs.static-gallery
         with:
-          node-version: 24
-      - if: ${{ !inputs.parallel-preparation }}
+          node-version: ${{ inputs.static-gallery && '26' || '24' }}
+      - if: ${{ !inputs.parallel-preparation && !inputs.static-gallery }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6.3.0
         with:
           node-version: ${{ env.NODE_MAJOR }}

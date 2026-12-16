@@ -229,6 +229,14 @@ staged Vercel metadata, before promotion. The optional saved index is a hint.
 A missing object blocks incremental delivery. Dispatch a full transfer to
 recover it.
 
+Start the checkout-free publisher alongside packaging with the pinned
+`gallery-handoff` action. It waits for the exact attempt's successful
+`publish / prepare / prepare` job and one matching public artifact.
+Pass its artifact and manifest outputs to `publish-r2-assets`. Keep the
+original preparation, storage and staging jobs as promotion dependencies.
+Allow incremental handoff only on the first automatic attempt. Use the
+verified hosted Node 26 installation when available and pinned setup otherwise.
+
 Use the registered `static` verifier with the shared browser, pinned
 homepage purge, warm cache contract and separate daily Lighthouse workflow.
 Roll out the compatibility pin to existing sites before updating either
@@ -236,3 +244,10 @@ shared expression. Extend the bypass first, prove the targeted purge, then
 add the homepage to anonymous eligibility. Other expression changes fail
 closed. Keep direct download links working and verify archive checksums,
 media ranges and filenames on the public CDN.
+
+On the shared homepage rule compare the excluded header names using
+`lower(http.request.headers.names[*])[*]`. Deploy compatibility pins before
+changing the rule. DemoLab requires the updated expression. Its checks send
+mixed-case HTTP/1.1 requests in addition to the browser probes. A persistent
+connection supplies another location observation. Replacement still requires
+an unexpired matching-location HIT pair and a current browser HIT.

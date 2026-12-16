@@ -11,6 +11,7 @@ major=${1:-24}
 case "$major" in
   22) minor=18 ;;
   24) minor=2 ;;
+  26) minor=0 ;;
   *) exit 0 ;;
 esac
 while IFS= read -r path; do
