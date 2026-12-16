@@ -230,5 +230,15 @@
     "productionDomains": [
       "waxon.tsilva.eu"
     ]
+  },
+  "1499240245": {
+    "repository": "tsilva/riftburn",
+    "githubRepositoryId": 1499240245,
+    "sentryProject": "riftburn",
+    "vercelProjectId": "prj_8whtWXvfV3jIGbxgntsMwIFUrqmK",
+    "vercelProjectName": "riftburn",
+    "productionDomains": [
+      "riftburn.tsilva.eu"
+    ]
   }
 }

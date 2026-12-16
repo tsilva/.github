@@ -37,5 +37,18 @@
     "staticRoutes": [
       "index"
     ]
+  },
+  "1499240245": {
+    "repository": "tsilva/riftburn",
+    "project": "riftburn",
+    "projectId": "prj_8whtWXvfV3jIGbxgntsMwIFUrqmK",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "required": [],
+    "forbidden": [],
+    "staticRoutes": [
+      "index"
+    ]
   }
 }

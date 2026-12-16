@@ -12,6 +12,15 @@ const projects = new Map([
     receiptWorkflow: "public-asset-receipt.yml",
     minObjects: 4,
   }],
+  ["1499240245", {
+    repository: "tsilva/riftburn",
+    publisher: "https://riftburn-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://riftburn.tsilva.eu",
+    cdn: "https://assets-riftburn.tsilva.eu",
+    allowVite: true,
+    receiptWorkflow: "public-asset-receipt.yml",
+    minObjects: 3,
+  }],
   ["1194484994", {
     repository: "tsilva/scummweb",
     publisher: "https://scummweb-site-asset-publisher.eng-tiago-silva.workers.dev",

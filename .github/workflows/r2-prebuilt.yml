@@ -83,14 +83,14 @@ jobs:
           node-version: 24
 
       - name: Restore reviewed staging tools for Vite
-        if: steps.policy.outputs.project == 'yomiru'
+        if: steps.policy.outputs.project == 'yomiru' || steps.policy.outputs.project == 'riftburn'
         id: cli-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/verified-vercel-cli/node_modules
           key: verified-vercel-cli-linux-x64-node24-${{ steps.policy.outputs.cli-key }}
       - name: Verify the Vite staging CLI
-        if: steps.policy.outputs.project == 'yomiru'
+        if: steps.policy.outputs.project == 'yomiru' || steps.policy.outputs.project == 'riftburn'
         id: install
         env:
           TOOLS: ${{ steps.policy.outputs.tools }}
@@ -168,7 +168,7 @@ jobs:
         run: |
           set -euo pipefail
           directory="$RUNNER_TEMP/$PROJECT-release-assets"
-          if [[ "$PROJECT" == yomiru && "$ASSETS" == true ]]; then
+          if [[ ( "$PROJECT" == yomiru || "$PROJECT" == riftburn ) && "$ASSETS" == true ]]; then
             node "$TOOLS/package-vite.mjs" "$directory" "$MODE"
           fi
           if [[ "$NEXT" == true ]]; then
