@@ -266,7 +266,7 @@ export async function checkPages(pages, prefix, version, fast = false) {
   }
 }
 
-if (!isMainThread) {
+if (!isMainThread && workerData?.href) {
   const { browserURL, href, prefix, deployment } = workerData;
   await visit(browserURL, [href], prefix, deployment, true);
   parentPort.postMessage({ href, deployment });
