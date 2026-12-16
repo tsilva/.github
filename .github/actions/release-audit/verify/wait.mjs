@@ -32,7 +32,8 @@ export async function inspect({run, attempt, sha}, get) {
   if (!jobs) return;
   const promoted = completed(jobs, promotion, run, attempt, sha);
   const {GITHUB_REPOSITORY: repo, GITHUB_REPOSITORY_ID: id} = process.env;
-  const needsPurge = !(uncachedNext.has(repo) && uncachedNext.get(repo) === id);
+  const needsPurge = !(process.env.NEXT_ORIGIN_ONLY === "true" &&
+    uncachedNext.has(repo) && uncachedNext.get(repo) === id);
   const refreshed = needsPurge ? completed(jobs, purge, run, attempt, sha) : promoted;
   if (!promoted || !refreshed) return;
   if (needsPurge) assert(refreshed.started_at >= promoted.completed_at, "Purge predates promotion");

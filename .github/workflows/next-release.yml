@@ -3,6 +3,10 @@ name: Verified Next.js release with immutable public assets
 on:
   workflow_call:
     inputs:
+      purge-homepage:
+        description: Require targeted Cloudflare invalidation for an enrolled public homepage
+        type: boolean
+        default: false
       parallel-preparation:
         type: boolean
         default: false
@@ -206,6 +210,14 @@ jobs:
           path: ${{ runner.temp }}/next-index/publication.json
           key: next-index-v1-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+  refresh-pages:
+    needs: promote
+    if: inputs.promote && inputs.purge-homepage && github.repository_id != '751968666' && needs.promote.result == 'success'
+    permissions:
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/refresh-next.yml
+
   verify-pages:
     needs: [stage, handoff, upload, assets]
     if: inputs.promote && github.repository_id != '751968666'
@@ -216,6 +228,8 @@ jobs:
       actions: read
     steps:
       - uses: $/.github/actions/release-audit/verify
+        env:
+          NEXT_ORIGIN_ONLY: ${{ !inputs.purge-homepage }}
         with:
           shared-browser: true
           pages: https://${{ inputs.project_name }}.tsilva.eu/
