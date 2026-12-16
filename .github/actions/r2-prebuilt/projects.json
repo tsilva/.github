@@ -89,5 +89,18 @@
     ],
     "required": [],
     "forbidden": []
+  },
+  "1497743468": {
+    "repository": "tsilva/demolab",
+    "project": "demolab",
+    "projectId": "prj_3T713jAgRc802y77tKcbM7o8SQZ8",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "staticRoutes": [
+      "index"
+    ],
+    "required": [],
+    "forbidden": []
   }
 }

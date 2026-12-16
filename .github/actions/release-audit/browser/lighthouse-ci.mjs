@@ -27,7 +27,7 @@ export function auditUrl(value) {
 function measuredDeployment(report) {
   if (report.runtimeError || report.configSettings.formFactor !== "desktop" ||
       !Number.isFinite(report.categories.performance.score)) throw new Error("Invalid desktop audit.");
-  if (report.requestedUrl === "https://yomiru.tsilva.eu/") {
+  if (["https://yomiru.tsilva.eu/","https://demolab.tsilva.eu/"].includes(report.requestedUrl)) {
     verifyViteAudit(report);
     return report.releaseId;
   }
@@ -163,7 +163,7 @@ export async function runAudit() {
         Trace: result.artifacts.Trace, DevtoolsLog: result.artifacts.DevtoolsLog,
         TraceError: result.artifacts.TraceError, DevtoolsLogError: result.artifacts.DevtoolsLogError,
       } });
-      if (url === "https://yomiru.tsilva.eu/") {
+      if (["https://yomiru.tsilva.eu/","https://demolab.tsilva.eu/"].includes(url)) {
         safe.lhr.releaseId = result.artifacts.MainDocumentContent?.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1];
       }
       let invalid;

@@ -129,9 +129,9 @@ test("only the unexpired HIT at the observed location proves replacement",async(
 
 test("only previously enrolled sites may use the prior homepage expression",()=>{
   const previous=example();
-  previous.request[9].hash=hashes.beforeRiftburn;
+  previous.request[9].hash=hashes.beforeDemoLab[1];
   for(const s of Object.values(sites)) {
-    if(s===sites.riftburn)assert.throws(()=>checkPolicy(s,previous));
+    if(s===sites.demolab)assert.throws(()=>checkPolicy(s,previous));
     else checkPolicy(s,previous);
   }
   previous.request[9].hash="unreviewed";
@@ -144,4 +144,21 @@ test("only previously enrolled sites may use the prior homepage expression",()=>
   assert.match(purge,/\.run_attempt == \$attempt/);
   assert.match(purge,/\.conclusion == "success"/);
   assert.throws(()=>coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge.replace("riftburn.tsilva.eu","example.test")));
+});
+
+test("DemoLab requires both rules, fixed purge targets and isolated credentials",()=>{
+  const old=example();
+  old.request[8].hash=hashes.beforeDemoLab[0];
+  for(const s of Object.values(sites))assert.throws(()=>checkPolicy(s,old));
+  old.request[9].hash=hashes.beforeDemoLab[1];
+  for(const s of Object.values(sites)){
+    if(s===sites.demolab)assert.throws(()=>checkPolicy(s,old));
+    else checkPolicy(s,old);
+  }
+  const purge=readFileSync(new URL("../../workflows/refresh-demolab.yml",import.meta.url),"utf8");
+  coverage(sites.demolab,"uses: "+sites.demolab.purge,purge);
+  assert.doesNotMatch(purge,/actions\/checkout|\buses:|inputs\.|purge_everything|CLOUDFLARE_CACHE_RULES_READ_TOKEN/);
+  assert.match(purge,/github.repository_id == '1497743468'/);
+  assert.match(purge,/\.run_attempt == \$attempt/);
+  assert.match(purge,/\.conclusion == "success"/);
 });

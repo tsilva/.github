@@ -71,5 +71,17 @@
     "config": "vercel.json",
     "prefix": "https://assets-riftburn.tsilva.eu",
     "purge": "tsilva/.github/.github/workflows/refresh-riftburn.yml@b3c89446ad1c89ee7bfe3e235b001939885967dc"
+  },
+  "demolab": {
+    "id": "1497743468",
+    "host": "demolab.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "static",
+    "config": "vercel.json",
+    "prefix": "https://assets-demolab.tsilva.eu",
+    "purge": "tsilva/.github/.github/workflows/refresh-demolab.yml@55b8360ee2f886d249af8486516c80b099e51d26"
   }
 }

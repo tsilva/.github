@@ -215,3 +215,23 @@ Infisical first. Only the anonymous canonical homepage is eligible for
 range and framework requests. Verify the served HTML and assets after the
 single-URL purge. Use `daily-lighthouse.yml` with `shared-browser: true`
 for scheduled and manual score audits.
+
+### Static gallery releases
+
+DemoLab uses the registered `static-gallery.yml` handoff alongside
+`vercel-prebuilt.yml` with `static-gallery: true`. The caller supplies
+`tools/package_gallery.py` and an exact-commit CI check. Both jobs build the
+same static inputs and independently compute the public manifest. The
+publisher has no checkout and can create and check immutable objects only.
+Require a full public receipt for that digest, plus the same digest in the
+staged Vercel metadata, before promotion. The optional saved index is a hint.
+A missing object blocks incremental delivery. Dispatch a full transfer to
+recover it.
+
+Use the registered `static` verifier with the shared browser, pinned
+homepage purge, warm cache contract and separate daily Lighthouse workflow.
+Roll out the compatibility pin to existing sites before updating either
+shared expression. Extend the bypass first, prove the targeted purge, then
+add the homepage to anonymous eligibility. Other expression changes fail
+closed. Keep direct download links working and verify archive checksums,
+media ranges and filenames on the public CDN.

@@ -61,6 +61,10 @@ on:
         description: Include the reviewed hosted Runvault runtime for TubeScribe.
         type: boolean
         default: false
+      static-gallery:
+        description: Require the registered static gallery and a matching public manifest
+        type: boolean
+        default: false
       next_r2:
         type: boolean
         default: false
@@ -103,7 +107,7 @@ jobs:
     environment: Production
     timeout-minutes: 30
     outputs:
-      manifest: ${{ steps.package.outputs.manifest }}
+      manifest: ${{ steps.gallery.outputs.manifest || steps.package.outputs.manifest }}
       public_artifact: ${{ steps.assets.outputs.artifact-id }}
       incremental: ${{ steps.package.outputs.incremental }}
       deployment: ${{ steps.deploy.outputs.id }}
@@ -113,6 +117,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Require authorized static delivery before staging
+        if: inputs.static-gallery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTHER_PROFILE: ${{ inputs.next_r2 || inputs.parallel-preparation || inputs.sentry_handoff || inputs.source_maps || inputs.promote }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == "tsilva/demolab" && "$GITHUB_REPOSITORY_ID" == 1497743468 ]]
+          [[ "$OTHER_PROFILE" == false && "$NODE_MAJOR" == 26 && "$APP_ROOT" == "." ]]
+          python3 -B .github/scripts/production_delivery.py check
       - name: Validate the requested Node.js major
         env:
           SENTRY_HANDOFF: ${{ inputs.sentry_handoff }}
@@ -155,28 +169,35 @@ jobs:
           package-manager-cache: false
 
       - uses: $/.github/actions/r2-prebuilt
-        if: inputs.next_r2 || inputs.parallel-preparation
+        if: inputs.next_r2 || inputs.parallel-preparation || inputs.static-gallery
         id: policy
         with:
           promote: true
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        if: inputs.next_r2 || inputs.parallel-preparation
+        if: inputs.next_r2 || inputs.parallel-preparation || inputs.static-gallery
         id: cli-cache
         with:
           path: ${{ runner.temp }}/verified-vercel-cli/node_modules
           key: verified-vercel-cli-linux-x64-node24-${{ steps.policy.outputs.cli-key }}
-      - name: Require registered Next delivery and verified CLI
+      - name: Require registered delivery and verified CLI
         id: install
-        if: inputs.next_r2 || inputs.parallel-preparation
+        if: inputs.next_r2 || inputs.parallel-preparation || inputs.static-gallery
         env:
           TOOLS: ${{ steps.policy.outputs.tools }}
           REGISTERED: ${{ steps.policy.outputs.project }}
           REQUESTED: ${{ inputs.project_id }}
           HANDOFF: ${{ inputs.sentry_handoff }}
           R2: ${{ inputs.next_r2 }}
+          GALLERY: ${{ inputs.static-gallery }}
         run: |
           set -euo pipefail
-          [[ "$REQUESTED" == "$VERCEL_PROJECT_ID" && "$HANDOFF" == true && "$NODE_MAJOR" == 24 ]] || exit 1
+          [[ "$REQUESTED" == "$VERCEL_PROJECT_ID" ]] || exit 1
+          if [[ "$GALLERY" == true ]]; then
+            [[ "$REGISTERED" == demolab && "$VERCEL_PROJECT_NAME" == demolab ]] || exit 1
+            bash "$TOOLS/install-cli.sh"
+            exit 0
+          fi
+          [[ "$HANDOFF" == true && "$NODE_MAJOR" == 24 ]] || exit 1
           [[ "$REGISTERED" == "$VERCEL_PROJECT_NAME" ]] || exit 1
           if [[ "$REGISTERED" == curriculum-vitae ]]; then
             [[ "$APP_ROOT" == web && "$R2" == false ]] || exit 1
@@ -185,7 +206,7 @@ jobs:
           fi
           bash "$TOOLS/install-cli.sh"
       - name: Install the pinned Vercel CLI
-        if: ${{ !inputs.next_r2 && !inputs.parallel-preparation }}
+        if: ${{ !inputs.next_r2 && !inputs.parallel-preparation && !inputs.static-gallery }}
         run: |
           npm install --prefix "$RUNNER_TEMP/vercel-cli" --no-save --ignore-scripts --min-release-age=1 vercel@65.4.0
           echo "$RUNNER_TEMP/vercel-cli/node_modules/.bin" >> "$GITHUB_PATH"
@@ -472,13 +493,22 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Extract the static gallery from the actual deployment
+        id: gallery
+        if: inputs.static-gallery
+        run: |
+          set -euo pipefail
+          digest=$(python3 -B tools/package_gallery.py .vercel/output "$RUNNER_TEMP/gallery-public" "gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "manifest=$digest" >> "$GITHUB_OUTPUT"
       - name: Stage and verify the prebuilt deployment
         id: deploy
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           SENTRY_HANDOFF: ${{ inputs.sentry_handoff }}
           NEXT_R2: ${{ inputs.next_r2 }}
-          MANIFEST: ${{ steps.package.outputs.manifest }}
+          MANIFEST: ${{ steps.gallery.outputs.manifest || steps.package.outputs.manifest }}
+          GALLERY: ${{ inputs.static-gallery }}
           ASSET_ID: ${{ steps.assets.outputs.artifact-id }}
           HANDOFF_ID: ${{ steps.handoff.outputs.artifact-id }}
         run: |
@@ -492,7 +522,10 @@ jobs:
             # The explicit environment IDs would take precedence over repo.json.
             deploy=(env -u VERCEL_ORG_ID -u VERCEL_PROJECT_ID vercel deploy)
           fi
-          if [[ "$NEXT_R2" == true ]]; then
+          if [[ "$GALLERY" == true ]]; then
+            [[ "$MANIFEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
+            deploy+=(--meta "publicManifest=$MANIFEST")
+          elif [[ "$NEXT_R2" == true ]]; then
             [[ "$MANIFEST" =~ ^[0-9a-f]{64}$ && "$ASSET_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
             deploy+=(--meta "publicManifest=$MANIFEST")
           fi

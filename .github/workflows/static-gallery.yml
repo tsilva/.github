@@ -1,0 +1,77 @@
+name: Prepare the immutable gallery handoff
+on:
+  workflow_call:
+    inputs:
+      full-handoff:
+        type: boolean
+        default: false
+    outputs:
+      manifest:
+        value: ${{ jobs.prepare.outputs.manifest }}
+      artifact:
+        value: ${{ jobs.prepare.outputs.artifact }}
+      incremental:
+        value: ${{ jobs.prepare.outputs.incremental }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    if: github.repository == 'tsilva/demolab' && github.repository_id == '1497743468' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      manifest: ${{ steps.index.outputs.manifest }}
+      incremental: ${{ steps.index.outputs.incremental }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require this commit's push CI and build the public files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/production_delivery.py check
+          unset GH_TOKEN
+          python3 -B build.py
+          mkdir "$RUNNER_TEMP/gallery"
+          mv dist "$RUNNER_TEMP/gallery/static"
+          printf '%s\n' '{"version":3,"routes":[]}' > "$RUNNER_TEMP/gallery/config.json"
+          python3 -B tools/package_gallery.py "$RUNNER_TEMP/gallery" "$RUNNER_TEMP/public-files" "gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - uses: $/.github/actions/hosted-node
+        with:
+          node-version: 24
+      - uses: $/.github/actions/r2-prebuilt
+        id: policy
+        with:
+          promote: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: "!inputs.full-handoff && github.event_name == 'workflow_run' && github.run_attempt == 1"
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/gallery-index/publication.json
+          key: gallery-index-v1-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: gallery-index-v1-${{ github.repository_id }}-
+      - id: index
+        name: Seal the manifest and verify every file
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+          INCREMENTAL: ${{ !inputs.full-handoff && github.event_name == 'workflow_run' && github.run_attempt == 1 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          if [[ ! -f gallery-index/publication.json ]]; then export INCREMENTAL=false; fi
+          node "$TOOLS/asset-handoff.mjs" public-files handoff gallery-index/publication.json
+          test -s handoff/publication.json
+          echo "manifest=$(sha256sum handoff/publication.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "incremental=$INCREMENTAL" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/handoff/
+          name: gallery-assets-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.index.outputs.manifest }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

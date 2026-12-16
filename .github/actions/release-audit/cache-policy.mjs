@@ -11,9 +11,11 @@ export function checkPolicy(site, policy) {
   for (const phase of ["request","response"]) {
     assert.equal(policy[phase].length,hashes[phase].length,"Unexpected "+phase+" rule count");
     for (const [index, rule] of policy[phase].entries()) {
-      // The previous rule is equivalent only for callers already covered by it.
-      const prior=phase==="request" && index===9 && site.host!=="riftburn.tsilva.eu" &&
-        rule.hash===hashes.beforeRiftburn;
+      // Existing sites remain safe while the bypass is updated and then
+      // eligibility is added. Never accept eligibility without the bypass.
+      const prior=phase==="request" && site.host!=="demolab.tsilva.eu" &&
+        (index===9 || (index===8 && policy.request[9].hash===hashes.beforeDemoLab[1])) &&
+        rule.hash===hashes.beforeDemoLab[index-8];
       if(!prior)assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
       assert(rule.active,phase+" rule disabled at "+(index+1));
     }

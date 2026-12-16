@@ -38,6 +38,7 @@ function assertUnchallenged(response, url) {
 export async function verifyPublicReleaseAsset(asset, request, { site, range, anonymous = false }) {
   const { url, sha256, size, contentType } = asset;
   const headers = anonymous ? {} : { Origin: site };
+  if(site==="https://demolab.tsilva.eu") headers["User-Agent"]="DemoLab-Release-Verification/1.0 (+https://github.com/tsilva/demolab)";
   const response = await request(url, {
     redirect: "error", headers, signal: AbortSignal.timeout(45_000),
   });
