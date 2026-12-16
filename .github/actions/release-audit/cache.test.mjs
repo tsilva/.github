@@ -101,3 +101,25 @@ test("reviewed multiline policy retains provider whitespace and status exclusion
   policy.request[9].status[0].status_code_range.from=200;
   assert.throws(()=>checkPolicy(site,policy),/200 lifetime/);
 });
+
+test("only the unexpired HIT at the observed location proves replacement",async()=>{
+  const {replacement,paired,prepareObservers}=await import("./edge.mjs");
+  const headers={"cf-cache-status":"HIT","content-type":"text/html","cache-control":"public, max-age=0, must-revalidate","cf-ray":"abc-LIS",age:"1"};
+  const doc=(version,pop)=>({headers:{...headers,"cf-ray":"abc-"+pop},status:200,body:'<html data-dpl-id="'+version+'">'});
+  const old="gha-8-1",next="gha-9-1";
+  const first=inspectHTML(doc(old,"LIS"));
+  const warm=await prepareObservers("https://example.test/",first,async()=>async()=>doc(old,"DFW"));
+  assert.equal(warm.entries.length,3);
+  assert.throws(()=>paired(warm.entries,inspectHTML(doc(next,"EWR")),next,86400));
+  assert.throws(()=>paired(warm.entries,first,old,86400));
+  assert.throws(()=>paired([{...first,age:86400}],inspectHTML(doc(next,"LIS")),next,86400));
+  assert.throws(()=>paired([first,inspectHTML(doc(next,"DFW"))],inspectHTML(doc(next,"LIS")),next,86400));
+  const run=()=>replacement(warm,"https://example.test/",next,86400,async()=>{});
+  warm.contexts=[async()=>doc(next,"EWR"),async()=>doc(old,"DFW")];
+  await assert.rejects(run());
+  warm.contexts.push(async()=>doc(next,"DFW"));
+  const {current,before}=await run();
+  assert.equal(current.pop,before.pop);
+  assert.equal(before.release,old);
+  assert.equal(current.release,next);
+});
