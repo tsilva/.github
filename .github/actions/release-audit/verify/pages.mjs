@@ -1,3 +1,4 @@
+import { get as httpsGet } from "node:https";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
@@ -282,16 +283,36 @@ function cloudflareDetection(url, origin) {
     url.pathname.startsWith("/cdn-cgi/challenge-platform/") && url.pathname.endsWith(".js");
 }
 
-// The CDN allows reads from the registered game site. Fetch only the exact
-// immutable manifest and keep script and stylesheet checks in the browser.
-export async function readRiftburnManifest(href,request=fetch) {
+// Use the same identified, bounded HTTPS GET as Riftburn's production
+// verifier. Never follow redirects or pass credentials to the public CDN.
+async function releaseRequest(href, options) {
+  const reply = await new Promise((resolve, reject) => {
+    httpsGet(href, options, resolve).once("error", reject);
+  });
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of reply) {
+    length += chunk.length;
+    assert(length <= 1048576, "Oversized Riftburn manifest");
+    chunks.push(chunk);
+  }
+  assert(reply.complete, "Incomplete Riftburn manifest");
+  return {status:reply.statusCode, headers:new Headers(reply.headers),
+    arrayBuffer:async()=>Buffer.concat(chunks)};
+}
+
+export async function readRiftburnManifest(href,request=releaseRequest) {
   const digest=new URL(href).searchParams.get("v");
   assert.match(digest,/^[0-9a-f]{64}$/);
   assert.equal(href,"https://assets-riftburn.tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest);
   const origin="https://riftburn.tsilva.eu";
-  const response=await request(href,{headers:{Origin:origin},redirect:"error",signal:AbortSignal.timeout(15000)});
-  assert.equal(response.status,200);
+  const response=await request(href,{
+    headers:{Origin:origin, "User-Agent":"Riftburn-Release-Verification/1.0 (+https://github.com/tsilva/riftburn)"},
+    signal:AbortSignal.timeout(12000), redirect:"error"
+  });
+  assert.equal(response.status,200,"Riftburn manifest HTTP "+response.status);
   assert.equal(response.headers.get("access-control-allow-origin"),origin);
+  assert(!response.headers.has("set-cookie"));
   assert(!response.headers.has("cf-mitigated"));
   const bytes=Buffer.from(await response.arrayBuffer());
   assert.equal(createHash("sha256").update(bytes).digest("hex"),digest);

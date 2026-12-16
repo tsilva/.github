@@ -1,0 +1,21 @@
+name: Check Riftburn public manifest
+on:
+  push:
+    branches: [codex/riftburn-daily-manifest-20261216]
+permissions: {}
+jobs:
+  public:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify the exact public manifest from the release
+        run: |
+          file=.github/actions/release-audit/verify/pages.mjs
+          mkdir -p "$(dirname "$file")"
+          curl --proto '=https' --fail --silent --show-error --retry 3 "https://raw.githubusercontent.com/tsilva/.github/$GITHUB_SHA/$file" -o "$file"
+          node --input-type=module <<'JS'
+          import {readRiftburnManifest} from "./.github/actions/release-audit/verify/pages.mjs";
+          const hash = "a4e12b5c8ae4d901270ec044a6dee61112c736e19dd6a7f2099c241ade7f6a47";
+          const data=await readRiftburnManifest("https://assets-riftburn.tsilva.eu/site-assets/"+hash+"/publication.json?v="+hash);
+          console.log("Verified production manifest",hash,JSON.parse(data).objects.length);
+          JS
