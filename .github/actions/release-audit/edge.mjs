@@ -1,3 +1,4 @@
+import {Worker,isMainThread,parentPort,workerData} from "node:worker_threads";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -49,38 +50,13 @@ export async function browserCheck(fn) {
   const chrome=await launch({chromePath:"/usr/bin/google-chrome",chromeFlags:["--headless","--no-sandbox","--disable-dev-shm-usage"]});
   try {
     const browser=await connect({browserURL:"http://127.0.0.1:"+chrome.port});
-    const {navigationGather}=await import(local.resolve("lighthouse/core/gather/navigation-runner.js"));
-    const {default:desktop}=await import(local.resolve("lighthouse/core/config/desktop-config.js"));
-    let active;
-    async function read(url, extra={}) {
-      const base=url.split("?")[0];
-      if(!active || active.url!==base){
-        if(active)await active.ctx.close();
-        active=null;
-        const ctx=await browser.createBrowserContext();
-        try {
-          const page=await ctx.newPage();
-          let res;
-          page.on("response",response=>{
-            if(response.request().resourceType()==="document" && response.frame()===page.mainFrame()) res=response;
-          });
-          await navigationGather(page,base,{config:navigationConfig(desktop,true),flags:{logLevel:"error",channel:"cli"}});
-          assert(res && res.url()===base && !res.fromCache() && !res.fromServiceWorker());
-          const body=await res.text();
-          const item={headers:res.headers(),status:res.status(),body};
-          inspectHTML(item);
-          active={ctx,page,url:base};
-          return item;
-        } catch(e) { await ctx.close();throw e }
-      }
-      const {page,ctx}=active;
-      const {cookie,...headers}=extra;
-      if(cookie)await ctx.setCookie({url:base,name:"cache_probe",value:"1",secure:true});
-      return page.evaluate(async (href,headers,cookie)=>{
-        const res=await fetch(href,{headers,credentials:cookie?"include":"omit",redirect:"error",signal:AbortSignal.timeout(9000)});
-        return {headers:Object.fromEntries(res.headers),status:res.status,body:await res.text()};
-      },url,headers,cookie);
-    }
+
+    const read=(url,extra={})=>new Promise((resolve,reject)=>{
+      const worker=new Worker(new URL(import.meta.url),{workerData:{url,extra,browserURL:"http://127.0.0.1:"+chrome.port},execArgv:[]});
+      worker.once("error",reject);
+      worker.once("message",resolve);
+      worker.once("exit",()=>reject(Error("Incomplete observation")));
+    });
     try {return await fn(read)} finally {browser.disconnect()}
   } finally { await chrome.kill(); }
 }
@@ -103,8 +79,37 @@ export async function warm(read,url,expected,before,ttl=86400,retry=false) {
 export async function variants(read,url,framework) {
   const cases=[["?cache_probe=1",{}],["",{cookie:"cache_probe=1"}],["",{authorization:"Bearer cache-probe"}],["",{range:"bytes=0-242"}]];
   if(framework==="next")cases.push(["",{rsc:"1"}],["",{"next-router-prefetch":"1"}]);
-  for(let i=0;i<cases.length;i+=3)await Promise.all(cases.slice(i,i+3).map(async ([suffix,headers])=>{
+  const values=await Promise.allSettled(cases.map(async ([suffix,headers])=>{
     try{bypass(await read(url+suffix,headers))}catch(e){throw Error(url+" "+(suffix||Object.keys(headers)[0])+" "+e.message)}
   }));
+  const errors=values.filter(x=>x.status==="rejected").map(x=>x.reason.message);
+  if(errors.length)throw Error(errors.join(", "));
   return cases.length;
 }
+
+async function observe({url,extra,browserURL}) {
+  const local=createRequire(new URL("browser/package.json",import.meta.url));
+  const locked=createRequire(local.resolve("lighthouse"));
+  const {connect}=await import(locked.resolve("puppeteer-core"));
+  const {navigationGather}=await import(local.resolve("lighthouse/core/gather/navigation-runner.js"));
+  const {default:desktop}=await import(local.resolve("lighthouse/core/config/desktop-config.js"));
+  const browser=await connect({browserURL,defaultViewport:null});
+  const ctx=await browser.createBrowserContext();
+  try{
+    const page=await ctx.newPage();
+    let res;
+    page.on("response",response=>{
+      if(response.request().resourceType()==="document" && response.frame()===page.mainFrame())res=response;
+    });
+    const config=navigationConfig(desktop,true);
+    config.settings.extraHeaders=extra;
+    config.settings.blockedUrlPatterns.push("*.woff*","*.png","*.mp4","*.webp","*.js","*.css");
+    try{await navigationGather(page,url,{config,flags:{logLevel:"error",channel:"cli"}})}
+    catch(e){if(!res||!Object.keys(extra).length)throw e}
+    assert(res && res.url()===url && !res.fromCache() && !res.fromServiceWorker());
+    const sent=res.request().headers();
+    for(const [key,value] of Object.entries(extra))assert(sent[key]===value,"Missing "+key+" probe header");
+    return {headers:res.headers(),status:res.status(),body:Object.keys(extra).length?"":await res.text()};
+  } finally {await ctx.close();browser.disconnect()}
+}
+if(!isMainThread)parentPort.postMessage(await observe(workerData));

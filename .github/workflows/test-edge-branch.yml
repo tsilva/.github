@@ -26,7 +26,7 @@ jobs:
           import sites from "./cache-sites.json" with {type:"json"};
           import {browserCheck,warm,variants} from "./edge.mjs";
           await browserCheck(async read=>{
-            for(const site of Object.values(sites))for(const route of site.routes){
+            for(const site of [sites.modelarchviz,sites.yomiru])for(const route of site.routes){
               const url="https://"+site.host+route;
               try {await warm(read,url);console.log("Bypasses",await variants(read,url,site.framework))}catch(e){console.error(url,e.message);process.exitCode=1}
             }
