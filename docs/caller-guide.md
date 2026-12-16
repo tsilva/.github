@@ -761,6 +761,15 @@ requires the promoted HTML marker, the exact manifest digest and completed
 script and stylesheet responses. Preserve the existing daily and manual
 audit modes. Never grant the browser job Production credentials.
 
+On an initial Yomiru owner dispatch, set `parallel-preparation: true` to
+start checkout, CLI validation, archive setup and public cache restores
+alongside the trusted runtime sync. Run the sync independently of staging.
+The shared job checks the exact run, attempt, commit and successful sync
+step before invoking the caller's existing release check. Only then can it
+read Production settings or build. Missing or failed evidence stops staging.
+The wait reports elapsed milliseconds and request count. Leave this option
+off for retries, sequential releases and Next.js callers.
+
 ### Verified Vite tooling and independent checks
 
 The staging job installs Vercel from the shared npm lockfile with scripts

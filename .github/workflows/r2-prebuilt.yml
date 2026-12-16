@@ -14,6 +14,10 @@ on:
       asset-mode:
         type: string
         default: ""
+      parallel-preparation:
+        description: Prepare Vite tools while the owner dispatch synchronizes configuration
+        type: boolean
+        default: false
       previous-release:
         type: string
         default: ""
@@ -116,6 +120,17 @@ jobs:
           if [[ -d "$RUNNER_TEMP/$PROJECT-release-assets" ]]; then
             mv -T "$RUNNER_TEMP/$PROJECT-release-assets" "$RUNNER_TEMP/$PROJECT-previous"
           fi
+
+      - name: Wait for this release's parallel configuration sync
+        if: inputs.parallel-preparation
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOOLS: ${{ steps.policy.outputs.tools }}
+          ELIGIBLE: ${{ inputs.promote && !inputs.next && steps.policy.outputs.project == 'yomiru' }}
+        run: |
+          test "$ELIGIBLE" = true
+          node "$TOOLS/wait-sync.mjs"
 
       - name: Require this attempt's trusted runtime sync before reading Production
         if: inputs.promote
