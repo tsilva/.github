@@ -114,7 +114,11 @@ different promotion stops the check.
   `release-audit` with `mode: cache-gate` before promoting. The gate
   requires successful preflight for this repository, SHA, run and attempt.
   The same observer checks the new release after confirmed promotion and
-  purge. Keep the existing application bundle check mandatory.
+  purge. While waiting, two anonymous contexts per route collect additional
+  warm observations. Require an unexpired HIT for the old release and a
+  HIT for the new release at the same Cloudflare location. Retry changes
+  in routing within a fixed budget. A stale response blocks that round.
+  Keep every bypass and application bundle check mandatory.
 - A failed preflight must leave aliases unchanged. After promotion check
   the active deployment before recovery. Never count an expired entry or
   a challenge as successful invalidation. On rollback repeat the targeted

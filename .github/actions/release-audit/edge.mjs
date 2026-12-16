@@ -175,17 +175,21 @@ export function paired(entries, current, expected, ttl) {
   return before;
 }
 
+class StaleResponse extends Error {}
+
 export async function replacement({entries,contexts},url,expected,ttl,pause=sleep) {
   for(let n=0;n<5;n++){
     const results=await Promise.allSettled(contexts.map(async read=>{
-      const current=inspectHTML(await read(url),expected);
+      const current=inspectHTML(await read(url));
       console.log(url,current.cache,current.release,current.pop,current.age);
+      if(current.release!==expected)throw new StaleResponse("Stale response at "+current.pop);
       const before=paired(entries,current,expected,ttl);
       return {current,before};
     }));
     const match=results.find(item=>item.status==="fulfilled");
-    if(match)return match.value;
-    if(n===4)throw results[0].reason;
+    const stale=results.find(item=>item.status==="rejected" && item.reason instanceof StaleResponse);
+    if(match && !stale)return match.value;
+    if(n===4)throw (stale||results[0]).reason;
     await pause([150,300,600,1200][n]);
   }
 }

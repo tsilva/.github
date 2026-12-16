@@ -118,6 +118,9 @@ test("only the unexpired HIT at the observed location proves replacement",async(
   warm.contexts=[async()=>doc(next,"EWR"),async()=>doc(old,"DFW")];
   await assert.rejects(run());
   warm.contexts.push(async()=>doc(next,"DFW"));
+  await assert.rejects(run(),/Stale response at DFW/);
+  warm.contexts.shift();
+  warm.contexts[0]=async()=>doc(next,"EWR");
   const {current,before}=await run();
   assert.equal(current.pop,before.pop);
   assert.equal(before.release,old);
