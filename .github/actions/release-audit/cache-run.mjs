@@ -79,6 +79,10 @@ if(mode==="before"){
   assert.equal(new Set(Object.values(records).map(r=>r.release)).size,1,"Mixed previous releases");
   writeFileSync(file,JSON.stringify(records));
 } else if(mode==="daily"){
+  if(config==="tsilva/yomiru"){
+    assert.equal(env.CACHE_VERSION,expected,"Promotion changed during daily audit");
+    env.YOMIRU_DAILY_VERSION=expected;
+  }
   await checkPages(urls.map(url=>new URL(url)),site.prefix,expected,true);
   summary("Live assets matched the recorded promotion on every route.");
 } else summary("Promotion and purge confirmed. The separate release browser job verifies bundles.");
