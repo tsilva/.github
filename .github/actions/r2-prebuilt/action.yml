@@ -11,6 +11,9 @@ outputs:
   project:
     description: Registered project name
     value: ${{ steps.resolve.outputs.project }}
+  cli-key:
+    description: Identity of the pinned CLI installation and tree check
+    value: ${{ steps.resolve.outputs.cli-key }}
   runtime:
     description: Require an additional runtime manifest
     value: ${{ steps.resolve.outputs.runtime }}
@@ -24,6 +27,10 @@ runs:
       run: |
         set -euo pipefail
         policy=$(bash "$GITHUB_ACTION_PATH/identity.sh")
+        if [[ $(jq -r '.project' <<< "$policy") == yomiru ]]; then
+          digest=$(cd "$GITHUB_ACTION_PATH" && sha256sum cli/{package.json,package-lock.json,.npmrc} cli-tree.mjs install-cli.sh | sha256sum)
+          echo "cli-key=${digest%% *}" >> "$GITHUB_OUTPUT"
+        fi
         echo "tools=$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
         jq -r '"project=\(.project)", "runtime=\(.runtime)"' <<< "$policy" >> "$GITHUB_OUTPUT"
         jq -r '"VERCEL_PROJECT_ID=\(.projectId)", "VERCEL_ORG_ID=\(.team)"' <<< "$policy" >> "$GITHUB_ENV"

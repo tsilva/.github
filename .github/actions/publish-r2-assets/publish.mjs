@@ -112,11 +112,15 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   });
   const exact = verifiedManifest === manifestSha256;
   const checks = mode === "full" ? objects : [];
+  const uploadedAt = Date.now();
   const challenged = await verifyDelivery(checks, fetchWithRetry, exact || Boolean(confirmChallenges), site);
+  const checkedAt = Date.now();
   if (challenged && !exact) await confirmChallenges(manifestSha256);
   return {
     manifestSha256, assets: objects.length, ...(incremental ? { omitted: omitted.size } : {}), reused: objects.length - uploads.length,
     uploaded: uploads.length, uploadedBytes: uploads.reduce((n, file) => n + file.size, 0),
+    ...(project.allowVite && { storageMs: uploadedAt - started, publicMs: checkedAt - uploadedAt,
+      receiptMs: Date.now() - checkedAt }),
     mode, publicChecks: checks.length, challenged, elapsedMs: Date.now() - started,
   };
 }
@@ -129,8 +133,11 @@ export async function waitForReceipt(digest, project, env = process.env, request
   console.log("Cloudflare challenged verification. Waiting for " + title);
   const api = "https://api.github.com/repos/" + repo + "/actions/workflows/" + workflow +
     "/runs?branch=main&event=workflow_dispatch&status=success&per_page=10";
-  const deadline = Date.now() + 480_000;
+  const start = Date.now();
+  const deadline = start + 480_000;
+  let polls = 0;
   do {
+    polls++;
     const response = await retryRequest(request, api, {
       headers: { Authorization: "Bearer " + env.GH_TOKEN },
       redirect: "error", signal: AbortSignal.timeout(15_000),
@@ -141,8 +148,14 @@ export async function waitForReceipt(digest, project, env = process.env, request
       (!project.allowVite || (run.actor?.id === 26742 && run.triggering_actor?.id === 26742)) &&
       run.head_sha === env.GITHUB_SHA && run.head_branch === "main" && run.conclusion === "success" &&
       run.event === "workflow_dispatch" && run.path === ".github/workflows/" + workflow &&
-      run.display_title === title)) return;
-    await pause(12_000);
+      run.display_title === title)) {
+      console.log("Matched independent receipt", polls, "polls in", Date.now() - start, "ms");
+      return;
+    }
+    // Check early receipts promptly, then spread the remaining requests over
+    // the original eight-minute window. Keep the 40-poll budget.
+    const delay = !project.allowVite ? 12_000 : polls <= 12 ? 2000 : 16_500;
+    await pause(Math.min(delay, Math.max(0, deadline - Date.now())));
   } while (Date.now() < deadline);
   throw new Error("Missing independent CDN receipt for " + digest);
 }

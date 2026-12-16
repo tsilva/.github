@@ -760,3 +760,22 @@ checks and `shared-browser: true` for daily scoring. The verifier
 requires the promoted HTML marker, the exact manifest digest and completed
 script and stylesheet responses. Preserve the existing daily and manual
 audit modes. Never grant the browser job Production credentials.
+
+### Verified Vite tooling and independent checks
+
+The staging job installs Vercel from the shared npm lockfile with scripts
+disabled and a one-day minimum release age. Both installs and cache hits
+must match the reviewed Linux x64 tree digest. For an update, generate
+the lockfile and run `npm ci` in a clean copy of the `r2-prebuilt/cli`
+directory. Remove npm's generated `node_modules/.package-lock.json` and
+compare `node cli-tree.mjs /path/to/node_modules` across independent installs
+before updating the expected digest in `install-cli.sh`. The cache key
+tracks these inputs. Cache saving starts after the artifact handoff.
+
+Start the owner verifier from the caller's pinned revision during staging
+with `node .github/actions/publish-r2-assets/confirm-vite.mjs RUN_ID FULL_SHA`.
+It waits for a complete handoff, checks every public URL and relative import,
+then requests a receipt for that release. A challenge requires a successful
+matching receipt. Storage, public response and receipt timings are reported
+separately. The publisher checks promptly for early receipts and backs off
+within the original eight-minute deadline.
