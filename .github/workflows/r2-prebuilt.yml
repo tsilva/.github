@@ -108,7 +108,7 @@ jobs:
 
       - name: Restore only the last successful release's public manifest
         id: previous
-        if: inputs.assets && inputs.promote && inputs.previous-release != '' && (github.event_name == 'workflow_run' || (github.repository_id == '1462854175' && github.event_name == 'workflow_dispatch')) && github.run_attempt == 1
+        if: inputs.assets && inputs.promote && inputs.previous-release != '' && (github.event_name == 'workflow_run' || ((github.repository_id == '1462854175' || github.repository_id == '1499240245') && github.event_name == 'workflow_dispatch')) && github.run_attempt == 1
         continue-on-error: true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -130,7 +130,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TOOLS: ${{ steps.policy.outputs.tools }}
-          ELIGIBLE: ${{ inputs.promote && ((!inputs.next && steps.policy.outputs.project == 'yomiru') || steps.policy.outputs.project == 'scummweb') }}
+          ELIGIBLE: ${{ inputs.promote && ((!inputs.next && steps.policy.outputs.project == 'yomiru') || (!inputs.next && steps.policy.outputs.project == 'riftburn') || steps.policy.outputs.project == 'scummweb') }}
         run: |
           test "$ELIGIBLE" = true
           node "$TOOLS/wait-sync.mjs"
@@ -209,7 +209,7 @@ jobs:
         env:
           TOOLS: ${{ steps.policy.outputs.tools }}
           PROJECT: ${{ steps.policy.outputs.project }}
-          INCREMENTAL: ${{ inputs.promote && steps.previous.outputs.cache-hit == 'true' && (github.event_name == 'workflow_run' || (github.repository_id == '1462854175' && github.event_name == 'workflow_dispatch')) && github.run_attempt == 1 }}
+          INCREMENTAL: ${{ inputs.promote && steps.previous.outputs.cache-hit == 'true' && (github.event_name == 'workflow_run' || ((github.repository_id == '1462854175' || github.repository_id == '1499240245') && github.event_name == 'workflow_dispatch')) && github.run_attempt == 1 }}
         run: |
           node "$TOOLS/asset-handoff.mjs" "$RUNNER_TEMP/$PROJECT-release-assets" \
             "$RUNNER_TEMP/$PROJECT-handoff" "$RUNNER_TEMP/$PROJECT-previous/publication.json"

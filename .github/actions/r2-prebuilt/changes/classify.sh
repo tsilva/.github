@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -eo pipefail
-if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 0; fi
+manual=false
+if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+  # Only an owner dispatch can use a prior Riftburn manifest. Never skip
+  # a requested release or infer a successful CI scan from a dispatch.
+  if [[ "$GITHUB_REPOSITORY" != tsilva/riftburn || "$GITHUB_REPOSITORY_ID" != 1499240245 ||
+        "$GITHUB_ACTOR_ID" != 26742 || "$GITHUB_TRIGGERING_ACTOR" != tsilva ||
+        "$GITHUB_REF" != refs/heads/main || "$GITHUB_RUN_ATTEMPT" != 1 ]]; then exit 0; fi
+  manual=true
+fi
 repo="repos/$GITHUB_REPOSITORY"
 confirm_snapshot() {
   # Missing evidence (including partial reruns) requires a fresh scan.
@@ -12,8 +20,10 @@ confirm_snapshot() {
         .run_id == $run and .run_attempt == $attempt and .head_sha == $sha and
         .status == "completed" and .conclusion == "success")] | length == 1)' >/dev/null
 }
-confirm_snapshot &
-snapshot_pid=$!
+if [[ "$manual" == false ]]; then
+  confirm_snapshot &
+  snapshot_pid=$!
+fi
 runs="$repo/actions/workflows/production-delivery.yml/runs"
 # A successful run can have intentionally skipped publication.
 # Exclude the reserved scheduled/manual read-only audit. Walk past only explicit
@@ -58,6 +68,7 @@ if base=$(last_promotion) &&
      (.files | type == "array" and length > 0 and length < 300)' "$RUNNER_TEMP/changes.json" >/dev/null
 then
   echo "base=$base" >> "$GITHUB_OUTPUT"
+  if [[ "$manual" == true ]]; then exit 0; fi
   if jq -e --arg more "${EXTRA_TEST_PATTERN:-}" '
       def doc:
         test("^docs/.+[.]md\\z") or
@@ -82,6 +93,7 @@ then
   fi
 fi
 
+if [[ "$manual" == true ]]; then exit 0; fi
 if wait "$snapshot_pid"; then
   echo "verified=true" >> "$GITHUB_OUTPUT"
 else
