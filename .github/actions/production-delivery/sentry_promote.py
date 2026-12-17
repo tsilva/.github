@@ -11,8 +11,13 @@ import sentry_project
 # Keep 24 reads per hostname and the last poll at 115 seconds of total sleep.
 ALIAS_DELAYS = (0, 1, 2) + (5,) * 14 + (6,) * 7
 
-def promote():
-    config = sentry_project.configuration()
+def promote(gallery=None):
+    if gallery is None:
+        config = sentry_project.configuration()
+    else:
+        if gallery["repository"] != "tsilva/demolab" or gallery["githubRepositoryId"] != 1497743468:
+            raise delivery.DeliveryError("Unexpected gallery")
+        config = gallery
     domains = config["productionDomains"]
     if not domains:
         raise delivery.DeliveryError("No Production hostnames are registered for this project.")
