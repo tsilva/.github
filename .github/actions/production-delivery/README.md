@@ -449,6 +449,13 @@ this repository, workflow, commit, run and first attempt. Only the reviewed
 reader revision is admitted by Infisical. It checks the fixed account, bucket
 and environment before reading the registered pair.
 
+The owner-approved signing source for both readers is the root of
+`stableretro-parity` in Infisical Production. Rotate the two R2 keys together
+and verify both consumers after rotation. The oracle can request only the
+registered Breakout object. The parity job can request its two registered
+objects. Enforce these lists before login and sign only the fixed paths.
+Neither application receives the stored pair.
+
 The reader's only upload is the encrypted handoff. The recipient holds the
 private key in memory, consumes the envelope once and validates each object
 against pinned sizes and hashes before starting any repository code.
@@ -460,4 +467,4 @@ runner temporary storage and must be removed even when a check fails.
 Run the owner-only download check before changing any existing bindings.
 It exercises the same jobs without building wheels or publishing a release.
 Update normalized workflow hashes and both reviewed asset lists together.
-Test the delivery suite and run `node --test .github/actions/parity-inputs/envelope.test.mjs`.
+Test the delivery suite and run `node --test .github/actions/parity-inputs/*.test.mjs`.

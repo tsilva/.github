@@ -20,6 +20,13 @@ TRUST = "tsilva/.github/.github/workflows/parity-reader.yml@"
 RECEIVER = "tsilva/.github/.github/actions/parity-inputs@"
 IDENTITY = "672c01c3-c025-40f9-b89b-5abcc03e8261"
 KEYS = ("R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
+SIGNER = "1558f6ea-b456-4990-96bf-a4066d315f41"
+ACCOUNT_HASH = "26ce56bfba83d08da932ff70205a9f53a1ad645d272a992623f306e30dd988f4"
+BREAKOUT = "atari2600/Breakout-Atari2600-v0/rom.a26"
+OBJECTS = {
+    "1181871073": ("parity", ("nes/SuperMarioBros-Nes-v0/rom.nes", BREAKOUT)),
+    "1297715464": ("oracle", (BREAKOUT,)),
+}
 
 
 def require(ok):
@@ -110,15 +117,24 @@ def attest(repo, path, sha, ref, run, ctx):
     raise RuntimeError("Attestation unavailable")
 
 
-def read_pair(cfg, jwt):
+def scope(rid, cfg, account, bucket):
+    environment, objects = OBJECTS[rid]
+    require(cfg["project"] == SIGNER and cfg["environment"] == environment)
+    require(digest(account) == cfg["account"] == ACCOUNT_HASH)
+    require(bucket == cfg["bucket"] == "roms-private")
+    require(tuple(obj["object_key"] for obj in cfg["assets"]) == objects)
+    return objects
+
+
+def read_pair(jwt):
     token = api.request("POST",api.INFISICAL+"/api/v1/auth/oidc-auth/login",
                         payload={"identityId":IDENTITY,"jwt":jwt})["accessToken"]
-    query = urlencode(dict(projectId=cfg["project"],environment="prod",secretPath="/",type="shared",
+    query = urlencode(dict(projectId=SIGNER,environment="prod",secretPath="/",type="shared",
                            viewSecretValue="true",includeImports="false",expandSecretReferences="false"))
     values = []
     for key in KEYS:
         row = api.request("GET",api.INFISICAL+"/api/v4/secrets/"+key+"?"+query,token)["secret"]
-        require(row["secretKey"]==key and row["workspace"]==cfg["project"] and row["environment"]=="prod"
+        require(row["secretKey"]==key and row["workspace"]==SIGNER and row["environment"]=="prod"
                 and row["type"]=="shared" and re.fullmatch("[!-~]{1,2048}",row["secretValue"]))
         values.append(row["secretValue"])
     return values
@@ -146,7 +162,7 @@ def main():
                                                       "GITHUB_REPOSITORY_ID","GITHUB_RUN_ID")]
         cfg = POLICY[rid]
         account = api.required("R2_ACCOUNT_ID")
-        require(digest(account)==cfg["account"] and api.required("R2_BUCKET")==cfg["bucket"])
+        objects = scope(rid, cfg, account, api.required("R2_BUCKET"))
         path,ref,_ = identity(pin,sha,rid,run)
         reviewed(cfg,path,sha,pin)
         ctx = "/".join(["parity-v1",rid,run,"1",sha])
@@ -157,11 +173,11 @@ def main():
         require(current==path and current_ref==ref)
         reviewed(cfg,path,sha,pin)
         stage = "fixed source"
-        access,secret = read_pair(cfg,jwt)
+        access,secret = read_pair(jwt)
         stage = "encryption"
         now = datetime.datetime.now(datetime.timezone.utc)
-        urls = [presign(account+".r2.cloudflarestorage.com","/"+cfg["bucket"]+"/"+obj["object_key"],
-                        access,secret,now) for obj in cfg["assets"]]
+        urls = [presign(account+".r2.cloudflarestorage.com","/"+cfg["bucket"]+"/"+key_path,
+                        access,secret,now) for key_path in objects]
         module = Path(__file__).resolve().parents[1]/"parity-inputs/envelope.mjs"
         js = """import {readFileSync} from 'node:fs';
           import {seal} from '"""+module.as_uri()+"""';
