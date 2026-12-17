@@ -25,6 +25,12 @@ RELEASES = json.loads(Path(__file__).with_name("fleet-releases.json").read_text(
 MAX_BYTES = 800 * 1024 * 1024
 
 
+def validate_adapter(body, pin, digest):
+    data = base64.b64decode(body["content"])
+    require((b"uses: tsilva/.github/.github/workflows/vercel-fleet.yml@" + pin.encode() + b"\n") in data)
+    require(hashlib.sha256(data.replace(pin.encode(), b"PIN")).hexdigest() == digest)
+
+
 def authorize(operation):
     cfg = fleet.registered()
     policy = RELEASES[str(cfg["githubRepositoryId"])]
@@ -43,10 +49,13 @@ def authorize(operation):
         require(event == "workflow_run" and not policy.get("manualOnly"))
         if cfg["repository"] == "tsilva/yomiru":
             require(operation == "sync")
-    for name, digest in policy.get("workflows", {}).items():
+    adapters = policy.get("workflows", {})
+    if cfg["repository"] in ("tsilva/demolab", "tsilva/scummweb"):
+        require(set(adapters) == {"prebuilt-delivery.yml"})
+    for name, digest in adapters.items():
         body = api.request("GET", api.GITHUB + "/repos/" + cfg["repository"]
                            + "/contents/.github/workflows/" + name + "?ref=" + sha, api.required("GH_TOKEN"))
-        require(hashlib.sha256(base64.b64decode(body["content"]).replace(pin.encode(), b"PIN")).hexdigest() == digest)
+        validate_adapter(body, pin, digest)
     return cfg, policy, sha, pin
 
 
