@@ -100,6 +100,24 @@ class DeliveryTests(unittest.TestCase):
             self.assertNotIn("synthetic", str(args))
             self.assertTrue({"--prebuilt", "--skip-domain", "--prod"}.issubset(args))
             self.assertEqual({k for k in client.call_args.kwargs["env"] if "TOKEN" in k}, {"VERCEL_TOKEN"})
+            home = Path(client.call_args.kwargs["env"]["HOME"])
+            cwd = client.call_args.kwargs["cwd"]
+            self.assertEqual(cwd, self.root)
+            self.assertFalse(home.resolve().is_relative_to(cwd.resolve()))
+            self.assertFalse(home.exists())
+
+    def test_fixed_labels_never_include_provider_text(self):
+        for body, label in ((b"home directory", "prebuilt packaging"), (b"invalid_token", "client authentication"),
+                            (b"ECONNRESET", "client transport"), (b"unknown", "client rejection"),
+                            (b"invalid receipt", "client receipt")):
+            with patch.dict(os.environ, {"VERCEL_TOKEN": "synthetic"}), \
+                    patch.object(ev.subprocess, "run") as client:
+                client.return_value.returncode = 0 if label == "client receipt" else 1
+                client.return_value.stdout = b"private response " + body
+                client.return_value.stderr = b"synthetic"
+                with self.assertRaises(ev.ClientFailure) as failure:
+                    ev.stage(self.root, self.sha, self.digest)
+                self.assertEqual(str(failure.exception), label)
 
     def test_wrong_stage_never_promoted(self):
         metadata = dict(prebuiltCommit=self.sha, prebuiltRun="50", prebuiltAttempt="1", staticDigest=self.digest)
