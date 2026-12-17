@@ -437,3 +437,27 @@ here. Never load these from the caller. Update them with the runtime contract
 and validate the dispatch inputs and receipt schema before changing the pin.
 The container imports the evaluator from the immutable GradLab image.
 Only validated readiness fields reach the unprivileged receipt job.
+
+## Private parity inputs
+
+Use the fixed `parity-inputs` action as the first step of a fresh macOS job
+and run the pinned `parity-reader.yml` alongside it. Only the receiver can
+write attestations at this stage. Keep the validation jobs read-only.
+The broker checks the exact caller file and current revision, then verifies
+a GitHub-hosted attestation binding the receiver's ephemeral public key to
+this repository, workflow, commit, run and first attempt. Only the reviewed
+reader revision is admitted by Infisical. It checks the fixed account, bucket
+and environment before reading the registered pair.
+
+The reader's only upload is the encrypted handoff. The recipient holds the
+private key in memory, consumes the envelope once and validates each object
+against pinned sizes and hashes before starting any repository code.
+Signed GETs expire after 90 seconds. They are bearer authorizations until
+expiry and must stay inside the two processes. The caller deletes the sealed
+artifact after use with a one-day retention fallback. Private files stay in
+runner temporary storage and must be removed even when a check fails.
+
+Run the owner-only download check before changing any existing bindings.
+It exercises the same jobs without building wheels or publishing a release.
+Update normalized workflow hashes and both reviewed asset lists together.
+Test the delivery suite and run `node --test .github/actions/parity-inputs/envelope.test.mjs`.
