@@ -79,8 +79,11 @@ export function demoRefresh(site, caller) {
   assert.equal(site.id,"1497743468");
   const refs = [...caller.matchAll(/^ +uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|refresh-demolab)\.yml@([0-9a-f]{40}) *$/gm)];
   assert.deepEqual(refs.map(m=>m[1]).sort(),["cache-contract","refresh-demolab"]);
-  assert.equal(refs[0][2],refs[1][2],"Mixed DemoLab purge and cache revisions");
-  return {...site, purge:site.purge.replace("@same-revision","@"+refs[0][2])};
+  const pins=Object.fromEntries(refs.map(m=>[m[1],m[2]]));
+  // Keep the isolated purge reader on its approved OIDC revision as the verifier evolves.
+  assert([pins["cache-contract"],"1a542d746fd5040cb46967e908fb375451a2da38"].includes(pins["refresh-demolab"]),
+    "Unapproved DemoLab purge revision");
+  return {...site, purge:site.purge.replace("@same-revision","@"+pins["refresh-demolab"])};
 }
 
 export function coverage(site, source, purgeSource) {

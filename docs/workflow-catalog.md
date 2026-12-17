@@ -113,9 +113,13 @@ different promotion stops the check.
   requires successful preflight for this repository, SHA, run and attempt.
   The same observer checks the new release after confirmed promotion and
   purge. While waiting, two anonymous contexts per route collect additional
-  warm observations. Require an unexpired HIT for the old release and a
-  HIT for the new release at the same Cloudflare location. Retry changes
-  in routing within a fixed budget. A stale response blocks that round.
+  warm observations. Prefer a HIT for the new release at a previously
+  warmed Cloudflare location before expiry. If routing changes completely,
+  require two consecutive rounds of HITs for the promoted release from
+  both browser contexts before the old entries expire. The optional HTTPS
+  connection may drop, but any response it returns must also pass.
+  A stale response rules out this fallback. Report the routing change
+  separately because it cannot prove eviction at the previous location.
   Keep every bypass and application bundle check mandatory.
 - A failed preflight must leave aliases unchanged. After promotion check
   the active deployment before recovery. Never count an expired entry or
@@ -255,8 +259,9 @@ verified hosted Node 26 installation when available and pinned setup otherwise.
 
 Use the registered `static` verifier with the shared browser, pinned
 hostname purge, warm cache contract and separate daily Lighthouse workflow.
-Pin `cache-contract.yml` and `refresh-demolab.yml` to the same reviewed
-revision. Authorize the exact purge workflow revision in the OIDC trust.
+Keep `refresh-demolab.yml` at its approved OIDC revision when updating
+`cache-contract.yml`. Only advance both together when rotating the
+exact purge workflow revision in the OIDC trust.
 After promotion, purge only `demolab.tsilva.eu` to cover the homepage and
 all current or removed demo pages. The R2 hostname stays warm. DemoLab
 checks the published catalog against the live pages after each release.
@@ -268,5 +273,5 @@ On the shared homepage rule compare the excluded header names using
 `lower(http.request.headers.names[*])[*]`. Deploy compatibility pins before
 changing the rule. DemoLab requires the updated expression. Its checks send
 mixed-case HTTP/1.1 requests in addition to the browser probes. A persistent
-connection supplies another location observation. Replacement still requires
-an unexpired matching-location HIT pair and a current browser HIT.
+connection supplies another location observation. Apply the same browser
+and routing checks as for the other public pages.

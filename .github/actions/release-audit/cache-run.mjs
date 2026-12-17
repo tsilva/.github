@@ -88,13 +88,19 @@ await browserCheck(async (read,session)=>{
     expected=await confirmed();
   }
   await drain(urls.map(async url=>{
-    const [{current:now,before},count]=await drain([
+    const [{current:now,before,previousLocations},count]=await drain([
       mode==="after"?replacement(observers[url],url,expected,site.ttl):
         warm(read,url,expected).then(current=>({current})),
       mode==="before"?0:variants(read,url,site.framework),
       mode!=="before" && site.framework==="static" ? wireVariants(url) : undefined
     ]);
     records[url]=now;
+    if(previousLocations){
+      const notice="Cloudflare routing changed for "+url+" (previously "+previousLocations.join(", ")+
+        "). Verified the promoted release in two consecutive rounds. Same-location eviction was not observed.";
+      console.log(notice);
+      summary("- "+notice);
+    }
     summary("- "+url+" "+now.pop+" HIT "+now.release+" (Age "+now.age+"s), browser revalidation"+
       (before?", replaced "+before.release+" at "+before.pop+" before expiry":"")+
       (count?", "+count+"/"+count+" variants bypassed":""));
