@@ -73,13 +73,38 @@ test("the complete manifest keeps application assets before extracted Next files
   assert.equal(objects[1].contentType, "font/woff2");
 });
 
-test("Reshoot checks the signed-out artifact without requiring a static root", async t => {
-  const {root, html} = await fixture(t);
+test("Reshoot checks the signed-out artifact without moving dependencies", async t => {
+  const {checkProtectedBuild} = await import("./protected/build.mjs");
+  const {root, html, base} = await fixture(t);
   const target = join(root, "static/public-home.html.html");
-  const source = await readFile(html, "utf8");
+  const sample = "https://assets-reshoot.tsilva.eu/site-assets/example";
+  const source = (await readFile(html, "utf8")).replaceAll(origin, "/_next/static/") +
+    '<link href="/_next/static/' + font + '?dpl=gha-42-1"><img src="' + sample + '">';
   const policy = {...project, repository:"tsilva/reshoot", entry:"public-home.html"};
+  const check = () => checkProtectedBuild(root, policy, [{url:sample}]);
+  await assert.rejects(externalizeNext(root, root, policy), /Protected Next/);
   await writeFile(target, '<html data-dpl-id="gha-41-1">' + source);
-  await assert.rejects(externalizeNext(root, join(root, "wrong"), policy), /staged release/);
-  await writeFile(target, '<html data-dpl-id="gha-42-1">' + source);
-  assert.equal((await externalizeNext(root, join(root, "ok"), policy)).length, 3);
+  await assert.rejects(check(), /staged release/);
+  const verified = '<html data-dpl-id="gha-42-1">' + source;
+  await writeFile(target, verified.replace("/_next", "https://example.com/_next"));
+  await assert.rejects(check(), /same-origin/);
+  await writeFile(target, verified);
+  await assert.rejects(checkProtectedBuild(root, policy, []), /sample reference/);
+  assert.equal((await check()).js, "/_next/static/chunks/12341234.js?dpl=gha-42-1");
+  assert.equal(await readFile(join(base,font),"utf8"), "font");
+});
+
+test("anonymous release probes require genuine, uncached SSO on each route", async () => {
+  const {checkProtection} = await import("./protected/check.mjs");
+  const paths = Object.fromEntries(["js","css","woff2"].map(t=>[t,"/_next/static/chunks/12345678."+t+"?dpl=gha-42-1"]));
+  const check = (status, cache, origin) => checkProtection(paths, "gha-42-1", async (url, opts) => {
+    assert.equal(opts.redirect, "manual");
+    return new Response(null, {status, headers:{"cache-control":"no-store", "cf-cache-status":cache,
+      location:origin + "/sso-api?url=" + encodeURIComponent(url)}});
+  });
+  await check(302, "DYNAMIC", "https://vercel.com");
+  for (const status of [200,403,500]) await assert.rejects(check(status,"DYNAMIC","https://vercel.com"));
+  await assert.rejects(check(302, "HIT", "https://vercel.com"));
+  await assert.rejects(check(302, "DYNAMIC", "https://example.com"));
+  await assert.rejects(checkProtection(paths, "gha-42-2"), /Invalid protected dependency/);
 });

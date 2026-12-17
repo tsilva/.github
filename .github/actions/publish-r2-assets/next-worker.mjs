@@ -2,6 +2,7 @@
 // conditional PUT and batch HEAD implementation without a runtime dependency.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { sampleType } from "./reshoot.mjs";
 import { assetLimit, nextType } from "./assets.mjs";
 
 export async function renderWorker(project, pin) {
@@ -16,6 +17,17 @@ export async function renderWorker(project, pin) {
       'claims.job_workflow_ref === "tsilva/.github/.github/workflows/next-release.yml@' + pin + '"')
     .replace(/export function viteType[\s\S]*?\n\}/, () => "export " + nextType.toString())
     .replaceAll("viteType(", "nextType(").replace("gzip|json", "pdf|gzip|json");
+  if (project === "reshoot") {
+    worker = worker.replace(/export function nextType[\s\S]*?\n\}/, () => "export " + sampleType.toString())
+      .replace(/function expectedHash[\s\S]*?\n\}/, () => `function expectedHash(key, contentType) {
+  const match = validPath("/" + key);
+  if (!match) return null;
+  const expected = match[2] === "publication.json" ? "application/json" : sampleType(match[2]);
+  return expected && expected === contentType ? match[1] : null;
+}`)
+      .replace(" || nextType(key)", "");
+    assert(!worker.includes("nextType") && worker.includes("sampleType(match[2])"));
+  }
   if (project === "curriculum-vitae") {
     worker = worker.replace("image\\/(?:png", "video\\/mp4|image\\/(?:png");
     assert.ok(worker.includes("video\\/mp4"));

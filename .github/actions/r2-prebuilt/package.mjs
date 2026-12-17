@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { projectFor } from "../publish-r2-assets/projects.mjs";
 import { externalizeNext } from "./externalize-next.mjs";
 
+import { checkProtectedBuild } from "./protected/build.mjs";
 import { externalizePublic } from "./public-files.mjs";
 
 export async function checkInference(directory, objects) {
@@ -33,11 +34,13 @@ export async function packageNext(output, directory, env) {
   });
   assert.ok(Array.isArray(plan.objects) && (plan.objects.length || !policy.runtime), "Missing base manifest");
   await mkdir(directory, { recursive: true });
-  const next = await externalizeNext(output, directory, { ...project, entry: policy.entry });
+  const protectedSite = project.repository === "tsilva/reshoot";
+  const next = protectedSite ? [] : await externalizeNext(output, directory, { ...project, entry: policy.entry });
   if (["reshoot", "aigrounds", "modelarchviz", "llame", "curriculum-vitae"].includes(policy.project)) {
     assert.equal(plan.objects.length, 0);
     plan.objects.push(...await externalizePublic(output, directory, project));
   }
+  if (protectedSite) await checkProtectedBuild(output, project, plan.objects, env.GITHUB_OUTPUT);
   plan.objects.push(...next);
   if (policy.project === "llame") await checkInference(directory, plan.objects);
   assert.equal(new Set(plan.objects.map(file => file.key)).size, plan.objects.length, "Duplicate file");
