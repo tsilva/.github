@@ -828,3 +828,17 @@ It waits for successful storage and active public verification on the exact
 main release, validates the manifest and selected URLs, then rechecks the
 attempt before requesting an owner receipt. Only a matching receipt can
 resolve a Cloudflare challenge. DemoLab uses hosted checks only.
+
+### Reshoot public assets
+
+Call `next-release.yml` with parallel preparation and the existing runtime sync.
+Keep both HTML caching inputs off. The root is session-dependent. The packager
+checks the prerendered `/public-home.html` and the live verifier checks the
+production root after promotion. The registered caller requires the native Clerk
+binding check and encrypted Sentry handoff, including server maps.
+
+Only public images under `public/assets/` and the checked Next.js dependencies
+belong in this handoff. Bind `SITE_ASSETS` to the separate public bucket and
+render the publisher with `next-worker.mjs reshoot SHARED_COMMIT`. Never bind
+the customer bucket. Keep the receipt workflow and bounded owner verifier on
+the same attempt. Missing history requires a complete public check.

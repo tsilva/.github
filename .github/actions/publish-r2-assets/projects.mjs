@@ -40,6 +40,16 @@ const projects = new Map([
     minObjects: 3,
     receiptWorkflow: "public-asset-receipt.yml",
   }],
+  ["1317499522", {
+    repository: "tsilva/reshoot",
+    publisher: "https://reshoot-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://reshoot.tsilva.eu",
+    cdn: "https://assets-reshoot.tsilva.eu",
+    allowNext: true,
+    ownerReceipt: true,
+    minObjects: 3,
+    receiptWorkflow: "public-asset-receipt.yml",
+  }],
   ["1176162073", {
     repository: "tsilva/aigrounds",
     publisher: "https://aigrounds-site-asset-publisher.eng-tiago-silva.workers.dev",

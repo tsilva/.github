@@ -11,6 +11,7 @@ export async function externalizePublic(output, directory, project) {
   const config = JSON.parse(await readFile(path));
   assert.equal(config.deploymentId, project.deploymentId);
   let files, contentType;
+  const reshoot = project.repository === "tsilva/reshoot";
   if (project.repository === "tsilva/curriculum-vitae") {
     const dir = join(root, "showcase");
     assert.equal(await realpath(dir),dir);
@@ -19,6 +20,27 @@ export async function externalizePublic(output, directory, project) {
       "Unexpected showcase media");
     files = entries.map(e=>"showcase/"+e.name).sort();
     assert(files.some(file=>file.endsWith(".mp4")) && files.some(file=>file.endsWith(".webp")));
+  } else if (reshoot) {
+    // Restrict extraction to bundled public examples. Never read a storage endpoint.
+    files = [];
+    async function collect(folder) {
+      const dir = join(root, folder);
+      assert.equal(await realpath(dir), dir);
+      for (const item of await readdir(dir, {withFileTypes: true})) {
+        const name = folder + "/" + item.name;
+        if (item.isDirectory() && /^[a-z0-9-]+$/.test(item.name)) await collect(name);
+        else {
+          assert(item.isFile() && /^[a-z0-9-]+[.](jpg|avif|webp|png)$/.test(item.name),
+            "Unexpected Reshoot public file");
+          files.push(name);
+        }
+      }
+    }
+    await collect("assets");
+    files.sort();
+    for (const folder of ["display", "example-uploads", "responsive"]) {
+      assert(files.some(file => file.startsWith("assets/samples/" + folder + "/")), "Incomplete Reshoot samples");
+    }
   } else if (project.repository === "tsilva/modelarchviz") {
     files = (await readdir(join(root, "papers"))).filter(n => /^[a-z0-9-]+\.pdf$/.test(n)).sort()
       .map(n => "papers/" + n);
@@ -43,6 +65,7 @@ export async function externalizePublic(output, directory, project) {
     if (project.repository === "tsilva/curriculum-vitae") {
       contentType = file.endsWith(".mp4") ? "video/mp4" : "image/webp";
     }
+    if (reshoot) contentType = "image/" + (file.endsWith(".jpg") ? "jpeg" : file.split(".").pop());
     const sha256 = sha256Of(bytes);
     const address = publicReleaseAsset("/" + file, sha256, project.cdn);
     assert.ok(bytes.length > 0 && bytes.length <= assetLimit(project.repository, address.key, contentType));
