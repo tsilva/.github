@@ -143,6 +143,22 @@ class FleetDelivery(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     d.inspect_live(cfg, "dpl_1", self.sha)
 
+    def test_nested_release_requires_actual_broker_and_exact_adapter(self):
+        for rid in ("1497743468", "1194484994"):
+            self.assertEqual(set(d.RELEASES[rid]["workflows"]), {"prebuilt-delivery.yml"})
+        data = b"    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@PIN\n"
+        digest = d.hashlib.sha256(data).hexdigest()
+
+        def row(raw):
+            return {"content": d.base64.b64encode(raw).decode()}
+
+        ok = data.replace(b"PIN", self.sha.encode())
+        d.validate_adapter(row(ok), self.sha, digest)
+        for bad in (b"", data, ok + b"extra", ok.replace(b"vercel-fleet", b"other"),
+                    ok.replace(self.sha.encode(), b"1" * 40)):
+            with self.assertRaises(ValueError):
+                d.validate_adapter(row(bad), self.sha, digest)
+
     def test_isolated_jobs(self):
         folder = Path(__file__).parents[2] / "workflows"
         broker = (folder / "vercel-fleet.yml").read_text()
