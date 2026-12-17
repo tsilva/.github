@@ -17,7 +17,7 @@ CALLER = ".github/workflows/vercel-broker-pilot.yml"
 DIGEST = "6658014094f469e59a7490822e2e6784aed3357c21d596112485f48a1c778df7"
 PREFIX = "tsilva/.github/.github/workflows/vercel-broker-"
 IDENTITY = "672c01c3-c025-40f9-b89b-5abcc03e8261"
-VAULT = "$(cat pilot-project)"
+VAULT = "91e0cf6e-5b49-43ad-9a40-d3b91aeff2ad"
 SCOPE = dict(projectId=VAULT, environment="prod", secretPath="/")
 SECRETS = api.INFISICAL + "/api/v4/secrets"
 NAME = "VERCEL_TOKEN"
@@ -66,7 +66,14 @@ def reviewed(sha, pin):
             and str(run["repository"]["id"]) == RID)
 
 
+def validate_source():
+    require(re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", VAULT))
+    require(SCOPE == dict(projectId=VAULT, environment="prod", secretPath="/"))
+    require(NAME == "VERCEL_TOKEN")
+
+
 def login(operation, sha, pin):
+    validate_source()
     url = api.required("ACTIONS_ID_TOKEN_REQUEST_URL")
     host = urlsplit(url)
     require(host.scheme == "https" and host.hostname.endswith(".actions.githubusercontent.com"))
