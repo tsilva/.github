@@ -1,0 +1,43 @@
+name: Receive private parity inputs
+description: Verify content in a fresh job before executing any caller code
+runs:
+  using: composite
+  steps:
+    - name: Generate this run's ephemeral recipient
+      id: recipient
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/receiver.mjs" start
+    - name: Attest only the public key for this run
+      uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f
+      with:
+        subject-name: ${{ steps.recipient.outputs.subject }}
+        subject-digest: ${{ steps.recipient.outputs.digest }}
+        show-summary: false
+    - name: Consume one sealed authorization and verify the fixed inputs
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        root="$RUNNER_TEMP/parity-inputs"
+        name="parity-envelope-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        for attempt in {1..180}; do
+          id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$name" --jq '.artifacts[] | .id')"
+          if [[ "$id" =~ ^[0-9]+$ ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" |
+              python3 -c 'import sys,io,zipfile; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read(32768))); assert z.namelist()==["envelope"] and z.getinfo("envelope").file_size < 16384; sys.stdout.buffer.write(z.read("envelope"))' > "$root/incoming"
+            mv "$root/incoming" "$root/sealed"
+            break
+          fi
+          sleep 5
+        done
+        for attempt in {1..45}; do
+          if test -f "$root/ready"; then
+            echo "Verified the registered input sizes and SHA-256 digests."
+            exit 0
+          fi
+          if test -f "$root/failed"; then break; fi
+          sleep 1
+        done
+        echo 'Private input verification failed.' >&2
+        exit 1
