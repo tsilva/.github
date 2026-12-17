@@ -56,7 +56,7 @@ class TestParity(unittest.TestCase):
     def test_scope_and_integrity(self):
         root=Path(__file__).parents[1]
         assets=json.loads((root/"parity-inputs/assets.json").read_text())
-        self.assertEqual(len(set(x["project"] for x in reader.POLICY.values())),2)
+        self.assertEqual({x["project"] for x in reader.POLICY.values()}, {reader.SIGNER})
         for rid,cfg in reader.POLICY.items():
             self.assertEqual(cfg["assets"],assets[rid])
             self.assertEqual(len(cfg["assets"]),1 if cfg["environment"]=="oracle" else 2)
@@ -65,6 +65,26 @@ class TestParity(unittest.TestCase):
                 url=reader.presign("example.invalid","/private/"+asset["object_key"],"test","fixture",now)
                 self.assertNotIn("fixture",url)
                 self.assertEqual(parse_qs(urlsplit(url).query)["X-Amz-Expires"],["90"])
+
+    def test_oracle_cannot_extend_the_shared_signer(self):
+        rid = "1297715464"
+        cfg = reader.POLICY[rid]
+        other = reader.POLICY["1181871073"]
+        with patch.object(reader, "digest", return_value=reader.ACCOUNT_HASH):
+            self.assertEqual(reader.scope(rid, cfg, "fixture", "roms-private"), (reader.BREAKOUT,))
+        for change in (dict(project="other"), dict(environment="parity"), dict(account="other"),
+                       dict(bucket="other"), dict(assets=other["assets"]), dict(assets=cfg["assets"]*2),
+                       dict(assets=[dict(object_key="../other")])):
+            with self.subTest(field=next(iter(change))), patch.dict(reader.POLICY, {rid:cfg | change}), \
+                    patch.object(reader.api, "required", side_effect=[
+                        "a"*40, "b"*40, rid, "123", "fixture", "roms-private"]), \
+                    patch.object(reader, "digest", return_value=reader.ACCOUNT_HASH), \
+                    patch.object(reader, "identity") as login, patch.object(reader, "read_pair") as read, \
+                    patch.object(reader, "presign") as sign, self.assertRaisesRegex(SystemExit, "at caller"):
+                reader.main()
+            login.assert_not_called()
+            read.assert_not_called()
+            sign.assert_not_called()
 
     def test_no_read_until_proof(self):
         with patch.object(reader.api,"required",side_effect=[
