@@ -35,10 +35,14 @@ def authorize(operation):
     if event == "workflow_dispatch":
         inputs = json.loads(Path(api.required("GITHUB_EVENT_PATH")).read_text()).get("inputs") or {}
         require(inputs.get("cache_audit", "false") == "false")
+        if cfg["repository"] == "tsilva/yomiru" and operation != "sync":
+            require(inputs.get("release_sha") == sha)
         if operation == "promote":
             require(inputs.get("stage_prebuilt", "false") == "false")
     else:
         require(event == "workflow_run" and not policy.get("manualOnly"))
+        if cfg["repository"] == "tsilva/yomiru":
+            require(operation == "sync")
     for name, digest in policy.get("workflows", {}).items():
         body = api.request("GET", api.GITHUB + "/repos/" + cfg["repository"]
                            + "/contents/.github/workflows/" + name + "?ref=" + sha, api.required("GH_TOKEN"))
@@ -77,6 +81,8 @@ def public_settings(cfg, policy):
     if cfg["repository"] == "tsilva/reshoot":
         binding, = [r for r in rows if r["key"] == "CLERK_SECRET_KEY" and "production" in r["target"]]
         require(binding["type"] == "sensitive" and binding["target"] == ["production"] and not binding.get("gitBranch"))
+    if policy.get("framework"):
+        require(settings["framework"] == policy["framework"])
     values = {}
     for key in policy["public"]:
         require(re.fullmatch(r"(?:NEXT_PUBLIC_|VITE_|PUBLIC_)[A-Z0-9_]+|SENTRY_(?:ORG|PROJECT|BASE_URL|ENVIRONMENT)|R2_ENDPOINT", key))
@@ -95,6 +101,14 @@ def public_settings(cfg, policy):
             require(item["key"] == key)
             value = item["value"]
         require(isinstance(value, str) and value and not any(c in value for c in "\r\n\0"))
+        if policy.get("layout"):
+            require(row.get("visibility") != "secret")
+            if key.endswith("SENTRY_DSN"):
+                require(re.fullmatch(r"https://[a-fA-F0-9]+@[a-zA-Z0-9.-]+(/[a-zA-Z0-9._~-]+)*/[0-9]+", value))
+            elif key == "NEXT_PUBLIC_DROPBOX_APP_KEY":
+                require(re.fullmatch("[a-zA-Z0-9_-]{8,128}", value))
+            elif key == "VITE_GA_MEASUREMENT_ID":
+                require(re.fullmatch("G-[A-Z0-9]+", value))
         values[key] = value
     return base64.b64encode(json.dumps(dict(settings=settings, public=values)).encode()).decode()
 
@@ -171,6 +185,12 @@ def assemble(cfg, policy, sha, root):
     build = vercel / "output"
     build.mkdir(parents=True)
     unpack(path, build)
+    if policy.get("layout") == "scummweb":
+        runtime = build / "static/runtime-storage.json"
+        require(runtime.stat().st_size <= 16 * 1024**2)
+        value = json.loads(runtime.read_bytes())["manifestSha256"]
+        require(re.fullmatch("[a-f0-9]{64}", value))
+        os.environ["RUNTIME_MANIFEST"] = value
     project = cfg["vercelProjectId"]
     name = cfg["vercelProjectName"]
     (vercel / "project.json").write_text(json.dumps(dict(orgId=fleet.TEAM, projectId=project, projectName=name)))
@@ -183,7 +203,7 @@ def assemble(cfg, policy, sha, root):
 
 def manifest(policy):
     digest = os.getenv("PUBLIC_MANIFEST", "")
-    require(bool(digest) == policy["assets"])
+    require(bool(digest) == policy["assets"] or policy.get("layout") == "scummweb")
     if digest:
         require(re.fullmatch("[0-9a-f]{64}", digest))
     return digest
@@ -193,6 +213,19 @@ def receipt(sha, digest, policy):
     tags = dict(prebuiltCommit=sha, prebuiltRun=api.required("GITHUB_RUN_ID"), prebuiltAttempt="1", packageDigest=digest)
     if manifest(policy):
         tags["publicManifest"] = manifest(policy)
+    name = policy.get("layout")
+    if name:
+        tags.update(prebuiltRunAttempt="1")
+        tags[name + "BuildCommit"] = sha
+        tags[name + "BuildRun"] = tags["prebuiltRun"]
+        if manifest(policy):
+            tags[name + "PublicManifest"] = manifest(policy)
+        if name == "scummweb":
+            runtime = api.required("RUNTIME_MANIFEST")
+            require(re.fullmatch("[a-f0-9]{64}", runtime))
+            tags[name + "RuntimeManifest"] = runtime
+        if name == "yomiru":
+            tags.update(yomiruReleaseCommit=sha, yomiruReleaseVersion=sha[:12], yomiruBuildMode="prebuilt")
     return tags
 
 
@@ -217,9 +250,45 @@ def stage(cfg, policy, root, sha, digest):
 def verify_stage(cfg, policy, deployment, sha, digest):
     require(re.fullmatch("[a-f0-9]{64}", digest))
     row = api.vercel_request(cfg, "GET", "/v13/deployments/" + api.deployment_id(deployment))
+    if policy.get("layout") == "scummweb" and api.required("OPERATION") == "promote":
+        os.environ["RUNTIME_MANIFEST"] = row["meta"]["scummwebRuntimeManifest"]
+    require(not row.get("aliasError") and row.get("checksConclusion") != "failed")
     require(row["id"] == deployment and row["projectId"] == cfg["vercelProjectId"] and row["prebuilt"] is True
             and row["target"] == "production" and row["readyState"] == "READY" and row["alias"] == []
             and all(row["meta"].get(k) == v for k, v in receipt(sha, digest, policy).items()))
+    if policy.get("layout"):
+        require(cfg["vercelProjectName"] == policy["layout"])
+        host = row["url"]
+        require(re.fullmatch(re.escape(policy["layout"]) + r"-[a-z0-9-]+-tsilvas-projects[.]vercel[.]app", host))
+        # Run only the trusted layout verifier from the same immutable checkout.
+        script = Path(__file__).resolve().parents[1] / "r2-prebuilt/verify/verify.sh"
+        env = {k: os.environ[k] for k in (
+            "PATH", "GITHUB_REF", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
+            "GITHUB_REPOSITORY_ID", "GITHUB_EVENT_NAME", "GITHUB_ACTOR_ID", "GITHUB_TRIGGERING_ACTOR",
+            "GITHUB_WORKFLOW_REF", "GITHUB_REPOSITORY", "VERCEL_TOKEN")}
+        env.update(DEPLOYMENT_ID=deployment, DEPLOYMENT_URL="https://" + host,
+                   PUBLIC_MANIFEST=manifest(policy), RUNTIME_MANIFEST=os.getenv("RUNTIME_MANIFEST", ""))
+        subprocess.run(["bash", str(script)], env=env, capture_output=True, check=True, timeout=420)
+
+
+def inspect_live(cfg, previous, sha):
+    require(cfg["repository"] == "tsilva/yomiru")
+    row = api.vercel_request(cfg, "GET", "/v13/deployments/" + previous)
+    meta = row["meta"]
+    require(row["id"] == previous and row["projectId"] == cfg["vercelProjectId"]
+            and not row.get("aliasError") and row["readyState"] == "READY" and row["target"] == "production")
+    output("previous", previous)
+    if meta.get("yomiruReleaseCommit") != sha:
+        output("already", "false")
+        return
+    require(row["prebuilt"] is True and meta["yomiruBuildMode"] == "prebuilt"
+            and meta["yomiruReleaseVersion"] == sha[:12] and meta["prebuiltCommit"] == sha
+            and re.fullmatch("[1-9][0-9]{0,17}", meta["prebuiltRun"])
+            and re.fullmatch("[1-9][0-9]{0,2}", meta["prebuiltRunAttempt"])
+            and re.fullmatch("[a-f0-9]{64}", meta["yomiruPublicManifest"]))
+    output("version", "gha-" + meta["prebuiltRun"] + "-" + meta["prebuiltRunAttempt"])
+    output("manifest", meta["yomiruPublicManifest"])
+    output("already", "true")
 
 
 def main():
@@ -238,7 +307,10 @@ def main():
             os.environ["VERCEL_TOKEN"] = fleet.read(cfg, access)
             step = "live project"
             previous = fleet.destination(cfg)
-            if operation == "sync":
+            if operation == "inspect":
+                step = "live release provenance"
+                inspect_live(cfg, previous, sha)
+            elif operation == "sync":
                 step = "runtime synchronization"
                 synchronize(cfg, policy)
             elif operation == "settings":
@@ -264,7 +336,10 @@ def main():
                 if manifest(policy):
                     os.environ["NEXT_MANIFEST"] = manifest(policy)
                 step = "promotion and alias check"
-                sentry_promote.promote()
+                if cfg["repository"] == "tsilva/demolab":
+                    sentry_promote.promote(cfg)
+                else:
+                    sentry_promote.promote()
                 require(fleet.destination(cfg) == deployment)
             else:
                 raise ValueError()

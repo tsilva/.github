@@ -1,0 +1,267 @@
+name: Stage a prebuilt R2 release
+on:
+  workflow_call:
+    inputs:
+      promote:
+        type: boolean
+        default: false
+      assets:
+        type: boolean
+        default: true
+      next:
+        type: boolean
+        default: false
+      asset-mode:
+        type: string
+        default: ""
+      parallel-preparation:
+        description: Prepare registered staging tools alongside the isolated configuration sync
+        type: boolean
+        default: false
+      previous-release:
+        type: string
+        default: ""
+      sparse-checkout:
+        type: string
+        default: "/*"
+    outputs:
+      deployment:
+        value: ${{ jobs.stage.outputs.deployment }}
+      previous:
+        value: ${{ jobs.settings.outputs.previous }}
+      digest:
+        value: ${{ jobs.stage.outputs.digest }}
+      sentry-artifact:
+        value: ${{ jobs.build.outputs.sentry-artifact }}
+      public-assets:
+        value: ${{ jobs.build.outputs.public-assets }}
+      manifest:
+        value: ${{ jobs.build.outputs.manifest }}
+      incremental:
+        value: ${{ jobs.build.outputs.incremental }}
+      bytes:
+        value: ${{ jobs.build.outputs.bytes }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  settings:
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: settings
+
+  build:
+    needs: settings
+    permissions:
+      contents: read
+      actions: read
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (!inputs.promote || github.workflow_ref == format('{0}/.github/workflows/production-delivery.yml@refs/heads/main', github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      package: ${{ steps.archive.outputs.artifact-id }}
+      sentry-artifact: ${{ steps.sentry-artifact.outputs.artifact-id }}
+      public-assets: ${{ steps.public-assets.outputs.artifact-id }}
+      manifest: ${{ steps.package.outputs.manifest }}
+      incremental: ${{ steps.handoff.outputs.incremental }}
+      bytes: ${{ steps.package.outputs.bytes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ inputs.sparse-checkout }}
+
+      - uses: tsilva/.github/.github/actions/r2-prebuilt@05a452b5f5ca0ad5fff9d41779aa242144094385
+        id: policy
+        with:
+          promote: ${{ inputs.promote }}
+
+      - uses: tsilva/.github/.github/actions/hosted-node@88b7d57e26364a0d69c7ddacbdb15c0973dabc73
+        with:
+          node-version: 24
+
+      - name: Restore reviewed staging tools for Vite
+        if: steps.policy.outputs.project == 'yomiru' || steps.policy.outputs.project == 'riftburn'
+        id: cli-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/verified-vercel-cli/node_modules
+          key: verified-vercel-cli-linux-x64-node24-${{ steps.policy.outputs.cli-key }}
+      - name: Verify the Vite staging CLI
+        if: steps.policy.outputs.project == 'yomiru' || steps.policy.outputs.project == 'riftburn'
+        id: install
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+        run: bash "$TOOLS/install-cli.sh"
+
+      - name: Prepare the caller's locked build tools and assets
+        uses: ./.github/actions/prepare-prebuilt
+        env:
+          SHARED_STAGING_TOOLS: ${{ steps.policy.outputs.tools }}
+          SHARED_CLI_KEY: ${{ steps.policy.outputs.cli-key }}
+        with:
+          promote: ${{ inputs.promote }}
+          next: ${{ inputs.next }}
+          asset-mode: ${{ inputs.asset-mode }}
+
+      - name: Restore only the last successful release's public manifest
+        id: previous
+        if: inputs.assets && inputs.promote && inputs.previous-release != '' && (github.event_name == 'workflow_run' || ((github.repository_id == '1462854175' || github.repository_id == '1499240245') && github.event_name == 'workflow_dispatch')) && github.run_attempt == 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/${{ steps.policy.outputs.project }}-release-assets/publication.json
+          key: ${{ steps.policy.outputs.project }}-public-index-v1-${{ inputs.previous-release }}
+
+      - name: Keep the previous index separate from this build
+        if: steps.previous.outcome != 'skipped'
+        env:
+          PROJECT: ${{ steps.policy.outputs.project }}
+        run: |
+          if [[ -d "$RUNNER_TEMP/$PROJECT-release-assets" ]]; then
+            mv -T "$RUNNER_TEMP/$PROJECT-release-assets" "$RUNNER_TEMP/$PROJECT-previous"
+          fi
+
+      - name: Load only the broker's public build configuration
+        env:
+          PUBLIC_SETTINGS: ${{ needs.settings.outputs.settings }}
+        shell: python3 {0}
+        run: |
+          import base64, json, os, pathlib
+          data = json.loads(base64.b64decode(os.environ["PUBLIC_SETTINGS"], validate=True))
+          root = "."
+          link = pathlib.Path(root) / ".vercel"
+          link.mkdir(exist_ok=True)
+          project = os.environ["VERCEL_PROJECT_ID"]
+          org = os.environ["VERCEL_ORG_ID"]
+          name = os.environ["GITHUB_REPOSITORY"].split("/")[1]
+          (link / "project.json").write_text(json.dumps(dict(projectId=project, orgId=org, projectName=name, settings=data["settings"])))
+          if root != ".":
+              path = pathlib.Path(".vercel")
+              path.mkdir(exist_ok=True)
+              app = dict(orgId=org, id=project, name=name, directory=root)
+              (path / "repo.json").write_text(json.dumps(dict(remoteName="origin", projects=[app])))
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              for key, value in data["public"].items():
+                  print(f"{key}={value}", file=out)
+
+      - name: Build, seal source maps and prepare application assets
+        uses: ./.github/actions/build-prebuilt
+        with:
+          promote: ${{ inputs.promote }}
+          assets: ${{ inputs.assets }}
+          next: ${{ inputs.next }}
+          asset-mode: ${{ inputs.asset-mode }}
+
+      - name: Finalize the immutable manifest before submission
+        id: package
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+          PROJECT: ${{ steps.policy.outputs.project }}
+          ASSETS: ${{ inputs.assets }}
+          NEXT: ${{ inputs.next }}
+          MODE: ${{ inputs.asset-mode }}
+          PROMOTE: ${{ inputs.promote }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/$PROJECT-release-assets"
+          if [[ ( "$PROJECT" == yomiru || "$PROJECT" == riftburn ) && "$ASSETS" == true ]]; then
+            node "$TOOLS/package-vite.mjs" "$directory" "$MODE"
+          fi
+          if [[ "$NEXT" == true ]]; then
+            [[ "$ASSETS" == true && "$PROMOTE" == true ]] || exit 1
+            node "$TOOLS/package.mjs" "$directory"
+          fi
+          if [[ "$ASSETS" == true ]]; then
+            digest=$(sha256sum "$directory/publication.json" | cut -d' ' -f1)
+            echo "manifest=$digest" >> "$GITHUB_OUTPUT"
+          fi
+          bytes=$(find -L .vercel/output/static .vercel/output/config.json -type f -printf '%s\n' | awk '{sum += $1} END {printf "%.0f", sum}')
+          echo "bytes=$bytes" >> "$GITHUB_OUTPUT"
+          echo "Static files and routing config after packaging: $bytes bytes." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish only the encrypted source-map file
+        if: inputs.promote
+        id: sentry-artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/sentry-maps-${{ github.run_id }}-${{ github.run_attempt }}.age
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Validate the complete plan and select changed files
+        if: steps.package.outputs.manifest != ''
+        id: handoff
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+          PROJECT: ${{ steps.policy.outputs.project }}
+          INCREMENTAL: ${{ inputs.promote && steps.previous.outputs.cache-hit == 'true' && (github.event_name == 'workflow_run' || ((github.repository_id == '1462854175' || github.repository_id == '1499240245') && github.event_name == 'workflow_dispatch')) && github.run_attempt == 1 }}
+        run: |
+          node "$TOOLS/asset-handoff.mjs" "$RUNNER_TEMP/$PROJECT-release-assets" \
+            "$RUNNER_TEMP/$PROJECT-handoff" "$RUNNER_TEMP/$PROJECT-previous/publication.json"
+          echo "incremental=$INCREMENTAL" >> "$GITHUB_OUTPUT"
+
+      - name: Hand off the immutable public assets for publication
+        id: public-assets
+        if: inputs.assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.policy.outputs.project }}-public-assets-${{ github.sha }}-${{ github.run_attempt }}-${{ steps.package.outputs.manifest }}-${{ steps.handoff.outputs.incremental }}
+          path: ${{ runner.temp }}/${{ steps.policy.outputs.project }}-handoff
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 1
+
+      - name: Save the public manifest for later handoffs
+        if: inputs.promote && steps.package.outputs.manifest != ''
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/${{ steps.policy.outputs.project }}-release-assets/publication.json
+          key: ${{ steps.policy.outputs.project }}-public-index-v1-${{ github.sha }}
+
+      - name: Hand off only the Build Output API directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f .vercel/output/config.json
+          tar --hard-dereference -C .vercel/output -czf "$RUNNER_TEMP/prebuilt-$GITHUB_RUN_ID-1.tgz" .
+      - id: archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/prebuilt-${{ github.run_id }}-1.tgz
+          archive: false
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Save verified CLI
+        continue-on-error: true
+        if: steps.install.outputs.save == 'true' && steps.cli-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/verified-vercel-cli/node_modules
+          key: verified-vercel-cli-linux-x64-node24-${{ steps.policy.outputs.cli-key }}
+
+  stage:
+    needs: [settings, build]
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: stage
+      package: ${{ needs.build.outputs.package }}
+      previous: ${{ needs.settings.outputs.previous }}
+      manifest: ${{ needs.build.outputs.manifest }}

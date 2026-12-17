@@ -25,6 +25,12 @@ on:
         value: ${{ jobs.broker.outputs.previous }}
       deployment:
         value: ${{ jobs.broker.outputs.deployment }}
+      already:
+        value: ${{ jobs.broker.outputs.already }}
+      version:
+        value: ${{ jobs.broker.outputs.version }}
+      manifest:
+        value: ${{ jobs.broker.outputs.manifest }}
       digest:
         value: ${{ jobs.broker.outputs.digest }}
 
@@ -50,6 +56,9 @@ jobs:
       settings: ${{ steps.delivery.outputs.settings }}
       previous: ${{ steps.delivery.outputs.previous }}
       deployment: ${{ steps.delivery.outputs.deployment }}
+      already: ${{ steps.delivery.outputs.already }}
+      version: ${{ steps.delivery.outputs.version }}
+      manifest: ${{ steps.delivery.outputs.manifest }}
       digest: ${{ steps.delivery.outputs.digest }}
     steps:
       - name: Resolve the trusted workflow revision from GitHub OIDC
@@ -84,7 +93,9 @@ jobs:
           ref: ${{ steps.trust.outputs.revision }}
           path: trusted-delivery
           persist-credentials: false
-          sparse-checkout: .github/actions/production-delivery
+          sparse-checkout: |
+            .github/actions/production-delivery
+            .github/actions/r2-prebuilt
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6.3.0
         if: inputs.operation == 'stage'
