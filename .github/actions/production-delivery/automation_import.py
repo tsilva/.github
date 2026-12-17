@@ -41,10 +41,9 @@ def caller(config, pin):
         "    if: github.actor_id == '26742' && github.run_attempt == '1'",
         "    uses: " + trusted(config) + pin,
     ]
-    if not config["environment"]:
-        lines += ["    secrets:"] + [
-            "      " + key + ": ${{ secrets." + key + " }}" for key in config["keys"]
-        ]
+    lines += ["    secrets:"] + [
+        "      " + key + ": ${{ secrets." + key + " }}" for key in config["keys"]
+    ]
     return "\n".join(lines) + "\n"
 
 
