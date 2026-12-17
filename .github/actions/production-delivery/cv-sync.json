@@ -1,0 +1,5 @@
+{
+  "client": "f7e667965a3a39ca9aeca24b6ef817bdae9e90c7a56f59878b91a67725ee28b2",
+  "caller": "4c37bcb3c096678d3629f93d2822016865ca2c8c81789ad80e1c817529783c72",
+  "body": "Automated daily sync of generated CV data.\n\nThis runs:\n- `pnpm --dir web run sync`\n- `pnpm --dir web run lint`\n- `pnpm --dir web run build`"
+}
