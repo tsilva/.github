@@ -54,6 +54,46 @@ class FleetDelivery(unittest.TestCase):
             self.assertIsNone(d.verified_hint(cfg, row))
             get.assert_not_called()
 
+    def test_scan_requires_the_exact_owner_caller_before_login(self):
+        cfg = dict(repository="tsilva/scummweb", githubRepositoryId=1194484994)
+        with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_ACTOR_ID="26742",
+                        GITHUB_TRIGGERING_ACTOR="tsilva"), patch.object(d.fleet, "revision") as revision:
+            d.authorize_scan(cfg)
+            revision.assert_called_once_with(cfg, ".github/workflows/runtime-cleanup.yml", d.SCAN_DIGEST)
+            for key, value in (("GITHUB_ACTOR_ID", "1"), ("GITHUB_TRIGGERING_ACTOR", "other"),
+                               ("GITHUB_EVENT_NAME", "workflow_run")):
+                with patch.dict(os.environ, {key: value}), self.assertRaises(Exception):
+                    d.authorize_scan(cfg)
+            with self.assertRaises(Exception):
+                d.authorize_scan(self.cfg)
+            with patch.object(d.fleet, "registered", return_value=cfg), patch.object(d.fleet, "login") as login:
+                revision.side_effect = ValueError("unexpected caller")
+                with self.assertRaises(ValueError):
+                    d.scan_retained()
+                login.assert_not_called()
+
+    def test_retention_inventory_returns_only_validated_references(self):
+        cfg = dict(repository="tsilva/scummweb", githubRepositoryId=1194484994, vercelProjectId="prj_1")
+        legacy = {"dpl_old": dict(sha=self.sha, bundledRuntime=True)}
+        row = dict(uid="dpl_new", name="scummweb", meta=dict(scummwebRuntimeManifest=self.digest, private="omit"))
+        old = dict(uid="dpl_old", name="scummweb", meta=dict(githubCommitSha=self.sha))
+
+        def page(entry, cursor=None):
+            return dict(deployments=[entry], pagination=dict(count=1, next=cursor))
+
+        with patch.object(d.api, "vercel_request", side_effect=[page(row, 123), page(old)]) as get:
+            result = json.loads(d.retention_inventory(cfg, legacy))
+            self.assertEqual(result, {"dpl_old": "bundled", "dpl_new": self.digest})
+            for call, suffix in zip(get.call_args_list, ("", "&until=123"), strict=True):
+                self.assertEqual(call.args, (cfg, "GET", "/v7/deployments?projectId=prj_1&limit=100" + suffix))
+        for pages in ([page(row, 123), page(row)], [page(row, 123), page(old, 124)],
+                      [page(dict(row, projectId="other"))], [page(dict(row, name="other"))],
+                      [page(dict(row, meta={}))], [page(dict(old, meta=dict(githubCommitSha="bad")))],
+                      [dict(deployments=[row], pagination=dict(count=2, next=None))],
+                      [dict(deployments=[row], pagination=dict(count=1))]):
+            with patch.object(d.api, "vercel_request", side_effect=pages), self.assertRaises(Exception):
+                d.retention_inventory(cfg, legacy)
+
     def test_scoped_releases(self):
         for rid, policy in d.RELEASES.items():
             self.assertIn(rid, d.fleet.REGISTRY)

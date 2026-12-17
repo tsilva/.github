@@ -31,6 +31,67 @@ def validate_adapter(body, pin, digest):
     require(hashlib.sha256(data.replace(pin.encode(), b"PIN")).hexdigest() == digest)
 
 
+SCAN = ".github/workflows/runtime-cleanup.yml"
+SCAN_DIGEST = "cdf5bd76d839f3cd1d895602955a2dc654b785b7410d59bcce8e9485ac8afe0d"
+
+
+def authorize_scan(cfg):
+    require(cfg["repository"] == "tsilva/scummweb" and cfg["githubRepositoryId"] == 1194484994
+            and api.required("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and api.required("GITHUB_ACTOR_ID") == "26742" and api.required("GITHUB_TRIGGERING_ACTOR") == "tsilva")
+    return fleet.revision(cfg, SCAN, SCAN_DIGEST)
+
+
+def retention_inventory(cfg, legacy):
+    """Project-scoped read only. Never return provider metadata or partial pages."""
+    require(cfg["repository"] == "tsilva/scummweb" and cfg["githubRepositoryId"] == 1194484994)
+    path = "/v7/deployments?projectId=" + cfg["vercelProjectId"] + "&limit=100"
+    result = {}
+    until = None
+    while True:
+        page = api.vercel_request(cfg, "GET", path + ("&until=" + str(until) if until else ""))
+        rows, cursor = page["deployments"], page["pagination"]
+        require(isinstance(rows, list) and len(rows) <= 100 and cursor["count"] == len(rows))
+        for row in rows:
+            ident = row["uid"]
+            require(re.fullmatch("dpl_[a-zA-Z0-9]{1,80}", ident) and ident not in result
+                    and row["name"] == "scummweb" and row.get("projectId", cfg["vercelProjectId"]) == cfg["vercelProjectId"])
+            tags = row["meta"]
+            manifest = tags.get("scummwebRuntimeManifest")
+            if ident in legacy:
+                old = legacy[ident]
+                require(tags.get("scummwebBuildCommit", tags.get("githubCommitSha")) == old["sha"])
+                if manifest is None and old.get("bundledRuntime") is True:
+                    result[ident] = "bundled"
+                    continue
+                require(manifest is None or manifest == old.get("manifestSha256"))
+                manifest = old["manifestSha256"]
+            require(isinstance(manifest, str) and re.fullmatch("[a-f0-9]{64}", manifest))
+            result[ident] = manifest
+        require(0 < len(result) <= 1000)
+        if cursor["next"] is None:
+            return json.dumps(result, separators=(",", ":"))
+        require(rows and re.fullmatch("[1-9][0-9]{0,15}", str(cursor["next"])))
+        value = int(cursor["next"])
+        require(until is None or value < until)
+        until = value
+
+
+def scan_retained():
+    cfg = fleet.registered()
+    sha, pin = authorize_scan(cfg)
+    # Legacy references are read as data at the verified commit. No caller code runs here.
+    item = api.request("GET", api.GITHUB + "/repos/tsilva/scummweb/contents/data/runtime-publications/"
+                       + "legacy-deployments.json?ref=" + sha, api.required("GH_TOKEN"))
+    require(item["type"] == "file" and item["encoding"] == "base64")
+    legacy = json.loads(base64.b64decode(item["content"]))
+    require(isinstance(legacy, dict))
+    access = fleet.login(cfg, sha, pin, WORKFLOW, SCAN)
+    os.environ["VERCEL_TOKEN"] = fleet.read(cfg, access)
+    api.verify_vercel(cfg)
+    output("inventory", retention_inventory(cfg, legacy))
+
+
 def authorize(operation):
     cfg = fleet.registered()
     policy = RELEASES[str(cfg["githubRepositoryId"])]
@@ -336,6 +397,10 @@ def main():
     step = "caller and exact CI"
     try:
         operation = api.required("OPERATION")
+        if operation == "inventory":
+            step = "read-only retention inventory"
+            scan_retained()
+            return
         cfg, policy, sha, pin = authorize(operation)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
