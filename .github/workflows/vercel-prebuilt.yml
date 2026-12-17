@@ -77,6 +77,8 @@ on:
       SENTRY_AUTH_TOKEN:
         required: false
     outputs:
+      protected_paths:
+        value: ${{ jobs.deliver.outputs.protected_paths }}
       manifest:
         value: ${{ jobs.deliver.outputs.manifest }}
       public_artifact:
@@ -107,6 +109,7 @@ jobs:
     environment: Production
     timeout-minutes: 30
     outputs:
+      protected_paths: ${{ steps.package.outputs.protected_paths }}
       manifest: ${{ steps.gallery.outputs.manifest || steps.package.outputs.manifest }}
       public_artifact: ${{ steps.assets.outputs.artifact-id }}
       incremental: ${{ steps.package.outputs.incremental }}

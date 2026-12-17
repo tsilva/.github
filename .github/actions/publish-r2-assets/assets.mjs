@@ -38,7 +38,7 @@ export function nextType(key, llame = false) {
 }
 
 export function nextAddress(key, sha256, { deploymentId, cdn, allowNext, repository }) {
-  const contentType = allowNext && nextType(key, repository === "tsilva/llame");
+  const contentType = allowNext && repository !== "tsilva/reshoot" && nextType(key, repository === "tsilva/llame");
   assert.ok(contentType && /^[a-f0-9]{64}$/.test(sha256), "Invalid Next asset");
   assert.match(deploymentId, /^gha-\d+-\d+$/);
   const query = contentType.startsWith("font/") ? "v=" + sha256 : "dpl=" + deploymentId;

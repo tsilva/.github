@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, realpath, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { sampleType } from "../publish-r2-assets/reshoot.mjs";
 import { assetLimit, immutableCacheControl, publicReleaseAsset, sha256Of } from "../publish-r2-assets/assets.mjs";
 
 // Keep workers and dynamically resolved support files same-origin. Older deep
@@ -27,16 +28,18 @@ export async function externalizePublic(output, directory, project) {
       const dir = join(root, folder);
       assert.equal(await realpath(dir), dir);
       for (const item of await readdir(dir, {withFileTypes: true})) {
+        // The source photography outside these trees remains protected.
+        if (folder === "assets/samples" && !["display", "example-uploads", "responsive"].includes(item.name)) continue;
         const name = folder + "/" + item.name;
         if (item.isDirectory() && /^[a-z0-9-]+$/.test(item.name)) await collect(name);
         else {
-          assert(item.isFile() && /^[a-z0-9-]+[.](jpg|avif|webp|png)$/.test(item.name),
+          assert(item.isFile() && sampleType(name),
             "Unexpected Reshoot public file");
           files.push(name);
         }
       }
     }
-    await collect("assets");
+    await collect("assets/samples");
     files.sort();
     for (const folder of ["display", "example-uploads", "responsive"]) {
       assert(files.some(file => file.startsWith("assets/samples/" + folder + "/")), "Incomplete Reshoot samples");
@@ -65,7 +68,7 @@ export async function externalizePublic(output, directory, project) {
     if (project.repository === "tsilva/curriculum-vitae") {
       contentType = file.endsWith(".mp4") ? "video/mp4" : "image/webp";
     }
-    if (reshoot) contentType = "image/" + (file.endsWith(".jpg") ? "jpeg" : file.split(".").pop());
+    if (reshoot) contentType = sampleType(file);
     const sha256 = sha256Of(bytes);
     const address = publicReleaseAsset("/" + file, sha256, project.cdn);
     assert.ok(bytes.length > 0 && bytes.length <= assetLimit(project.repository, address.key, contentType));

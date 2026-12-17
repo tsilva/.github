@@ -195,6 +195,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           SENTRY_STAGED_DEPLOYMENT: ${{ needs.stage.outputs.staged_deployment }}
+      - name: Require anonymous SSO denial on the promoted Reshoot deployment
+        if: github.repository_id == '1317499522'
+        uses: $/.github/actions/r2-prebuilt/protected
+        env:
+          PROTECTED_PATHS: ${{ needs.stage.outputs.protected_paths }}
       - id: version
         run: echo "id=gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Save only the manifest from this promotion
@@ -236,7 +241,7 @@ jobs:
 
   verify-pages:
     needs: [stage, handoff, upload, assets]
-    if: inputs.promote && github.repository_id != '751968666'
+    if: inputs.promote && github.repository_id != '751968666' && github.repository_id != '1317499522'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:

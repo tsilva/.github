@@ -1,0 +1,7 @@
+name: Verify protected Reshoot delivery
+description: Require Vercel SSO on both pages and actual dependencies from the promoted release.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: node "$GITHUB_ACTION_PATH/check.mjs"

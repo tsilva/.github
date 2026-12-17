@@ -10,7 +10,7 @@ import { externalizePublic } from "./public-files.mjs";
 
 for (const [site, id, file] of [
   ["curriculum-vitae", "751968666", "showcase/demo.mp4"],
-  ["reshoot", "1317499522", "assets/samples/display/doll/front.avif"],
+  ["reshoot", "1317499522", "assets/samples/display/linen-doll/front-384.avif"],
   ["aigrounds", "1176162073", "ocr-line-detection/vendor/ort-wasm-simd-threaded.wasm"],
   ["modelarchviz", "1253290016", "papers/test.pdf"],
 ]) {
@@ -31,6 +31,27 @@ for (const [site, id, file] of [
     assert.ok(!code.includes("yomiru") && !code.includes("bucket.delete"));
     const worker = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
     const key = "site-assets/next/_next/static/chunks/12345678.js";
+    if (site === "reshoot") {
+      const { validateAddress } = await import("../publish-r2-assets/publish.mjs");
+      const sha256 = sha256Of("a");
+      const asset = { ...publicReleaseAsset("/" + file, sha256, project.cdn), sha256,
+        size:1, cacheControl:"public, max-age=31536000, immutable", contentType:"image/avif" };
+      validateAddress(asset, project);
+      assert.throws(() => validateAddress({...asset, key, contentType:"text/javascript"}, project));
+      const put = (path, type) => worker.serve(new Request(project.publisher + "/" + path, {
+        method:"PUT", headers:{"Content-Length":"1","Content-Type":type, Authorization:"Bearer example"},body:"a",
+      }), {}, async () => true);
+      assert.equal((await put(key, "text/javascript")).status, 404);
+      const base = "site-assets/" + sha256Of("a") + "/";
+      for (const other of ["assets/sample-doll.png", "assets/samples/private/front.webp",
+        "assets/samples/display/linen-doll/front.js", "assets/samples/example-uploads/customer.jpg"]) {
+        assert.equal((await put(base + other, "image/webp")).status, 400);
+      }
+      assert.equal((await put(base + file, "text/javascript")).status, 400);
+      assert.equal(worker.sampleType(file), "image/avif");
+      assert.equal(worker.sampleType("assets/samples/display/linen-doll/front-three-quarter.webp"), "image/webp");
+      return;
+    }
     assert.equal(worker.nextType(key), "text/javascript");
     assert.equal(worker.nextType(key + ".map"), null);
     assert.equal(worker.nextType("site-assets/next/_next/static/media/237858b39a32779d-s.p.2cyn07wtgehh0.woff2"), "font/woff2");
@@ -52,7 +73,7 @@ for (const [site, id, file] of [
       }
       if (site === "reshoot") {
         await assert.rejects(externalizePublic(dir, dir, project), /Incomplete Reshoot samples/);
-        for (const sample of ["example-uploads/doll.jpg", "responsive/doll/480.webp"]) {
+        for (const sample of ["example-uploads/linen-doll.jpg", "responsive/display/linen-doll/front/480.webp"]) {
           const target = join(dir, "static/assets/samples", sample);
           await mkdir(join(target, ".."), {recursive:true});
           await writeFile(target, body);

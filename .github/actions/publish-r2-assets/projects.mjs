@@ -47,7 +47,7 @@ const projects = new Map([
     cdn: "https://assets-reshoot.tsilva.eu",
     allowNext: true,
     ownerReceipt: true,
-    minObjects: 3,
+    minObjects: 117,
     receiptWorkflow: "public-asset-receipt.yml",
   }],
   ["1176162073", {
