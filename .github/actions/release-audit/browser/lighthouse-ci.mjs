@@ -37,6 +37,7 @@ function measuredDeployment(report) {
     const registered = {
       "https://aigrounds.tsilva.eu/": "https://assets-aigrounds.tsilva.eu",
       "https://llame.tsilva.eu/": "https://assets-llame.tsilva.eu",
+      "https://www.tsilva.eu/": "https://curriculum-vitae-r2.tsilva.eu",
       "https://modelarchviz.tsilva.eu/": "https://assets-modelarchviz.tsilva.eu",
       "https://scummweb.tsilva.eu/": "https://games.scummweb.tsilva.eu",
     }[report.requestedUrl];

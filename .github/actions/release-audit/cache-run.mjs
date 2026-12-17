@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
 import {registered,browserCheck,warm,variants,prepareObservers,replacement,wireReader,wireVariants} from "./edge.mjs";
-import {localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
+import {cvRefresh,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
 const env=process.env;
@@ -34,11 +34,12 @@ function setup(){
       "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
   }
   assert(caller.includes("cache-contract: true") || caller.includes("mode: cache-gate"),"Missing promotion gate");
-  const [path,revision]=site.purge.split("@");
+  const policySite=site.id==="751968666" ? cvRefresh(site,caller) : site;
+  const [path,revision]=policySite.purge.split("@");
   const [owner,project,...parts]=path.split("/");
   const source=execFileSync("gh",["api","repos/"+owner+"/"+project+"/contents/"+parts.join("/")+"?ref="+revision,
     "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
-  coverage(site,caller,source);
+  coverage(policySite,caller,source);
   summary("### Cloudflare cache policy\n\nReviewed cache expressions and ordering match. Cloudflare TTL is "+site.ttl+"s. Purge coverage is "+urls.length+"/"+urls.length+".");
 }
 let expected;
@@ -70,7 +71,7 @@ async function drain(tasks) {
 }
 // One extra anonymous HTTP/1.1 connection stays open across the evidence
 // wait. Browsers can silently route consecutive navigations to different PoPs.
-const wire=site.framework==="static" || (mode==="after" && config==="tsilva/llame")
+const wire=site.framework==="static" || (mode==="after" && ["tsilva/llame","tsilva/curriculum-vitae"].includes(config))
   ? wireReader(site) : undefined;
 try {
 await browserCheck(async (read,session)=>{

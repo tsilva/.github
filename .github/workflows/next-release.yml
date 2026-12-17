@@ -52,7 +52,7 @@ jobs:
     with:
       project_id: ${{ inputs.project_id }}
       project_name: ${{ inputs.project_name }}
-      next_r2: ${{ github.repository_id != '751968666' }}
+      next_r2: true
       root_directory: ${{ github.repository_id == '751968666' && 'web' || '' }}
       parallel-preparation: ${{ inputs.parallel-preparation }}
       full-handoff: ${{ inputs.full-handoff }}
@@ -83,7 +83,7 @@ jobs:
       - id: observe
         uses: $/.github/actions/r2-prebuilt/observe
         with:
-          assets: ${{ github.repository_id != '751968666' }}
+          assets: true
 
   upload:
     needs: handoff
@@ -97,7 +97,6 @@ jobs:
 
   assets:
     needs: handoff
-    if: github.repository_id != '751968666'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -150,8 +149,7 @@ jobs:
     if: >-
       !cancelled() && inputs.promote && needs.stage.result == 'success' &&
       needs.handoff.result == 'success' && needs.upload.result == 'success' &&
-      ((github.repository_id == '751968666' && needs.assets.result == 'skipped') ||
-       (github.repository_id != '751968666' && needs.assets.result == 'success'))
+      needs.assets.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     environment:
@@ -178,12 +176,9 @@ jobs:
           set -euo pipefail
           [[ "$MAPS" =~ ^[1-9][0-9]*$ && "$MAPS" == "$STAGED_MAPS" ]] || exit 1
           [[ "$FILES" == "$STAGED_FILES" && "$DIGEST" == "$STAGED_DIGEST" ]] || exit 1
-          if [[ "$GITHUB_REPOSITORY_ID" != 751968666 ]]; then
-            [[ "$FILES" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
-            echo "NEXT_MANIFEST=$DIGEST" >> "$GITHUB_ENV"
-          fi
+          [[ "$FILES" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          echo "NEXT_MANIFEST=$DIGEST" >> "$GITHUB_ENV"
       - name: Require verification of every published object
-        if: github.repository_id != '751968666'
         env:
           RECEIPT: ${{ needs.assets.outputs.receipt }}
           DIGEST: ${{ needs.stage.outputs.manifest }}
@@ -199,7 +194,6 @@ jobs:
       - id: version
         run: echo "id=gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Save only the manifest from this promotion
-        if: github.repository_id != '751968666'
         continue-on-error: true
         env:
           DIGEST: ${{ needs.stage.outputs.manifest }}

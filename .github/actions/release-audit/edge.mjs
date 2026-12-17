@@ -204,8 +204,8 @@ export async function replacement({entries,contexts,wire},url,expected,ttl,pause
 
 // Keep the diagnostic connection on one registered homepage. No redirects.
 export function wireReader(site=sites.demolab) {
-  assert(site===sites.demolab || site===sites.llame,"Unregistered HTTPS observer");
-  const client=site===sites.llame ? "LLAME" : "DemoLab";
+  assert(site===sites.demolab || site===sites.llame || site===sites["curriculum-vitae"],"Unregistered HTTPS observer");
+  const client=site===sites["curriculum-vitae"] ? "curriculum-vitae" : site===sites.llame ? "LLAME" : "DemoLab";
   const agent=new Agent({keepAlive:true,maxSockets:1,timeout:120000});
   function read(url,extra={}) {
     assert.equal(url,"https://"+site.host+"/");

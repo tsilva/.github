@@ -245,7 +245,15 @@ browser HIT remains mandatory.
 
 For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
 Production promotion. Authorize the exact purge workflow revision in
-Infisical first. Only the anonymous canonical homepage is eligible for
+Infisical first. Pin the contract, CV release and refresh to the same SHA.
+Bind the CV publisher to that revision and only its existing bucket.
+Use the Next receipt workflow with the job name `Production / publish / assets`.
+The web subdirectory supplies the prebuilt output. Publish showcase MP4 and WebP
+files by digest and Next assets by immutable path on `curriculum-vitae-r2.tsilva.eu`.
+Check byte ranges before promotion. Preserve gallery keys and previous release
+objects for old links and rollback. Roll back the caller and publisher pin together.
+
+Only the anonymous canonical homepage is eligible for
 24-hour HTML caching with browser revalidation. Exclude query strings, cookies, credentials,
 range and framework requests. Verify the served HTML and assets after the
 single-URL purge. Use `daily-lighthouse.yml` with `shared-browser: true`

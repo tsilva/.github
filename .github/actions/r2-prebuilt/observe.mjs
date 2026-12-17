@@ -16,7 +16,7 @@ export function selectHandoff({ artifacts, total_count: total }, env) {
   const maps = artifacts.filter(a => a.name === `sentry-maps-${run}-${attempt}.age`);
   const assets = artifacts.filter(a => a.name.startsWith(prefix));
   const required = env.EXPECT_ASSETS === "true";
-  if (fleet) assert.equal(required, repositoryId !== 751968666, "Wrong release profile");
+  if (fleet) assert.equal(required, true, "Wrong release profile");
   assert.ok(maps.length <= 1 && assets.length <= Number(required), "Ambiguous release artifacts");
   if (!maps.length || (required && !assets.length)) return null;
   for (const artifact of [...maps, ...assets]) {

@@ -8,7 +8,7 @@ import { projectFor } from "./projects.mjs";
 import { validateAddress } from "./publish.mjs";
 
 export function identity(run, name, id, sha, waiting = false) {
-  assert(/^(aigrounds|modelarchviz|llame)$/.test(name) && /^[1-9]\d*$/.test(id) && /^[a-f0-9]{40}$/.test(sha));
+  assert(/^(aigrounds|modelarchviz|llame|curriculum-vitae)$/.test(name) && /^[1-9]\d*$/.test(id) && /^[a-f0-9]{40}$/.test(sha));
   const repo = "tsilva/" + name;
   assert(run.id === Number(id) && run.head_sha === sha && run.head_branch === "main" &&
     run.repository.full_name === repo && run.head_repository.full_name === repo &&
@@ -45,7 +45,8 @@ export function evidence(batch, run, kind) {
     return digest;
   }
   assert.equal(kind, "jobs");
-  const jobs = list.filter(j => j.name === "publish / assets");
+  const name = run.repository.id === 751968666 ? "Production / publish / assets" : "publish / assets";
+  const jobs = list.filter(j => j.name === name);
   if (!jobs.length) return null;
   assert.equal(jobs.length, 1);
   const [job] = jobs;
@@ -93,14 +94,14 @@ export async function verifyIndex(project, digest, request = fetch) {
   // One bounded queue for both browser request variants. Anonymous requests
   // have no Origin header and still require the same status, type, cache and bytes.
   await pool(checks, ([asset, anonymous]) => verifyPublicReleaseAsset(asset, send, {
-    site: project.site, anonymous, range: asset.contentType === "application/pdf",
+    site: project.site, anonymous, range: ["application/pdf","video/mp4"].includes(asset.contentType),
   }), 8);
   return { files: objects.length, checks: checks.length };
 }
 
 if (import.meta.main) {
   const [name, id, sha] = process.argv.slice(2);
-  assert(/^(aigrounds|modelarchviz|llame)$/.test(name) && /^[1-9]\d*$/.test(id));
+  assert(/^(aigrounds|modelarchviz|llame|curriculum-vitae)$/.test(name) && /^[1-9]\d*$/.test(id));
   const gh = (...args) => execFileSync("gh", args, {encoding:"utf8", timeout:20000}).trim();
   assert.equal(gh("api", "user", "--jq", ".id"), "26742");
   const api = (path = "") => JSON.parse(gh("api", "repos/tsilva/" + name + "/actions/runs/" + id + path));

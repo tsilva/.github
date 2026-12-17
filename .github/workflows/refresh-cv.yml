@@ -122,5 +122,6 @@ jobs:
       - uses: $/.github/actions/release-audit/verify
         with:
           pages: https://www.tsilva.eu/
+          asset-prefix: https://curriculum-vitae-r2.tsilva.eu/site-assets/next
           shared-browser: true
           wait-for-purge: true

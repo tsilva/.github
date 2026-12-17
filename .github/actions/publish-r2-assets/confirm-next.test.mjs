@@ -108,3 +108,13 @@ test("queue states permit observation only and cannot hide a replaced or failed 
     assert.throws(() => identity({ ...run, status }, "aigrounds", "123", run.head_sha, true));
   }
 });
+
+test("CV requires its nested production upload evidence",()=>{
+  const repo={id:751968666,full_name:"tsilva/curriculum-vitae"};
+  const cv={...run,repository:repo,head_repository:repo};
+  assert.equal(identity(cv,"curriculum-vitae","123",run.head_sha).site,"https://www.tsilva.eu");
+  const job={name:"Production / publish / assets",run_id:123,run_attempt:2,head_sha:run.head_sha,
+    steps:[{name:"Publish and verify immutable storage",status:"completed",conclusion:"success"}]};
+  assert.equal(evidence(batch(job),cv,"jobs"),job);
+  assert.equal(evidence(batch({...job,name:"publish / assets"}),cv,"jobs"),null);
+});

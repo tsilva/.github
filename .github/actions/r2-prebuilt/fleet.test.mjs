@@ -9,6 +9,7 @@ import { projectFor } from "../publish-r2-assets/projects.mjs";
 import { externalizePublic } from "./public-files.mjs";
 
 for (const [site, id, file] of [
+  ["curriculum-vitae", "751968666", "showcase/demo.mp4"],
   ["aigrounds", "1176162073", "ocr-line-detection/vendor/ort-wasm-simd-threaded.wasm"],
   ["modelarchviz", "1253290016", "papers/test.pdf"],
 ]) {
@@ -20,7 +21,7 @@ for (const [site, id, file] of [
   };
   const project = projectFor(env);
   test(site + " binds worker to one repository, pin and CDN", async () => {
-    assert.equal(project.cdn, "https://assets-" + site + ".tsilva.eu");
+    assert.equal(project.cdn, site === "curriculum-vitae" ? "https://curriculum-vitae-r2.tsilva.eu" : "https://assets-" + site + ".tsilva.eu");
     assert.throws(() => projectFor({...env, GITHUB_REPOSITORY_ID: "1194484994"}));
     await assert.rejects(renderWorker(site, "main"));
     const pin = "f".repeat(40);
@@ -44,11 +45,16 @@ for (const [site, id, file] of [
     for (const body of ["first", "second"]) {
       await writeFile(config, JSON.stringify({deploymentId:project.deploymentId, routes:[]}));
       await writeFile(path, body);
+      if (site === "curriculum-vitae") {
+        await assert.rejects(externalizePublic(dir,dir,project));
+        await writeFile(path.replace(".mp4",".webp"), body+" poster");
+      }
       const [asset] = await externalizePublic(dir, dir, project);
+      if (site === "curriculum-vitae") assert.equal(asset.contentType,"video/mp4");
       const address = publicReleaseAsset("/" + file, sha256Of(body), project.cdn);
       assert.equal(asset.url, address.url);
       assert.equal(await readFile(join(dir, address.key), "utf8"), body);
-      assert.equal(JSON.parse(await readFile(config)).routes[0].headers.Location, address.url);
+      assert.equal(JSON.parse(await readFile(config)).routes.at(-1).headers.Location, address.url);
       await assert.rejects(readFile(path), {code:"ENOENT"});
     }
     await symlink(config, path);
