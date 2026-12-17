@@ -1,0 +1,269 @@
+# Workflow catalog and release requirements
+
+## Reusable workflows
+
+| Workflow | Purpose |
+|---|---|
+| `ci.yml` | Callable Python CI interface for repositories with a uv project |
+| `test.yml` | Install with uv and run pytest |
+| `node-pnpm-ci.yml` | Set up Node and pnpm, install from the lockfile, and run the caller's checks |
+| `dependency-review.yml` | Check introduced dependencies for high or critical vulnerabilities |
+| `locked-dependency-review.yml` | Scan tracked lockfiles for known vulnerabilities with OSV-Scanner |
+| `secret-scanning.yml` | Scan added commits or checked-out files for committed secrets |
+| `agentscumm-ci.yml` | Run owner-reviewed AgentSCUMM integration checks against the pinned private ScummBench gateway |
+| `release.yml` | Compose testing with a GitHub release |
+| `create-release.yml` | Create a GitHub release without publishing a Python package |
+| `sync-description.yml` | Validate the marked README tagline and sync the repository description |
+| `production-ci-check.yml` | Verify completed CI for the exact Production commit and run the caller's delivery boundary tests |
+| `vercel-fleet.yml` | [Broker registered Production deployments](../.github/actions/production-delivery/README.md#registered-production-delivery) with isolated jobs and verified receipts |
+| `vercel-fleet-import.yml` | [Import a registered Vercel binding](../.github/actions/production-delivery/README.md#temporary-vercel-fleet-import) with temporary owner authorization |
+| `embeddingviz-delivery.yml` | [Stage and promote EmbeddingViz](../.github/actions/production-delivery/README.md#embeddingviz-production-broker) through the pinned Infisical broker |
+| `production-vercel-project-check.yml` | Verify exact-commit CI and the pinned Vercel destination for callers with no runtime keys to sync |
+| `parity-reader.yml` | [Deliver fixed, verified private inputs](../.github/actions/production-delivery/README.md#private-parity-inputs) to the same-run `parity-inputs` action |
+| `gradlab-host.yml` | [Deliver registered host bindings](../.github/actions/production-delivery/README.md#gradlab-host-bindings) to a one-time recipient |
+| `gradlab-modal.yml` | [Verify or deploy the registered GradLab evaluator](../.github/actions/production-delivery/README.md#gradlab-modal-delivery) on owner dispatch |
+| `cv-sync-publish.yml` | [Verify or publish generated CV data](../.github/actions/production-delivery/README.md#cv-data-publication) using only the registered App installation |
+| `automation-import.yml` | [One-time, owner-dispatched environment import](../.github/actions/production-delivery/README.md#one-time-automation-import) into an empty dedicated project |
+| `automation-repository-import.yml` | [One-time, owner-dispatched repository import](../.github/actions/production-delivery/README.md#one-time-automation-import) into an empty dedicated project |
+| `production-delivery.yml` | Sync approved Production secrets and deploy the exact CI-passing commit, or run [Waxon migrations](../.github/actions/production-delivery/README.md#waxon-database-migrations) with `waxon_migrations_only: true` |
+| `vercel-prebuilt.yml` | Build and stage an exact-commit Vercel artifact |
+| `production-sentry-static-prebuilt.yml` | Build a Vercel artifact with Sentry error monitoring and release source maps for browser JavaScript |
+| `production-sentry-fleet-prebuilt.yml` | Build and stage a Vercel artifact, upload its encrypted source maps through the trusted Sentry reader, then promote the verified deployment |
+| `production-prebuilt-pipeline.yml` | Run the standard Production sequence in one call: CI check, secret scan, runtime sync, then the Sentry prebuilt release |
+| [`daily-lighthouse.yml`](caller-guide.md#daily-production-audits) | Audit a changed Production release daily or run manually |
+| `lighthouse-ci.yml` | Audit a live public page and publish representative Lighthouse scores |
+| `protected-lighthouse-ci.yml` | Audit protected Production pages using Vercel Trusted Sources and report category scores |
+
+The [R2 prebuilt workflow](caller-guide.md#stage-a-prebuilt-r2-release)
+stages one unaliased Vercel deployment while transferring an incremental
+asset manifest and encrypted source maps. Registered callers can select
+Next.js extraction and run verification alongside the isolated publishers.
+
+The opt-in [publish-r2-assets action](caller-guide.md#publish-immutable-r2-assets)
+checks an exact build manifest and uploads only missing public files. It runs in a
+separate Production job before promotion. Standard deployments stay unchanged.
+
+The composite `check-version` action reads a static or Hatch-managed project version and reports whether its Git tag already exists.
+
+## Release requirements
+
+### Verified HTML cache policy
+
+Reserve the run title `Audit public HTML cache` for read-only scheduled
+and manual audits. Use `Production delivery` for Next.js release runs
+to preserve the exact configuration identity. Keep the approved reader
+pin independent of nonprivileged caller changes. Reuse an existing zone
+rule when the request filters and TTL agree. Review the Free rule budget
+before adding a rule and test all hostnames affected by shared changes.
+
+Registered sites call `cache-contract.yml` as `cache` from the exact main
+`production-delivery.yml` workflow. Run it alongside staging on publishing
+runs. For read-only checks use `audit: true` on a daily schedule and manual
+cache-only dispatch. Exclude both triggers from delivery, synchronization
+and purge jobs. Use the run title `Audit public HTML cache` to distinguish
+these checks from a release. Keep Lighthouse independent of these checks.
+
+Riftburn uses owner dispatch for website releases. Run the existing
+arena workflow separately only for an authorized server change. Prepare
+Vite tools during sync, then require both the shared sync check and the
+local registration check. A successful prior promotion can supply a transfer
+hint on the first attempt. Full transfers and retries require no hint.
+Verify every object even on incremental releases. Match the early artifact
+IDs, digest and transfer mode to the completed stage before promotion.
+
+The shared zone has five ordered request rules and two response rules.
+The request rules cover versioned public files and the catalog, the one-year
+200-only ScummVM runtime exception, an application bypass, explicit immutable
+game and subtitle assets, and anonymous public pages. Keep the bypass ahead
+of the public exceptions. A version parameter alone must never re-enable
+a private page. The response rules retain the ScummWEB edge lifetime and
+prevent storage of failed Next.js asset reads on the reviewed hosts.
+
+Before a coordinated change, save both ordered policies, verify the current
+release on every route and check for active deliveries. Prepare and test
+the updated pins first. Establish replacement matches before removing
+redundant ones. During the cutover a partial policy blocks promotion.
+Verify the final policy on an owner-dispatched audit before releasing the
+fleet. If validation fails, restore the reviewed settings and order with
+the matching pins. Verify each warm replacement and every bypass again.
+
+Yomiru's daily audit reads the exact public manifest with the site Origin.
+Only an explicit Cloudflare challenge permits the promoted commit's cached
+index, with an owner receipt matching the run and digest. The HTML, JS
+and CSS must still load live. Missing evidence, a digest mismatch or a
+different promotion stops the check.
+
+- Register the repository ID, public hostname, routes, release adapter, asset
+  prefix, origin header source and reviewed purge job in
+  [cache-sites.json](../.github/actions/release-audit/cache-sites.json).
+  Use one day at Cloudflare and browser revalidation. Reuse an existing
+  eligibility rule for sites with identical policy. Review both cache phases
+  in execution order. Each digest in `cache-expressions.json` is the SHA-256
+  of the corresponding trimmed UTF-8 expression. Copy the full text from
+  the expression editor. Preserve internal line breaks and indentation.
+  The dashboard preview can collapse whitespace. A rule change requires
+  review of method matching (including PURGE), exclusions, order, scope
+  and overrides before updating any digest. Never auto-accept drift.
+- Authorize only the immutable `cache-rules.yml` reader in Infisical.
+  It reads zone cache settings without a checkout. Only the redacted
+  policy projection leaves the job. Keep purge and publisher credentials
+  separate. The check never creates rules or changes zone settings.
+- Next and CV callers set `cache-contract: true`. Other adapters run
+  `release-audit` with `mode: cache-gate` before promoting. The gate
+  requires successful preflight for this repository, SHA, run and attempt.
+  The same observer checks the new release after confirmed promotion and
+  purge. While waiting, two anonymous contexts per route collect additional
+  warm observations. Require an unexpired HIT for the old release and a
+  HIT for the new release at the same Cloudflare location. Retry changes
+  in routing within a fixed budget. A stale response blocks that round.
+  Keep every bypass and application bundle check mandatory.
+- A failed preflight must leave aliases unchanged. After promotion check
+  the active deployment before recovery. Never count an expired entry or
+  a challenge as successful invalidation. On rollback repeat the targeted
+  purge and verify the restored release, cached pages and assets.
+
+### Registered Next.js releases and CV caching
+
+Pin `next-release.yml` to a reviewed commit after exact-commit CI, secret
+scanning and runtime synchronization. AIGrounds, ModelArchViz and LLAME pass
+`project_id`, `project_name`, `production_domains`, `public_environment`,
+`promote` and the existing Vercel secret. A staging run leaves aliases alone.
+The build sets `NEXT_R2=true`, seals maps before extracting static assets,
+and records the public manifest SHA-256 in Vercel metadata. After public verification
+the publisher passes a bounded, compressed copy of the exact index to
+promotion. A successful promotion rechecks its digest and saves the index
+for automatic releases. A missing or invalid hint falls back to sending
+all bytes. A cache hit never replaces authenticated object checks. Retry with a complete run
+if a previously stored file is missing. Both paths verify all required
+objects, public responses and the trusted Sentry upload before promotion.
+
+For AIGrounds, ModelArchViz, LLAME and the CV, run a main-push CI job named
+`Production snapshot` with `secret-scanning.yml` and `current_files: true`.
+Call `release-eligibility.yml` as `eligibility` on successful exact main CI
+or manual delivery. Require successful completion and the `publish` output.
+A missing or partial snapshot triggers a fresh scan. Only skip documentation
+and direct tests since the last confirmed promotion.
+
+Start `deliver` (the pinned runtime sync) and `publish` (`next-release.yml`
+with `parallel-preparation: true`) together after eligibility. Set
+`full-handoff: true` unless the `incremental` output permits a delta.
+Both profiles verify every public dependency. The CV calls `cv-next.yml`
+as `Production` instead and retains its separate approved refresh job.
+Preserve these job names for exact-attempt verification.
+
+Only credential-free preparation overlaps synchronization. The observer
+identifies immutable artifacts after sync. Publication can leave unreferenced
+objects and source maps if staging fails. Promotion requires matching artifact
+IDs, manifest, completed staging and upload evidence. Browser preparation
+can overlap promotion. Public navigation waits for alias verification and
+any required purge. Retry an incomplete handoff with a full release.
+
+Render each isolated publisher with `node .github/actions/publish-r2-assets/next-worker.mjs PROJECT REVIEWED_SHA`.
+Bind only the matching Standard bucket as `SITE_ASSETS`. Keep the Worker
+pin aligned with the caller. Use the site-specific HTTPS asset host, allow
+GET, HEAD and Range from its site, and expose Content-Range and ETag.
+Keep every manifest and asset required for rollback and existing sessions.
+A challenged public check needs an independent owner verification of
+the same release and digest after storage succeeds.
+
+For each Next.js asset publisher, run the following once from a reviewed shared checkout
+as the owner during an active release. Use the project slug, Production
+delivery run ID and full main commit SHA.
+
+```sh
+node .github/actions/publish-r2-assets/confirm-next.mjs PROJECT RUN_ID SHA
+```
+
+The verifier observes the current attempt's artifact and storage step before
+reading the CDN. It checks all files concurrently, including anonymous Next
+responses and PDF ranges. It uses the owner's existing GitHub CLI login for
+an active check only. The caller receipt workflow accepts `run_id`, `attempt`
+and `manifest` and names the run `R2 RUN_ID-ATTEMPT DIGEST`. A stale attempt,
+missing evidence or failed check cannot authorize promotion.
+
+For AIGrounds and ModelArchViz, enable `purge-homepage: true` only after
+authorizing the same immutable `refresh-next.yml` revision in Infisical.
+Keep the caller job named `publish`. The default preserves uncached origins.
+The trusted job checks promotion evidence and maps each registered ID to
+one fixed homepage. Browser setup overlaps promotion but navigation waits
+for the matching purge. Enable anonymous HTML caching only after a successful
+purge. Use a 24-hour Cloudflare lifetime, browser revalidation and the same
+single-URL invalidation and live checks on rollback. Check a previously
+warm entry before expiry, the new release and a subsequent HIT.
+
+LLAME uses the same Next.js release inputs with its own pinned
+`refresh-llame.yml` and reader. Publish compatibility pins to existing
+callers first. Extend the existing application bypass, verify a homepage
+purge with caching still disabled, then include LLAME in the existing
+anonymous homepage rule and enable the cache gate. Only the exact
+`/onnxruntime/ort-wasm-simd-threaded.asyncify.wasm` binary in LLAME's
+digest namespace can exceed 16 MiB, up to 24 MiB. The exported application
+must reference the immutable worker module, which in turn must reference
+the exact runtime pair. Keep the module loader on the document origin,
+preserve CORS and test a worker startup before accepting a rollout.
+
+Before enrolling LLAME, update the existing callers' cache contract pins.
+Extend the failed-asset response rule to include `assets-llame.tsilva.eu`
+alongside the two existing hosts. Keep `/site-assets/`, status 400 and
+above, and `no-store`. Verify two reads of a unique missing asset bypass
+the cache. Check the release manifest separately. The LLAME replacement
+check keeps a second HTTPS connection alongside the browser observers,
+so a routing change can still produce a same-location HIT pair. A fresh
+browser HIT remains mandatory.
+
+For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
+Production promotion. Authorize the exact purge workflow revision in
+Infisical first. Pin the cache contract and `cv-next.yml` to the same
+revision and retain the approved refresh pin. Inside `cv-next.yml`, pin
+`next-release.yml` to the exact revision trusted by the CV asset publisher.
+Change that pin only when rotating the publisher's authorization. Keep
+the publisher bound to its existing bucket.
+Use the Next receipt workflow with the job name `Production / publish / assets`.
+The web subdirectory supplies the prebuilt output. Publish showcase MP4 and WebP
+files by digest and Next assets by immutable path on `curriculum-vitae-r2.tsilva.eu`.
+Check byte ranges before promotion. Preserve gallery keys and previous release
+objects for old links and rollback. Roll back the caller and publisher pin together.
+
+Only the anonymous canonical homepage is eligible for
+24-hour HTML caching with browser revalidation. Exclude query strings, cookies, credentials,
+range and framework requests. Verify the served HTML and assets after the
+single-URL purge. Use `daily-lighthouse.yml` with `shared-browser: true`
+for scheduled and manual score audits.
+
+### Static gallery releases
+
+DemoLab uses the registered `static-gallery.yml` handoff alongside
+`vercel-prebuilt.yml` with `static-gallery: true`. The caller supplies
+`tools/package_gallery.py` and an exact-commit CI check. Both jobs build the
+same static inputs and independently compute the public manifest. The
+publisher has no checkout and can create and check immutable objects only.
+Require a full public receipt for that digest, plus the same digest in the
+staged Vercel metadata, before promotion. The optional saved index is a hint.
+A missing object blocks incremental delivery. Dispatch a full transfer to
+recover it.
+
+Start the checkout-free publisher alongside packaging with the pinned
+`gallery-handoff` action. It waits for the exact attempt's successful
+`publish / prepare / prepare` job and one matching public artifact.
+Pass its artifact and manifest outputs to `publish-r2-assets`. Keep the
+original preparation, storage and staging jobs as promotion dependencies.
+Allow incremental handoff only on the first automatic attempt. Use the
+verified hosted Node 26 installation when available and pinned setup otherwise.
+
+Use the registered `static` verifier with the shared browser, pinned
+hostname purge, warm cache contract and separate daily Lighthouse workflow.
+Pin `cache-contract.yml` and `refresh-demolab.yml` to the same reviewed
+revision. Authorize the exact purge workflow revision in the OIDC trust.
+After promotion, purge only `demolab.tsilva.eu` to cover the homepage and
+all current or removed demo pages. The R2 hostname stays warm. DemoLab
+checks the published catalog against the live pages after each release.
+Other callers accept the previous anonymous page expression during rollout
+because only DemoLab eligibility changes. Update their pins first. Keep direct download links working and verify archive checksums,
+media ranges and filenames on the public CDN.
+
+On the shared homepage rule compare the excluded header names using
+`lower(http.request.headers.names[*])[*]`. Deploy compatibility pins before
+changing the rule. DemoLab requires the updated expression. Its checks send
+mixed-case HTTP/1.1 requests in addition to the browser probes. A persistent
+connection supplies another location observation. Replacement still requires
+an unexpired matching-location HIT pair and a current browser HIT.
