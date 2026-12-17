@@ -109,6 +109,29 @@ test("anonymous release probes require genuine, uncached SSO on each route", asy
   await assert.rejects(checkProtection(paths, "gha-42-2"), /Invalid protected dependency/);
 });
 
+test("Vercel can consume only the validated deployment parameter on the SSO return URL", async () => {
+  const {checkProtection} = await import("./protected/check.mjs");
+  const paths = Object.fromEntries(["js","css","woff2"].map(t=>[t,"/_next/static/chunks/12345678."+t+"?dpl=gha-42-1"]));
+  const seen = new Set();
+  const check = (suffix = "", extra = "", policy = "no-store, max-age=0") =>
+    checkProtection(paths, "gha-42-1", async url => {
+      seen.add(url);
+      const target = url.split("?")[0] + (url.includes("?") ? suffix : "");
+      return new Response(null, {status:302, headers:{"cache-control":policy,
+        "cf-cache-status":"BYPASS", location:"https://vercel.com/sso-api?url=" +
+          encodeURIComponent(target) + "&nonce=example" + extra}});
+    });
+  assert.equal(await check(), true);
+  for (const host of ["https://reshoot.tsilva.eu","https://reshoot-tsilvas-projects.vercel.app"]) {
+    for (const route of ["/","/public-home.html",...Object.values(paths)]) assert(seen.has(host+route));
+  }
+  for (const suffix of ["?dpl=gha-41-1", "?v=1", "?dpl=gha-42-1&x=1", "/other", "#fragment"]) {
+    await assert.rejects(check(suffix), /uncached Vercel SSO/);
+  }
+  await assert.rejects(check("", "&url=other"), /uncached Vercel SSO/);
+  await assert.rejects(check("", "", "public"), /uncached Vercel SSO/);
+});
+
 test("only an identified Cloudflare challenge can request a separate owner check", async () => {
   const {checkProtection} = await import("./protected/check.mjs");
   const paths = Object.fromEntries(["js","css","woff2"].map(t=>[t,"/_next/static/chunks/12345678."+t+"?dpl=gha-42-1"]));
