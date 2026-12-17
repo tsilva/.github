@@ -94,3 +94,34 @@ class BrokerTests(unittest.TestCase):
             self.assertIn("repository: tsilva/.github", text)
             self.assertIn("ref: ${{ steps.trust.outputs.revision }}", text)
             self.assertNotIn("upload-artifact", text)
+
+    def test_registered_source(self):
+        self.assertEqual(b.VAULT, "91e0cf6e-5b49-43ad-9a40-d3b91aeff2ad")
+        b.validate_source()
+        for attr, bad in [("VAULT", "$(cat pilot-project)"),
+                          ("SCOPE", dict(b.SCOPE, projectId="wrong")),
+                          ("SCOPE", dict(b.SCOPE, environment="dev")),
+                          ("SCOPE", dict(b.SCOPE, secretPath="/other")),
+                          ("NAME", "OTHER")]:
+            with patch.object(b, attr, bad), patch.object(b.api, "request") as req:
+                for op in ("check", "import"):
+                    with self.assertRaises(ValueError):
+                        b.login(op, self.sha, self.pin)
+                req.assert_not_called()
+
+    def test_import_and_read_are_bound_to_the_same_registered_source(self):
+        row = dict(workspace=b.VAULT, environment="prod", type="shared",
+                   secretKey=b.NAME, secretValue="synthetic")
+        with patch.object(b.api, "required", return_value="synthetic"), \
+             patch.object(b, "reviewed"), patch.object(b, "verify"), \
+             patch.object(b.api, "request", side_effect=[{"secrets": []}, {}, {"secret": row}]) as req:
+            b.provision("fake", self.sha, self.pin)
+            listing, creation, comparison = req.call_args_list
+            self.assertIn("projectId=" + b.VAULT, listing.args[1])
+            self.assertEqual(creation.args[0:2], ("POST", b.SECRETS + "/batch"))
+            self.assertEqual(creation.args[3]["projectId"], b.VAULT)
+            self.assertIn("projectId=" + b.VAULT, comparison.args[1])
+            self.assertIn("/VERCEL_TOKEN?", comparison.args[1])
+        with patch.object(b.api, "request", return_value={"secret": dict(row, workspace="wrong")}):
+            with self.assertRaises(ValueError):
+                b.read("fake")
