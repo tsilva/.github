@@ -10,17 +10,37 @@ const dir = env.RUNNER_TEMP + '/parity-inputs';
 const ctx = context(env);
 const assets = JSON.parse(fs.readFileSync(new URL('./assets.json',import.meta.url)))[env.GITHUB_REPOSITORY_ID];
 
+let stage = 'handoff';
 async function fetchAll(urls) {
+  stage = 'destination';
   assert(Array.isArray(urls) && urls.length === assets.length);
   for (const [i,asset] of assets.entries()) {
+    stage = 'destination';
     const url = new URL(urls[i]);
     assert(/^https:\/\/[0-9a-f]{32}\.r2\.cloudflarestorage\.com$/.test(url.origin));
     assert(!url.username && !url.password && url.pathname === '/roms-private/'+asset.object_key);
     assert(url.searchParams.get('X-Amz-Expires') === '90');
-    const res = await fetch(url,{redirect:'error', signal:AbortSignal.timeout(15000)});
-    assert(res.status === 200 && Number(res.headers.get('content-length')) === asset.size);
-    const data = Buffer.from(await res.arrayBuffer());
-    assert(data.length === asset.size && digest(data) === asset.sha256);
+    stage = 'network';
+    const res = await fetch(url,{redirect:'error', signal:AbortSignal.timeout(15000),
+      headers:{'accept-encoding':'identity'}});
+    if (res.status !== 200) {
+      stage = [401,403].includes(res.status) ? 'authorization' : res.status === 404 ? 'missing-object' : 'response';
+      throw Error();
+    }
+    stage = 'size';
+    const declared = res.headers.get('content-length');
+    assert(declared === null || Number(declared) === asset.size);
+    const data = Buffer.alloc(asset.size);
+    let offset = 0;
+    for await (const chunk of res.body) {
+      assert(offset + chunk.length <= asset.size);
+      data.set(chunk,offset);
+      offset += chunk.length;
+    }
+    assert(offset === asset.size);
+    stage = 'digest';
+    assert(digest(data) === asset.sha256);
+    stage = 'storage';
     fs.writeFileSync(dir+'/'+asset.filename, data, {flag:'wx',mode:0o600});
   }
 }
@@ -63,6 +83,6 @@ try {
   else if (process.argv[2]==='hold') await hold();
   else throw Error();
 } catch {
-  if (process.argv[2]==='hold' && fs.existsSync(dir)) fs.writeFileSync(dir+'/failed','failed');
+  if (process.argv[2]==='hold' && fs.existsSync(dir)) fs.writeFileSync(dir+'/failed',stage);
   process.exitCode = 1;
 }

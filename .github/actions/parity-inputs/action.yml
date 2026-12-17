@@ -36,7 +36,15 @@ runs:
             echo "Verified the registered input sizes and SHA-256 digests."
             exit 0
           fi
-          if test -f "$root/failed"; then break; fi
+          if test -f "$root/failed"; then
+            stage="$(<"$root/failed")"
+            case "$stage" in
+              handoff|destination|network|authorization|missing-object|response|size|digest|storage)
+                echo "Private input verification failed at $stage." >&2 ;;
+              *) echo "Invalid status." >&2 ;;
+            esac
+            exit 1
+          fi
           sleep 1
         done
         echo 'Private input verification failed.' >&2
