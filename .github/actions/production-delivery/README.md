@@ -420,3 +420,20 @@ key. This validates the generated payload, exact caller and App installation
 scope and revokes the short-lived token without branch or PR changes.
 Scheduled publication checks the sync bot, files, exact head revision and
 required checks before requesting a squash merge. No force pushes are used.
+
+## GradLab Modal delivery
+
+Pin `gradlab-modal.yml` to a reviewed commit. Only the registered GradLab
+workflows on the current main revision can use this reader. The registry hashes
+each entry file with the exact shared reference normalized to `@PIN`.
+The verification caller always uses `verify_only: true`. It checks read access
+to apps in `gradlab-eval` without deploying, cleaning up or calling a function.
+
+The privileged entry point reads only the two Modal keys in the dedicated
+Infisical project. An isolated provider process under a separate UID receives
+them by pipe with an empty inherited environment. The reviewed wheel hashes,
+resource settings, serialized wrappers and protected-app retirement rules live
+here. Never load these from the caller. Update them with the runtime contract
+and validate the dispatch inputs and receipt schema before changing the pin.
+The container imports the evaluator from the immutable GradLab image.
+Only validated readiness fields reach the unprivileged receipt job.
