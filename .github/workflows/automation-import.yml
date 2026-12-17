@@ -1,126 +1,12 @@
 name: Import allowlisted automation credentials
 on:
   workflow_call:
-    secrets:
-      R2_ACCESS_KEY_ID:
-        required: false
-      R2_SECRET_ACCESS_KEY:
-        required: false
-      CV_SYNC_APP_PRIVATE_KEY:
-        required: false
-      MODAL_TOKEN_ID:
-        required: false
-      MODAL_TOKEN_SECRET:
-        required: false
 
 permissions:
   contents: read
   id-token: write
 
 jobs:
-  cv:
-    if: >-
-      github.repository_owner_id == '26742' && github.actor_id == '26742' &&
-      github.triggering_actor == 'tsilva' && github.event_name == 'workflow_dispatch' &&
-      github.run_attempt == '1' && github.repository_id == '751968666' &&
-      github.repository == 'tsilva/curriculum-vitae' && github.ref == 'refs/heads/main' &&
-      github.workflow_ref == 'tsilva/curriculum-vitae/.github/workflows/import-automation.yml@refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Resolve the trusted workflow revision from GitHub OIDC
-        id: trust
-        shell: python3 {0}
-        run: |
-          import base64, json, os, re, urllib.parse, urllib.request
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self, *args):
-                  raise RuntimeError("OIDC redirect rejected")
-          try:
-              url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
-              parsed = urllib.parse.urlsplit(url)
-              assert parsed.scheme == "https" and parsed.hostname.endswith(".actions.githubusercontent.com")
-              url += ("&" if parsed.query else "?") + urllib.parse.urlencode({"audience": "https://app.infisical.com"})
-              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
-              with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
-                  token = json.load(response)["value"]
-              part = token.split(".")[1]
-              claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
-              match = re.fullmatch(r"tsilva/\.github/\.github/workflows/automation-import\.yml@([0-9a-f]{40})", claims["job_workflow_ref"])
-              assert match and claims["repository_owner_id"] == "26742"
-              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-                  output.write("revision=" + match[1] + "\n")
-          except Exception:
-              raise SystemExit("Cannot resolve the pinned trusted workflow; no credentials requested.") from None
-
-      - name: Check out only the trusted delivery implementation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: tsilva/.github
-          ref: ${{ steps.trust.outputs.revision }}
-          path: trusted-delivery
-          persist-credentials: false
-          sparse-checkout: .github/actions/production-delivery
-
-      - name: Import only the registered source and compare in memory
-        run: python3 -B trusted-delivery/.github/actions/production-delivery/automation_import.py
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHARED_DELIVERY_REVISION: ${{ steps.trust.outputs.revision }}
-          CV_SYNC_APP_PRIVATE_KEY: ${{ secrets.CV_SYNC_APP_PRIVATE_KEY }}
-
-  modal:
-    if: >-
-      github.repository_owner_id == '26742' && github.actor_id == '26742' &&
-      github.triggering_actor == 'tsilva' && github.event_name == 'workflow_dispatch' &&
-      github.run_attempt == '1' && github.repository_id == '1265171001' &&
-      github.repository == 'tsilva/gradlab' && github.ref == 'refs/heads/main' &&
-      github.workflow_ref == 'tsilva/gradlab/.github/workflows/import-automation.yml@refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Resolve the trusted workflow revision from GitHub OIDC
-        id: trust
-        shell: python3 {0}
-        run: |
-          import base64, json, os, re, urllib.parse, urllib.request
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self, *args):
-                  raise RuntimeError("OIDC redirect rejected")
-          try:
-              url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
-              parsed = urllib.parse.urlsplit(url)
-              assert parsed.scheme == "https" and parsed.hostname.endswith(".actions.githubusercontent.com")
-              url += ("&" if parsed.query else "?") + urllib.parse.urlencode({"audience": "https://app.infisical.com"})
-              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
-              with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
-                  token = json.load(response)["value"]
-              part = token.split(".")[1]
-              claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
-              match = re.fullmatch(r"tsilva/\.github/\.github/workflows/automation-import\.yml@([0-9a-f]{40})", claims["job_workflow_ref"])
-              assert match and claims["repository_owner_id"] == "26742"
-              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-                  output.write("revision=" + match[1] + "\n")
-          except Exception:
-              raise SystemExit("Cannot resolve the pinned trusted workflow; no credentials requested.") from None
-
-      - name: Check out only the trusted delivery implementation
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: tsilva/.github
-          ref: ${{ steps.trust.outputs.revision }}
-          path: trusted-delivery
-          persist-credentials: false
-          sparse-checkout: .github/actions/production-delivery
-
-      - name: Import only the registered source and compare in memory
-        run: python3 -B trusted-delivery/.github/actions/production-delivery/automation_import.py
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHARED_DELIVERY_REVISION: ${{ steps.trust.outputs.revision }}
-          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
-          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-
   stable:
     if: >-
       github.repository_owner_id == '26742' && github.actor_id == '26742' &&
