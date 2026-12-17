@@ -52,18 +52,19 @@ class ImportTests(unittest.TestCase):
         for cfg in imp.PROJECTS.values():
             wf=imp.caller(cfg,self.pin)
             self.assertNotIn("inherit",wf)
-            self.assertEqual(wf.count("secrets."),0 if cfg["environment"] else len(cfg["keys"]))
+            self.assertEqual(wf.count("secrets."),len(cfg["keys"]))
             self.assertIn(imp.trusted(cfg)+self.pin,wf)
 
-    def test_environment_inputs_cannot_be_shadowed(self):
+    def test_environment_inputs_required_and_explicit(self):
         from pathlib import Path
         wf = (Path(imp.__file__).parents[2] / "workflows/automation-import.yml").read_text()
         header = wf.split("jobs:", 1)[0]
-        self.assertNotIn("secrets:", header)
+        self.assertEqual(header.count("required: true"), 2)
         self.assertNotIn("inputs:", header)
         for rid,cfg in imp.PROJECTS.items():
             for name in cfg["keys"]:
-                self.assertNotIn(name, header)
+                self.assertEqual(name in header, bool(cfg["environment"]))
+                self.assertIn(name+": ${{ secrets."+name+" }}",imp.caller(cfg,self.pin))
                 with patch.dict(os.environ, {"GITHUB_REPOSITORY_ID":rid,
                                 **{k: "synthetic" for k in cfg["keys"]}, name: ""}, clear=True), \
                         patch.object(imp,"login") as login, self.assertRaisesRegex(
