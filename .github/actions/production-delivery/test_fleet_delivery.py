@@ -88,6 +88,61 @@ class FleetDelivery(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     d.verify_stage(self.cfg, self.policy, "dpl_1", self.sha, self.digest)
 
+    def test_asset_receipts_and_build_permissions(self):
+        for name in ("yomiru", "riftburn", "scummweb"):
+            with self.subTest(name=name), patch.dict(os.environ, PUBLIC_MANIFEST=self.digest, RUNTIME_MANIFEST=self.digest):
+                tags = d.receipt(self.sha, self.digest, dict(assets=True, layout=name))
+                self.assertEqual(tags[name + "PublicManifest"], self.digest)
+                self.assertEqual(tags[name + "BuildCommit"], self.sha)
+                self.assertEqual(tags[name + "BuildRun"], "12")
+                self.assertEqual(tags["prebuiltRunAttempt"], "1")
+                if name == "scummweb":
+                    self.assertEqual(tags["scummwebRuntimeManifest"], self.digest)
+                if name == "yomiru":
+                    self.assertEqual(tags["yomiruReleaseVersion"], self.sha[:12])
+        workflow = (Path(__file__).parents[2] / "workflows/broker-r2.yml").read_text()
+        build = workflow.split("\n  build:\n")[1].split("\n  stage:\n")[0]
+        self.assertIn("needs: settings", build)
+        self.assertNotIn("id-token", build)
+        self.assertNotIn("VERCEL_TOKEN", workflow)
+        self.assertNotIn("secrets.", workflow)
+
+    def test_custom_dispatch_refuses_nested_substitution_and_skipped_promotion(self):
+        cfg = dict(repository="tsilva/yomiru", githubRepositoryId=1462854175)
+        event = self.root / "event"
+        with patch.object(d.fleet, "registered", return_value=cfg), \
+                patch.object(d.fleet, "revision", return_value=(self.sha, self.sha)), \
+                patch.object(d.api, "context", return_value=self.sha), \
+                patch.object(d.api, "request", return_value={"content": "dGFtcGVyZWQ="}) as get, \
+                patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch", GH_TOKEN="test",
+                           GITHUB_EVENT_PATH=str(event)):
+            for inputs in [{"release_sha": "b" * 40}, {"release_sha": self.sha, "stage_prebuilt": "true"},
+                           {"release_sha": self.sha, "cache_audit": "true"}]:
+                event.write_text(json.dumps({"inputs": inputs}))
+                with self.assertRaises(ValueError):
+                    d.authorize("promote")
+            get.assert_not_called()
+            event.write_text(json.dumps({"inputs": {"release_sha": self.sha}}))
+            with self.assertRaises(ValueError):
+                d.authorize("promote")
+            self.assertIn("prebuilt-delivery.yml?ref=" + self.sha, get.call_args.args[1])
+            with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_run"):
+                with self.assertRaises(ValueError):
+                    d.authorize("stage")
+
+    def test_yomiru_already_live_requires_matching_provenance(self):
+        cfg = dict(repository="tsilva/yomiru", vercelProjectId="prj_1")
+        with patch.dict(os.environ, PUBLIC_MANIFEST=self.digest):
+            tags = d.receipt(self.sha, self.digest, dict(layout="yomiru", assets=True))
+        row = dict(id="dpl_1", projectId="prj_1", prebuilt=True, target="production", readyState="READY", meta=tags)
+        with patch.object(d.api, "vercel_request", return_value=row) as get, patch.object(d, "output") as send:
+            d.inspect_live(cfg, "dpl_1", self.sha)
+            send.assert_called_with("already", "true")
+            for key in ("prebuiltRun", "prebuiltRunAttempt", "yomiruPublicManifest", "prebuiltCommit", "yomiruReleaseVersion"):
+                get.return_value = dict(row, meta=dict(tags, **{key: "x"}))
+                with self.assertRaises(ValueError):
+                    d.inspect_live(cfg, "dpl_1", self.sha)
+
     def test_isolated_jobs(self):
         folder = Path(__file__).parents[2] / "workflows"
         broker = (folder / "vercel-fleet.yml").read_text()

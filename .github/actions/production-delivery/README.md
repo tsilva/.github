@@ -552,3 +552,20 @@ signed storage verification, matching manifests, Sentry and the registered
 cache checks. Keep each bucket's publisher pinned to the reviewed broker-next
 workflow revision before adopting the caller. Preserve the existing
 post-promotion purge and live checks. Stage-only runs must skip promotion.
+
+### Custom public asset releases
+
+DemoLab, Riftburn, ScummWEB and Yomiru register both the main caller and
+`prebuilt-delivery.yml`. Review both hashes for any change. Compute SHA-256
+over each UTF-8 workflow with the shared broker revision replaced by `PIN`.
+Do not change existing signed publisher or cache actions when updating these pins.
+
+DemoLab compares an independently generated gallery manifest with the staged
+manifest and the full CDN receipt. The other three builds hand off only
+public assets, sealed maps and prebuilt output. The broker checks the expected
+function inventory, including forbidden routes, and matches the public and
+runtime manifest identifiers where applicable. These checks precede promotion.
+ScummWEB stages without promotion through the main caller's `stage_prebuilt`
+input. Riftburn requires owner dispatch. Yomiru requires the exact release
+SHA for any operation beyond synchronization. A verified live release follows
+the verification path without another deployment.
