@@ -468,3 +468,21 @@ Run the owner-only download check before changing any existing bindings.
 It exercises the same jobs without building wheels or publishing a release.
 Update normalized workflow hashes and both reviewed asset lists together.
 Test the delivery suite and run `node --test .github/actions/parity-inputs/*.test.mjs`.
+
+## GradLab host bindings
+
+Only the registered default-branch workflow may call `gradlab-host.yml`.
+The administrator checks the exact push CI revision, creates a one-time
+recipient on the managed host and registers its public key, random challenge,
+expiry and run context as `HOST_RECIPIENT` in the tracking project. Use
+Production at the root of each project in `host_scopes.json`. The control and
+cleanup tokens have the same variable name but independent sources.
+
+Give the pinned reader Viewer access to those projects for delivery only.
+Use a fresh dispatch for each attempt. The caller cannot supply a project,
+key, endpoint or recipient. The only output is a run-bound X25519 / HKDF /
+AES-GCM envelope. Relay it through authenticated host transport to the waiting
+recipient. Verify the challenge, deadline, exact schemas and every existing
+binding in memory. An equal destination needs no rewrite. Stop on any drift.
+Remove the registration, ciphertext artifact and project memberships even
+if verification fails. Fallback artifact retention is one day.
