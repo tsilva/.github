@@ -417,7 +417,7 @@
     "digest": "e6f1f1873739ceff76382cec8c03bd972692737dbbac68d9145aee9b3cf3e05c",
     "framework": "vite",
     "layout": "yomiru",
-    "node": "24",
+    "node": "26",
     "operations": [
       "settings",
       "stage",

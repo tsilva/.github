@@ -100,11 +100,11 @@ class FleetDelivery(unittest.TestCase):
         self.assertEqual(policy["optional"], ["VITE_GA_MEASUREMENT_ID"])
         cfg = dict(repository="tsilva/yomiru", vercelProjectName="yomiru", vercelProjectId="prj_1")
 
-        def read(values):
+        def read(values, node="26.x"):
             def request(target, method, path):
                 self.assertEqual((target, method), (cfg, "GET"))
                 if path == "/v9/projects/prj_1":
-                    return dict(name="yomiru", framework="vite", nodeVersion="24.x")
+                    return dict(name="yomiru", framework="vite", nodeVersion=node, rootDirectory=None)
                 if path == "/v10/projects/prj_1/env":
                     return dict(envs=[dict(id=k, key=k, type="encrypted", target=["production"],
                                            visibility="config") for k in values])
@@ -118,6 +118,9 @@ class FleetDelivery(unittest.TestCase):
         both = dict(sentry, VITE_GA_MEASUREMENT_ID="G-ABC123")
         self.assertEqual(read(sentry), sentry)
         self.assertEqual(read(both), both)
+        for node in ("24.x", "unknown", None):
+            with self.assertRaises(ValueError):
+                read(sentry, node)
         for settings in ({}, dict(sentry, VITE_GA_MEASUREMENT_ID="bad"), dict(both, VITE_SENTRY_DSN="bad")):
             with self.assertRaises((ValueError, RuntimeError)):
                 read(settings)
