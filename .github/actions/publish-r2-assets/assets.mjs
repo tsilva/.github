@@ -14,9 +14,15 @@ export function publicReleaseAsset(path, sha256, cdn) {
   return { key, url: `${cdn}/${key}?v=${sha256}` };
 }
 
-// The LLAME worker uses a separately versioned ONNX module. Only the
-// asyncify binary needs an exception to the standard 16 MiB object ceiling.
+// DemoLab imports these recordings from a fixed public GitHub release path.
+// The handoff contains the digest-bound manifest entry, never the large body.
+export function isRecording(repository, {key, contentType}) {
+  return repository === "tsilva/demolab" && contentType === "video/mp4" &&
+    /^site-assets\/[a-f0-9]{64}\/hero\/[a-z0-9-]+\.recordings-\d{4}-\d{2}-\d{2}\.mp4$/.test(key);
+}
+
 export function assetLimit(repository, key, contentType) {
+  if (isRecording(repository, {key, contentType})) return 512_000_000;
   const large = repository === "tsilva/llame" && contentType === "application/wasm" &&
     /^site-assets\/[a-f0-9]{64}\/onnxruntime\/ort-wasm-simd-threaded\.asyncify\.wasm$/.test(key);
   return (large ? 24 : 16) * 1024 * 1024;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { appendFile, lstat, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { assetLimit, immutableCacheControl, publicReleaseAsset, nextAddress, viteAddress, sha256Of } from "./assets.mjs";
+import { assetLimit, isRecording, immutableCacheControl, publicReleaseAsset, nextAddress, viteAddress, sha256Of } from "./assets.mjs";
 import { findMissing, pool, retryRequest, verifyDelivery } from "./delivery.mjs";
 import { projectFor } from "./projects.mjs";
 
@@ -66,6 +66,10 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   // storage check as a supplied file before the first conditional write.
   const omitted = new Set();
   await pool(objects, async (asset) => {
+    if (isRecording(project.repository, asset)) {
+      assert.ok(asset.size > 0, "Empty recording");
+      return;
+    }
     if (incremental === true) {
       try {
         await lstat(join(root, asset.key));
@@ -86,14 +90,15 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   assert.ok(!seen.has(record.key));
   let token, expires = 0;
   const fetchWithRetry = (url, options) => retryRequest(request, url, options);
-  async function send(path, method, contentType, body, digest) {
+  async function send(path, method, contentType, body, digest, importSize) {
     if (Date.now() >= expires) {
       expires = Date.now() + 120_000;
       token = identity(fetchWithRetry, publisher);
     }
     const response = await fetchWithRetry(publisher + "/" + path, {
-      method, body, redirect: "error", signal: AbortSignal.timeout(60_000),
+      method, body, redirect: "error", signal: AbortSignal.timeout(importSize ? 240_000 : 60_000),
       headers: { Authorization: "Bearer " + await token, "Content-Type": contentType,
+        ...(importSize ? { "X-DemoLab-Import-Size": String(importSize) } : {}),
         ...(method === "PUT" && { "X-Asset-SHA256": digest }) },
     });
     assert.ok(method === "POST" ? response.status === 200 : [201, 204].includes(response.status),
@@ -109,6 +114,10 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   if (missing.delete(record.key)) await send(record.key, "PUT", record.contentType, manifest, manifestSha256);
   const uploads = objects.filter((asset) => missing.has(asset.key));
   await pool(uploads, async (asset) => {
+    if (isRecording(project.repository, asset)) {
+      await send(asset.key, "PUT", asset.contentType, null, asset.sha256, asset.size);
+      return;
+    }
     const body = await readAsset(asset.key, asset.size, asset.contentType);
     assert.equal(sha256Of(body), asset.sha256, asset.key);
     await send(asset.key, "PUT", asset.contentType, body, asset.sha256);
