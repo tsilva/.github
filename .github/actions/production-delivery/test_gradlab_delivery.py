@@ -57,7 +57,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_verify_only(self):
         req = self.req|dict(verify_only=True, deploy_required=False)
-        with patch.dict(os.environ, {"GITHUB_SHA":self.sha,"REQUEST":json.dumps(req)},clear=True), \
+        with patch.dict(os.environ, {"GITHUB_SHA":self.sha,"REQUEST":json.dumps(req,indent=2)},clear=True), \
                 patch.object(delivery,"read_keys",return_value={"synthetic":"fixture"}), \
                 patch.object(delivery,"current"),patch.object(delivery.subprocess,"run") as client:
             client.return_value.stdout="verified"

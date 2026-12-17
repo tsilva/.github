@@ -120,7 +120,7 @@ def receipt(req, result):
 def main():
     stage = "request"
     try:
-        req = json.loads(api.required("REQUEST"))
+        req = json.loads(os.environ["REQUEST"])
         validate(req)
         sha = api.required("GITHUB_SHA")
         stage = "identity or fixed source"
