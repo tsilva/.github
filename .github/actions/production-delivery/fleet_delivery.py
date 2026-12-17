@@ -280,6 +280,35 @@ def verify_stage(cfg, policy, deployment, sha, digest):
         subprocess.run(["bash", str(script)], env=env, capture_output=True, check=True, timeout=420)
 
 
+def verified_hint(cfg, row):
+    """An incomplete receipt or unavailable history always means a full handoff."""
+    try:
+        inputs = json.loads(Path(api.required("GITHUB_EVENT_PATH")).read_text())["inputs"]
+        require(inputs.get("full_handoff") in ("false", False))
+        meta = row["meta"]
+        prior, run_id = meta["yomiruReleaseCommit"], meta["prebuiltRun"]
+        require(row["prebuilt"] is True and re.fullmatch("[a-f0-9]{40}", prior)
+                and meta["prebuiltCommit"] == meta["yomiruBuildCommit"] == prior
+                and meta["yomiruReleaseVersion"] == prior[:12] and meta["yomiruBuildMode"] == "prebuilt"
+                and meta["prebuiltRunAttempt"] == meta["prebuiltAttempt"] == "1"
+                and meta["yomiruBuildRun"] == run_id and re.fullmatch("[1-9][0-9]{0,17}", run_id)
+                and re.fullmatch("[a-f0-9]{64}", meta["yomiruPublicManifest"]))
+        pin = api.required("SHARED_DELIVERY_REVISION")
+        workflow = "tsilva/.github/.github/workflows/broker-r2.yml@"
+        run = api.request("GET", api.GITHUB + "/repos/" + cfg["repository"] + "/actions/runs/" + run_id,
+                          api.required("GH_TOKEN"))
+        require(run["repository"]["id"] == run["head_repository"]["id"] == cfg["githubRepositoryId"]
+                and run["id"] == int(run_id) and run["run_attempt"] == 1
+                and run["actor"]["id"] == run["triggering_actor"]["id"] == 26742
+                and run["head_branch"] == "main" and run["head_sha"] == prior and run["path"] == CALLER
+                and run["event"] == "workflow_dispatch" and run["conclusion"] == "success")
+        stages = [item for item in run["referenced_workflows"] if item["path"].startswith(workflow)]
+        require(len(stages) == 1 and stages[0]["path"] == workflow + pin and stages[0]["sha"] == pin)
+        return prior
+    except Exception:
+        return None
+
+
 def inspect_live(cfg, previous, sha):
     require(cfg["repository"] == "tsilva/yomiru")
     row = api.vercel_request(cfg, "GET", "/v13/deployments/" + previous)
@@ -288,6 +317,9 @@ def inspect_live(cfg, previous, sha):
             and not row.get("aliasError") and row["readyState"] == "READY" and row["target"] == "production")
     output("previous", previous)
     if meta.get("yomiruReleaseCommit") != sha:
+        hint = verified_hint(cfg, row)
+        if hint:
+            output("hint", hint)
         output("already", "false")
         return
     require(row["prebuilt"] is True and meta["yomiruBuildMode"] == "prebuilt"

@@ -23,6 +23,37 @@ class FleetDelivery(unittest.TestCase):
         self.cfg = dict(repository="tsilva/demosim", githubRepositoryId=1126848827, vercelProjectId="prj_1")
         self.policy = {"assets": False}
 
+    def test_hint_requires_the_same_successful_owner_stage(self):
+        cfg = dict(repository="tsilva/yomiru", githubRepositoryId=1462854175)
+        repo = {"id": 1462854175}
+        owner = {"id": 26742}
+        event = self.root / "event"
+        pin = "f" * 40
+        stage = dict(path="tsilva/.github/.github/workflows/broker-r2.yml@" + pin, sha=pin)
+        run = dict(repository=repo, head_repository=repo, head_branch="main", head_sha=self.sha,
+                   actor=owner, triggering_actor=owner, id=12, run_attempt=1, path=d.CALLER,
+                   event="workflow_dispatch", conclusion="success", referenced_workflows=[stage])
+        with patch.dict(os.environ, GITHUB_EVENT_PATH=str(event), SHARED_DELIVERY_REVISION=pin,
+                        PUBLIC_MANIFEST=self.digest, GH_TOKEN="synthetic"), patch.object(d.api, "request") as get:
+            tags = d.receipt(self.sha, self.digest, dict(layout="yomiru", assets=True))
+            row = dict(prebuilt=True, meta=tags)
+            event.write_text(json.dumps({"inputs": {"full_handoff": "false"}}))
+            get.return_value = run
+            self.assertEqual(d.verified_hint(cfg, row), self.sha)
+            for change in (dict(head_sha=pin), dict(actor={"id": 1}), dict(run_attempt=2), dict(path="other"),
+                           dict(conclusion="failure"), dict(event="push"), dict(referenced_workflows=[]),
+                           dict(referenced_workflows=[dict(stage, sha=self.sha)])):
+                get.return_value = dict(run, **change)
+                self.assertIsNone(d.verified_hint(cfg, row))
+            get.return_value = run
+            self.assertIsNone(d.verified_hint(cfg, dict(row, meta=dict(tags, prebuiltCommit=pin))))
+            get.side_effect = TimeoutError
+            self.assertIsNone(d.verified_hint(cfg, row))
+            get.reset_mock()
+            event.write_text(json.dumps({"inputs": {"full_handoff": "true"}}))
+            self.assertIsNone(d.verified_hint(cfg, row))
+            get.assert_not_called()
+
     def test_scoped_releases(self):
         for rid, policy in d.RELEASES.items():
             self.assertIn(rid, d.fleet.REGISTRY)
