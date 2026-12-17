@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import os
@@ -93,6 +94,33 @@ class FleetDelivery(unittest.TestCase):
                       [dict(deployments=[row], pagination=dict(count=1))]):
             with patch.object(d.api, "vercel_request", side_effect=pages), self.assertRaises(Exception):
                 d.retention_inventory(cfg, legacy)
+
+    def test_yomiru_allows_absent_analytics_but_checks_present_public_settings(self):
+        policy = d.RELEASES["1462854175"]
+        self.assertEqual(policy["optional"], ["VITE_GA_MEASUREMENT_ID"])
+        cfg = dict(repository="tsilva/yomiru", vercelProjectName="yomiru", vercelProjectId="prj_1")
+
+        def read(values):
+            def request(target, method, path):
+                self.assertEqual((target, method), (cfg, "GET"))
+                if path == "/v9/projects/prj_1":
+                    return dict(name="yomiru", framework="vite", nodeVersion="24.x")
+                if path == "/v10/projects/prj_1/env":
+                    return dict(envs=[dict(id=k, key=k, type="encrypted", target=["production"],
+                                           visibility="config") for k in values])
+                key = path.removeprefix("/v1/projects/prj_1/env/")
+                return dict(key=key, value=values[key])
+
+            with patch.object(d.api, "vercel_request", side_effect=request):
+                return json.loads(base64.b64decode(d.public_settings(cfg, policy)))["public"]
+
+        sentry = dict(VITE_SENTRY_DSN="https://a0@example.invalid/1")
+        both = dict(sentry, VITE_GA_MEASUREMENT_ID="G-ABC123")
+        self.assertEqual(read(sentry), sentry)
+        self.assertEqual(read(both), both)
+        for settings in ({}, dict(sentry, VITE_GA_MEASUREMENT_ID="bad"), dict(both, VITE_SENTRY_DSN="bad")):
+            with self.assertRaises((ValueError, RuntimeError)):
+                read(settings)
 
     def test_scoped_releases(self):
         for rid, policy in d.RELEASES.items():
