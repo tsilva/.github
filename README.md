@@ -27,6 +27,7 @@ production delivery.
 | `production-ci-check.yml` | Verify completed CI for the exact Production commit and run the caller's delivery boundary tests |
 | `production-vercel-project-check.yml` | Verify exact-commit CI and the pinned Vercel destination for callers with no runtime keys to sync |
 | `parity-reader.yml` | [Deliver fixed, verified private inputs](.github/actions/production-delivery/README.md#private-parity-inputs) to the same-run `parity-inputs` action |
+| `gradlab-host.yml` | [Deliver registered host bindings](.github/actions/production-delivery/README.md#gradlab-host-bindings) to a one-time recipient |
 | `gradlab-modal.yml` | [Verify or deploy the registered GradLab evaluator](.github/actions/production-delivery/README.md#gradlab-modal-delivery) on owner dispatch |
 | `cv-sync-publish.yml` | [Verify or publish generated CV data](.github/actions/production-delivery/README.md#cv-data-publication) using only the registered App installation |
 | `automation-import.yml` | [One-time, owner-dispatched environment import](.github/actions/production-delivery/README.md#one-time-automation-import) into an empty dedicated project |

@@ -1,0 +1,41 @@
+{
+  "control": {
+    "project": "fc1b471f-4dcf-4a43-9297-82eadd8938c7",
+    "keys": [
+      "DSTACK_SERVER_ADMIN_TOKEN"
+    ]
+  },
+  "cleanup": {
+    "project": "da71fdc8-a35d-4859-87cc-2b197f366a6e",
+    "keys": [
+      "DSTACK_SERVER_ADMIN_TOKEN",
+      "DSTACK_PROJECT",
+      "GRADLAB_IMAGE_REPOSITORY",
+      "DSTACK_BIN"
+    ]
+  },
+  "tracking": {
+    "project": "ff90b475-ff2c-417d-81e9-be8fefac8cea",
+    "keys": [
+      "MLFLOW_FLASK_SERVER_SECRET_KEY",
+      "MLFLOW_AUTH_CONFIG_PATH",
+      "GRADLAB_MLFLOW_ARTIFACTS_DESTINATION",
+      "MLFLOW_S3_ENDPOINT_URL",
+      "AWS_DEFAULT_REGION",
+      "MLFLOW_BASIC_AUTH_FAIL_CLOSED",
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY"
+    ]
+  },
+  "recovery": {
+    "project": "26a75740-ebf2-4c3e-b6b9-c78b2ca21f83",
+    "keys": [
+      "GRADLAB_MLFLOW_READER_UPSTREAM",
+      "GRADLAB_MLFLOW_READER_USERNAME",
+      "GRADLAB_MLFLOW_READER_PASSWORD",
+      "MLFLOW_READER_RECOVERY",
+      "MLFLOW_WRITER_RECOVERY",
+      "MLFLOW_ADMIN_RECOVERY"
+    ]
+  }
+}
