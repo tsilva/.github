@@ -70,7 +70,8 @@ async function drain(tasks) {
 }
 // One extra anonymous HTTP/1.1 connection stays open across the evidence
 // wait. Browsers can silently route consecutive navigations to different PoPs.
-const wire=site.framework==="static" ? wireReader() : undefined;
+const wire=site.framework==="static" || (mode==="after" && config==="tsilva/llame")
+  ? wireReader(site) : undefined;
 try {
 await browserCheck(async (read,session)=>{
   const observers={};
@@ -88,7 +89,7 @@ await browserCheck(async (read,session)=>{
       mode==="after"?replacement(observers[url],url,expected,site.ttl):
         warm(read,url,expected).then(current=>({current})),
       mode==="before"?0:variants(read,url,site.framework),
-      mode!=="before" && wire ? wireVariants(url) : undefined
+      mode!=="before" && site.framework==="static" ? wireVariants(url) : undefined
     ]);
     records[url]=now;
     summary("- "+url+" "+now.pop+" HIT "+now.release+" (Age "+now.age+"s), browser revalidation"+

@@ -224,6 +224,15 @@ must reference the immutable worker module, which in turn must reference
 the exact runtime pair. Keep the module loader on the document origin,
 preserve CORS and test a worker startup before accepting a rollout.
 
+Before enrolling LLAME, update the existing callers' cache contract pins.
+Extend the failed-asset response rule to include `assets-llame.tsilva.eu`
+alongside the two existing hosts. Keep `/site-assets/`, status 400 and
+above, and `no-store`. Verify two reads of a unique missing asset bypass
+the cache. Check the release manifest separately. The LLAME replacement
+check keeps a second HTTPS connection alongside the browser observers,
+so a routing change can still produce a same-location HIT pair. A fresh
+browser HIT remains mandatory.
+
 For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
 Production promotion. Authorize the exact purge workflow revision in
 Infisical first. Only the anonymous canonical homepage is eligible for
