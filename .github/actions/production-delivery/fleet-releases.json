@@ -414,7 +414,7 @@
   },
   "1462854175": {
     "assets": true,
-    "digest": "391c43d10df30006192d1fee09f9d41044cde6a5555ff2ada1169f66bd0440f5",
+    "digest": "dccbedf502d1fcab6ce895a4ed64b41d9a66b8cbf107973767f88e365a08c487",
     "framework": "vite",
     "layout": "yomiru",
     "node": "24",

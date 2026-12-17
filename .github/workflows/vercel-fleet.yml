@@ -25,6 +25,8 @@ on:
         value: ${{ jobs.broker.outputs.previous }}
       deployment:
         value: ${{ jobs.broker.outputs.deployment }}
+      hint:
+        value: ${{ jobs.broker.outputs.hint }}
       already:
         value: ${{ jobs.broker.outputs.already }}
       version:
@@ -56,6 +58,7 @@ jobs:
       settings: ${{ steps.delivery.outputs.settings }}
       previous: ${{ steps.delivery.outputs.previous }}
       deployment: ${{ steps.delivery.outputs.deployment }}
+      hint: ${{ steps.delivery.outputs.hint }}
       already: ${{ steps.delivery.outputs.already }}
       version: ${{ steps.delivery.outputs.version }}
       manifest: ${{ steps.delivery.outputs.manifest }}
