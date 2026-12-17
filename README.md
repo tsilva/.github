@@ -281,10 +281,14 @@ Allow incremental handoff only on the first automatic attempt. Use the
 verified hosted Node 26 installation when available and pinned setup otherwise.
 
 Use the registered `static` verifier with the shared browser, pinned
-homepage purge, warm cache contract and separate daily Lighthouse workflow.
-Review all caller pins before changing the shared rules. Extend the bypass first, prove the targeted purge, then
-add the homepage to anonymous eligibility. Other expression changes fail
-closed. Keep direct download links working and verify archive checksums,
+hostname purge, warm cache contract and separate daily Lighthouse workflow.
+Pin `cache-contract.yml` and `refresh-demolab.yml` to the same reviewed
+revision. Authorize the exact purge workflow revision in the OIDC trust.
+After promotion, purge only `demolab.tsilva.eu` to cover the homepage and
+all current or removed demo pages. The R2 hostname stays warm. DemoLab
+checks the published catalog against the live pages after each release.
+Other callers accept the previous anonymous page expression during rollout
+because only DemoLab eligibility changes. Update their pins first. Keep direct download links working and verify archive checksums,
 media ranges and filenames on the public CDN.
 
 On the shared homepage rule compare the excluded header names using

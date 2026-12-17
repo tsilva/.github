@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import sites from "./cache-sites.json" with {type:"json"};
 import hashes from "./cache-expressions.json" with {type:"json"};
-import {cvRefresh,localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
+import {cvRefresh,demoRefresh,localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
 import {registered,transition,inspectHTML,bypass,warm} from "./edge.mjs";
 const site=sites.scummweb;
 const env={GITHUB_REPOSITORY:"tsilva/scummweb",GITHUB_REPOSITORY_ID:site.id,GITHUB_RUN_ID:"7",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:"abc"};
@@ -160,9 +160,29 @@ test("Riftburn requires the owner-only purge",()=>{
   assert.throws(()=>coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge.replace("riftburn.tsilva.eu","example.test")));
 });
 
+test("only other sites accept the prior rule during the DemoLab rollout",()=>{
+  const prior=example();
+  prior.request[4].hash="c5bcadaef3c4d3a08ca5cf8ab7a3cd038e1ca72b3eade8c1d1ac81c4dad53b67";
+  for(const [name,registeredSite] of Object.entries(sites)) {
+    if(name==="demolab")assert.throws(()=>checkPolicy(registeredSite,prior));
+    else checkPolicy(registeredSite,prior);
+  }
+  prior.request[4].active=false;
+  assert.throws(()=>checkPolicy(site,prior));
+});
+
 test("DemoLab requires fixed purge targets and isolated credentials",()=>{
   const purge=readFileSync(new URL("../../workflows/refresh-demolab.yml",import.meta.url),"utf8");
-  coverage(sites.demolab,"uses: "+sites.demolab.purge,purge);
+  const revision="a".repeat(40);
+  const caller=["cache-contract","refresh-demolab"].map(name=>
+    "    uses: tsilva/.github/.github/workflows/"+name+".yml@"+revision).join("\n");
+  const resolved=demoRefresh(sites.demolab,caller);
+  assert.throws(()=>demoRefresh(sites.demolab,caller.replace(revision,"b".repeat(40))));
+  assert.throws(()=>demoRefresh(sites.demolab,caller.split("\n")[0]));
+  coverage(resolved,caller,purge);
+  for(const changed of [purge.replace("demolab.tsilva.eu","assets-demolab.tsilva.eu"),
+    purge.replace("{ hosts }","{ files }"),purge.replace("{ hosts }","{ purge_everything: true }")])
+    assert.throws(()=>coverage(resolved,caller,changed));
   assert.doesNotMatch(purge,/actions\/checkout|\buses:|inputs\.|purge_everything|CLOUDFLARE_CACHE_RULES_READ_TOKEN/);
   assert.match(purge,/github.repository_id == '1497743468'/);
   assert.match(purge,/\.run_attempt == \$attempt/);

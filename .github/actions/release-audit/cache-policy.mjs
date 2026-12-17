@@ -7,6 +7,9 @@ import {registered} from "./edge.mjs";
 
 // Match the complete ordered policy. A partial rollout must not authorize
 // promotion, even when the public hostname currently under test works.
+// Only DemoLab eligibility differs between these reviewed expressions.
+// Other sites can update their pinned verifier before the zone changes.
+const beforeDemoPages = "c5bcadaef3c4d3a08ca5cf8ab7a3cd038e1ca72b3eade8c1d1ac81c4dad53b67";
 const byOrigin = {cache:true, edge:"bypass_by_default"};
 const requestSettings = [
   {...byOrigin, browser:"respect_origin"}, // Public versioned assets
@@ -24,7 +27,9 @@ export function checkPolicy(site, policy) {
   for(const phase of ["request","response"]){
     assert.equal(policy[phase].length,hashes[phase].length,"Unexpected "+phase+" rule count");
     for(const [index,rule] of policy[phase].entries()){
-      assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
+      const compatible = site.id !== "1497743468" && phase === "request" && index === 4 &&
+        rule.hash === beforeDemoPages;
+      if (!compatible) assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
       assert.equal(rule.active,true,phase+" rule disabled at "+(index+1));
     }
   }
@@ -70,10 +75,23 @@ export function cvRefresh(site, caller) {
   return {...site, purge:site.purge.replace("@same-revision","@"+pins["refresh-cv"])};
 }
 
+export function demoRefresh(site, caller) {
+  assert.equal(site.id,"1497743468");
+  const refs = [...caller.matchAll(/^ +uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|refresh-demolab)\.yml@([0-9a-f]{40}) *$/gm)];
+  assert.deepEqual(refs.map(m=>m[1]).sort(),["cache-contract","refresh-demolab"]);
+  assert.equal(refs[0][2],refs[1][2],"Mixed DemoLab purge and cache revisions");
+  return {...site, purge:site.purge.replace("@same-revision","@"+refs[0][2])};
+}
+
 export function coverage(site, source, purgeSource) {
   assert(source.includes("uses: "+site.purge),"Required immutable purge workflow missing");
   const urls=site.routes.map(route=>"https://"+site.host+route);
-  if(site.purge.includes("/refresh-next.yml@")){
+  if(site.id==="1497743468"){
+    assert.equal(site.host,"demolab.tsilva.eu");
+    assert(purgeSource.includes('const hosts = ["demolab.tsilva.eu"];'),"Invalid DemoLab purge scope");
+    assert(purgeSource.includes("await request(endpoint, secret.secretValue, { hosts });"));
+    assert(!purgeSource.includes("const files ="));
+  } else if(site.purge.includes("/refresh-next.yml@")){
     const name=site.host.split(".")[0];
     assert(purgeSource.includes('["'+site.id+'", "'+name+'"]'));
     assert(purgeSource.includes('const files = ["https://" + site + ".tsilva.eu/"];'));

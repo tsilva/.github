@@ -40,7 +40,7 @@ jobs:
             sleep "$n"
           done
           exit 1
-      - name: Purge only the public HTML URLs after verified promotion
+      - name: Purge only the DemoLab hostname after verified promotion
         shell: bash
         run: |
           node --input-type=module <<'JS'
@@ -49,7 +49,7 @@ jobs:
           const projectId = "e6ce4a5d-3d47-4598-91b5-9c7b127202cd";
           const key = "CLOUDFLARE_CACHE_PURGE_TOKEN";
           const zone = "524c77bba4357898cc6ad2d6eed44027";
-          const files = ["https://demolab.tsilva.eu/"];
+          const hosts = ["demolab.tsilva.eu"];
           const env = process.env;
           let step = "GitHub OIDC";
           async function request(url, token, body) {
@@ -94,7 +94,7 @@ jobs:
             const endpoint = "https://api.cloudflare.com/client/v4/zones/" + zone + "/purge_cache";
             for (let attempt = 1; ; attempt++) {
               try {
-                const reply = await request(endpoint, secret.secretValue, { files });
+                const reply = await request(endpoint, secret.secretValue, { hosts });
                 if (reply.success !== true) throw Error();
                 break;
               } catch {
@@ -102,10 +102,10 @@ jobs:
                 await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
               }
             }
-            console.log("Cloudflare accepted the purge for " + files.join(", "));
+            console.log("Cloudflare accepted the purge for " + hosts.join(", "));
           } catch {
             // Provider error bodies and authentication material must never reach logs.
-            console.error("::error::Already promoted. " + step + " failed. Refresh the public homepage before verifying.");
+            console.error("::error::Already promoted. " + step + " failed. Purge the DemoLab hostname before verifying.");
             process.exitCode = 1;
           }
           JS
