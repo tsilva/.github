@@ -8,7 +8,7 @@ export async function waitForSync(env, request = fetch, pause = sleep) {
   const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt, GITHUB_SHA: sha, GH_TOKEN: token } = env;
   const repo = env.GITHUB_REPOSITORY;
   const next = new Map([
-    ["tsilva/aigrounds","1176162073"], ["tsilva/modelarchviz","1253290016"],
+    ["tsilva/aigrounds","1176162073"], ["tsilva/llame","1174573273"], ["tsilva/modelarchviz","1253290016"],
     ["tsilva/curriculum-vitae","751968666"],
   ]);
   const registered = next.has(repo) && next.get(repo) === env.GITHUB_REPOSITORY_ID &&

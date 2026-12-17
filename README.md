@@ -143,7 +143,7 @@ different promotion stops the check.
 ### Registered Next.js releases and CV caching
 
 Pin `next-release.yml` to a reviewed commit after exact-commit CI, secret
-scanning and runtime synchronization. AIGrounds and ModelArchViz pass
+scanning and runtime synchronization. AIGrounds, ModelArchViz and LLAME pass
 `project_id`, `project_name`, `production_domains`, `public_environment`,
 `promote` and the existing Vercel secret. A staging run leaves aliases alone.
 The build sets `NEXT_R2=true`, seals maps before extracting static assets,
@@ -155,7 +155,7 @@ all bytes. A cache hit never replaces authenticated object checks. Retry with a 
 if a previously stored file is missing. Both paths verify all required
 objects, public responses and the trusted Sentry upload before promotion.
 
-For AIGrounds, ModelArchViz and the CV, run a main-push CI job named
+For AIGrounds, ModelArchViz, LLAME and the CV, run a main-push CI job named
 `Production snapshot` with `secret-scanning.yml` and `current_files: true`.
 Call `release-eligibility.yml` as `eligibility` on successful exact main CI
 or manual delivery. Require successful completion and the `publish` output.
@@ -184,7 +184,7 @@ Keep every manifest and asset required for rollback and existing sessions.
 A challenged public check needs an independent owner verification of
 the same release and digest after storage succeeds.
 
-For these two sites, run the following once from a reviewed shared checkout
+For each Next.js asset publisher, run the following once from a reviewed shared checkout
 as the owner during an active release. Use the project slug, Production
 delivery run ID and full main commit SHA.
 
@@ -208,6 +208,17 @@ for the matching purge. Enable anonymous HTML caching only after a successful
 purge. Use a 24-hour Cloudflare lifetime, browser revalidation and the same
 single-URL invalidation and live checks on rollback. Check a previously
 warm entry before expiry, the new release and a subsequent HIT.
+
+LLAME uses the same Next.js release inputs with its own pinned
+`refresh-llame.yml` and reader. Publish compatibility pins to existing
+callers first. Extend the existing application bypass, verify a homepage
+purge with caching still disabled, then include LLAME in the existing
+anonymous homepage rule and enable the cache gate. Only the exact
+`/onnxruntime/ort-wasm-simd-threaded.asyncify.wasm` binary in LLAME's
+digest namespace can exceed 16 MiB, up to 24 MiB. The exported application
+must reference the immutable worker module, which in turn must reference
+the exact runtime pair. Keep the module loader on the document origin,
+preserve CORS and test a worker startup before accepting a rollout.
 
 For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
 Production promotion. Authorize the exact purge workflow revision in

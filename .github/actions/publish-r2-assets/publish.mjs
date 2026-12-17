@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { appendFile, lstat, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { immutableCacheControl, publicReleaseAsset, nextAddress, viteAddress, sha256Of } from "./assets.mjs";
+import { assetLimit, immutableCacheControl, publicReleaseAsset, nextAddress, viteAddress, sha256Of } from "./assets.mjs";
 import { findMissing, pool, retryRequest, verifyDelivery } from "./delivery.mjs";
 import { projectFor } from "./projects.mjs";
 
@@ -40,10 +40,10 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   const started = Date.now();
   const root = await realpath(directory);
   // Local artifact only. Bound the file before reading and reject links in any path component.
-  async function readAsset(key, size) {
+  async function readAsset(key, size, contentType) {
     const file = join(root, key);
     const [stat, resolved] = await Promise.all([lstat(file), realpath(file)]);
-    assert.ok(stat.isFile() && stat.size <= 16 * 1024 * 1024 &&
+    assert.ok(stat.isFile() && stat.size <= assetLimit(project.repository, key, contentType) &&
       (size === undefined || stat.size === size) && resolved === file, "Invalid release file: " + key);
     return readFile(file);
   }
@@ -58,7 +58,7 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   for (const asset of objects) {
     validateAddress(asset, project);
     assert.ok(!seen.has(asset.key) && Number.isSafeInteger(asset.size) &&
-      asset.size >= 0 && asset.size <= 16 * 1024 * 1024, "Invalid size or duplicate release asset");
+      asset.size >= 0 && asset.size <= assetLimit(project.repository, asset.key, asset.contentType), "Invalid size or duplicate release asset");
     assert.equal(asset.cacheControl, immutableCacheControl);
     seen.add(asset.key);
   }
@@ -75,7 +75,7 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
         return;
       }
     }
-    const body = await readAsset(asset.key, asset.size);
+    const body = await readAsset(asset.key, asset.size, asset.contentType);
     assert.equal(body.byteLength, asset.size, asset.key);
     assert.equal(sha256Of(body), asset.sha256, asset.key);
   }, 8);
@@ -109,7 +109,7 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   if (missing.delete(record.key)) await send(record.key, "PUT", record.contentType, manifest, manifestSha256);
   const uploads = objects.filter((asset) => missing.has(asset.key));
   await pool(uploads, async (asset) => {
-    const body = await readAsset(asset.key, asset.size);
+    const body = await readAsset(asset.key, asset.size, asset.contentType);
     assert.equal(sha256Of(body), asset.sha256, asset.key);
     await send(asset.key, "PUT", asset.contentType, body, asset.sha256);
   });

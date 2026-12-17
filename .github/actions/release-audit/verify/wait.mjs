@@ -7,7 +7,8 @@ import { promisify } from "node:util";
 const cv = process.env.GITHUB_REPOSITORY === "tsilva/curriculum-vitae";
 const uncachedNext = new Map([["tsilva/aigrounds","1176162073"],["tsilva/modelarchviz","1253290016"]]);
 const promotion = cv ? "Production / publish / promote" : "publish / promote";
-const purge = cv ? "refresh / purge" : "publish / refresh-pages / purge";
+const purge = cv ? "refresh / purge" :
+  process.env.GITHUB_REPOSITORY === "tsilva/llame" ? "publish / refresh-llame / purge" : "publish / refresh-pages / purge";
 
 function completed(jobs, name, run, attempt, sha) {
   const found = jobs.filter(job => job.name === name);

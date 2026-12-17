@@ -129,9 +129,9 @@ test("only the unexpired HIT at the observed location proves replacement",async(
 
 test("only previously enrolled sites may use the prior homepage expression",()=>{
   const previous=example();
-  previous.request[9].hash=hashes.beforeDemoLab[1];
+  previous.request[9].hash=hashes.beforeLLAME[1];
   for(const s of Object.values(sites)) {
-    if(s===sites.demolab)assert.throws(()=>checkPolicy(s,previous));
+    if(s===sites.llame)assert.throws(()=>checkPolicy(s,previous));
     else checkPolicy(s,previous);
   }
   previous.request[9].hash="unreviewed";
@@ -152,8 +152,7 @@ test("DemoLab requires both rules, fixed purge targets and isolated credentials"
   for(const s of Object.values(sites))assert.throws(()=>checkPolicy(s,old));
   old.request[9].hash=hashes.beforeDemoLab[1];
   for(const s of Object.values(sites)){
-    if(s===sites.demolab)assert.throws(()=>checkPolicy(s,old));
-    else checkPolicy(s,old);
+    assert.throws(()=>checkPolicy(s,old));
   }
   const purge=readFileSync(new URL("../../workflows/refresh-demolab.yml",import.meta.url),"utf8");
   coverage(sites.demolab,"uses: "+sites.demolab.purge,purge);
@@ -163,15 +162,26 @@ test("DemoLab requires both rules, fixed purge targets and isolated credentials"
   assert.match(purge,/\.conclusion == "success"/);
 });
 
-test("the header transition admits only the reviewed rule, with the current bypass",()=>{
+test("LLAME requires the bypass before eligibility and its own fixed purge",()=>{
   const p=example();
   p.request[9].hash=hashes.beforeHeaderCase;
+  for(const s of Object.values(sites))assert.throws(()=>checkPolicy(s,p));
+  p.request[9].hash=hashes.beforeLLAME[1];
+  p.request[8].hash=hashes.beforeLLAME[0];
   for(const s of Object.values(sites)){
-    if(s===sites.demolab)assert.throws(()=>checkPolicy(s,p));
+    if(s===sites.llame)assert.throws(()=>checkPolicy(s,p));
     else checkPolicy(s,p);
   }
-  p.request[8].hash=hashes.beforeDemoLab[0];
+  p.request[9].hash=hashes.request[9];
   for(const s of Object.values(sites))assert.throws(()=>checkPolicy(s,p));
+  const read=name=>readFileSync(new URL("../../workflows/"+name+".yml",import.meta.url),"utf8");
+  const purge=read("refresh-llame");
+  coverage(sites.llame,read("next-release"),purge);
+  assert.throws(()=>coverage(sites.llame,read("next-release"),read("refresh-demolab")));
+  assert.doesNotMatch(purge,/actions\/checkout|\buses:|inputs\.|purge_everything|CLOUDFLARE_CACHE_RULES_READ_TOKEN/);
+  assert.match(purge,/github.repository_id == '1174573273'/);
+  assert.match(purge,/\.run_attempt == \$attempt/);
+  assert.match(purge,/\.conclusion == "success"/);
 });
 
 test("mixed-case requests must bypass on the wire and failed responses close their connections",async()=>{

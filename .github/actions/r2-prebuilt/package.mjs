@@ -6,6 +6,21 @@ import { externalizeNext } from "./externalize-next.mjs";
 
 import { externalizePublic } from "./public-files.mjs";
 
+export async function checkInference(directory, objects) {
+  const worker = objects.find(asset => asset.key.endsWith("/llame-inference/worker.js"));
+  assert.ok(worker, "Missing LLAME inference module");
+  const source = await readFile(join(directory, worker.key), "utf8");
+  for (const ext of ["mjs", "wasm"]) {
+    const runtime = objects.find(asset => asset.key.endsWith("/onnxruntime/ort-wasm-simd-threaded.asyncify." + ext));
+    assert.ok(runtime && source.includes(runtime.url), "Unpinned ONNX dependency: " + ext);
+  }
+  for (const asset of objects) {
+    if (asset.key.startsWith("site-assets/next/") && asset.key.endsWith(".js") &&
+        (await readFile(join(directory, asset.key), "utf8")).includes(worker.url)) return;
+  }
+  throw Error("The application does not reference the published inference module");
+}
+
 export async function packageNext(output, directory, env) {
   const project = projectFor(env);
   const registry = JSON.parse(await readFile(new URL("projects.json", import.meta.url)));
@@ -19,11 +34,12 @@ export async function packageNext(output, directory, env) {
   assert.ok(Array.isArray(plan.objects) && (plan.objects.length || !policy.runtime), "Missing base manifest");
   await mkdir(directory, { recursive: true });
   const next = await externalizeNext(output, directory, { ...project, entry: policy.entry });
-  if (["aigrounds", "modelarchviz"].includes(policy.project)) {
+  if (["aigrounds", "modelarchviz", "llame"].includes(policy.project)) {
     assert.equal(plan.objects.length, 0);
     plan.objects.push(...await externalizePublic(output, directory, project));
   }
   plan.objects.push(...next);
+  if (policy.project === "llame") await checkInference(directory, plan.objects);
   assert.equal(new Set(plan.objects.map(file => file.key)).size, plan.objects.length, "Duplicate file");
   await writeFile(path, JSON.stringify(plan, null, 2) + "\n");
   console.log("Published Next asset plan", next.length, "files", next.reduce((n, file) => n + file.size, 0), "bytes");

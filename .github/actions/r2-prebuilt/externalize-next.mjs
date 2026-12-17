@@ -21,14 +21,14 @@ export async function externalizeNext(output, directory, project) {
     assert.ok(dir.isDirectory(), "Unexpected Next asset directory entry: " + dir.name);
     for (const entry of await readdir(join(base, dir.name), { withFileTypes: true })) {
       const name = dir.name + "/" + entry.name;
-      assert.ok(entry.isFile() && nextType(prefix + name), "Unexpected Next asset: " + name);
+      assert.ok(entry.isFile() && nextType(prefix + name, project.repository === "tsilva/llame"), "Unexpected Next asset: " + name);
       names.push(name);
     }
   }
   const files = new Map();
   // Fonts first. The same bytes must keep the same browser URL across builds.
   for (const name of names.sort()) {
-    if (!name.endsWith(".woff2")) continue;
+    if (!/\.(?:woff2?|ttf)$/.test(name)) continue;
     await stage(name, await readFile(join(base, name)));
   }
   async function stage(name, bytes) {
@@ -47,7 +47,7 @@ export async function externalizeNext(output, directory, project) {
     if (files.has(name)) continue;
     let bytes = await readFile(join(base, name));
     if (name.endsWith(".css")) {
-      bytes = Buffer.from(bytes.toString().replace(/url\(([^)]*\.woff2[^)]*)\)/g, (_, url) => {
+      bytes = Buffer.from(bytes.toString().replace(/url\(([^)]*\.(?:woff2?|ttf)[^)]*)\)/g, (_, url) => {
         const [font, query] = url.split("?");
         const target = font.slice(3);
         assert.ok(font.startsWith("../media/") && files.has(target) &&

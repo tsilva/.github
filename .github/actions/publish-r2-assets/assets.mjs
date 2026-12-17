@@ -14,16 +14,28 @@ export function publicReleaseAsset(path, sha256, cdn) {
   return { key, url: `${cdn}/${key}?v=${sha256}` };
 }
 
-export function nextType(key) {
+// The LLAME worker uses a separately versioned ONNX module. Only the
+// asyncify binary needs an exception to the standard 16 MiB object ceiling.
+export function assetLimit(repository, key, contentType) {
+  const large = repository === "tsilva/llame" && contentType === "application/wasm" &&
+    /^site-assets\/[a-f0-9]{64}\/onnxruntime\/ort-wasm-simd-threaded\.asyncify\.wasm$/.test(key);
+  return (large ? 24 : 16) * 1024 * 1024;
+}
+
+export function nextType(key, llame = false) {
+  if (llame) {
+    const font = /^site-assets\/next\/_next\/static\/media\/KaTeX_[\w-]{3,48}\.[\w-]{8,60}\.(woff2?|ttf)$/.exec(key);
+    if (font) return "font/" + font[1];
+  }
   if (!/^site-assets\/next\/_next\/static\/(?:chunks\/[\w-]{8,100}\.(?:js|css)|media\/[a-f0-9]{16}-s(?:\.p)?\.[\w-]{8,60}\.woff2|[\w-]{8,80}\/_(?:buildManifest|clientMiddlewareManifest|ssgManifest)\.js)$/.test(key)) return null;
   return key.endsWith(".woff2") ? "font/woff2" : key.endsWith(".css") ? "text/css" : "text/javascript";
 }
 
-export function nextAddress(key, sha256, { deploymentId, cdn, allowNext }) {
-  const contentType = allowNext && nextType(key);
+export function nextAddress(key, sha256, { deploymentId, cdn, allowNext, repository }) {
+  const contentType = allowNext && nextType(key, repository === "tsilva/llame");
   assert.ok(contentType && /^[a-f0-9]{64}$/.test(sha256), "Invalid Next asset");
   assert.match(deploymentId, /^gha-\d+-\d+$/);
-  const query = contentType === "font/woff2" ? "v=" + sha256 : "dpl=" + deploymentId;
+  const query = contentType.startsWith("font/") ? "v=" + sha256 : "dpl=" + deploymentId;
   return { key, url: cdn + "/" + key + "?" + query, contentType };
 }
 
