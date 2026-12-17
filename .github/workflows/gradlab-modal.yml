@@ -1,0 +1,132 @@
+name: Trusted GradLab Modal delivery
+on:
+  workflow_call:
+    inputs:
+      runtime_image_ref:
+        description: Immutable docker:ghcr.io/...@sha256:... train/eval runtime
+        required: false
+        type: string
+      source_sha:
+        description: Exact pushed source revision mapped to the runtime
+        required: false
+        type: string
+      runtime_input_sha256:
+        description: Content-addressed train/eval runtime input identity
+        required: false
+        type: string
+      runtime_build_source_sha:
+        description: Source revision that originally built this runtime image
+        required: false
+        type: string
+      deploy_required:
+        description: Deploy a new digest-specific app before probing it
+        required: false
+        type: boolean
+      protected_modal_apps_json:
+        description: Nonterminal Run evaluator apps that lifecycle cleanup must preserve
+        required: false
+        default: "[]"
+        type: string
+      cleanup_authorized:
+        description: Allow lifecycle-safe retirement of idle GradLab evaluator apps
+        required: false
+        default: false
+        type: boolean
+      verify_only:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deliver:
+    if: >-
+      github.repository_owner_id == '26742' && github.repository_id == '1265171001' &&
+      github.repository == 'tsilva/gradlab' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && github.actor_id == '26742' &&
+      github.triggering_actor == 'tsilva' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      receipt: ${{ steps.deploy.outputs.receipt }}
+    steps:
+      - name: Resolve the trusted workflow revision from GitHub OIDC
+        id: trust
+        shell: python3 {0}
+        run: |
+          import base64, json, os, re, urllib.parse, urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  raise RuntimeError("OIDC redirect rejected")
+          try:
+              url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+              parsed = urllib.parse.urlsplit(url)
+              assert parsed.scheme == "https" and parsed.hostname.endswith(".actions.githubusercontent.com")
+              url += ("&" if parsed.query else "?") + urllib.parse.urlencode({"audience": "https://app.infisical.com"})
+              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
+                  token = json.load(response)["value"]
+              part = token.split(".")[1]
+              claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+              match = re.fullmatch(r"tsilva/\.github/\.github/workflows/gradlab-modal\.yml@([0-9a-f]{40})", claims["job_workflow_ref"])
+              assert match and claims["repository_owner_id"] == "26742"
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  output.write("revision=" + match[1] + "\n")
+          except Exception:
+              raise SystemExit("Cannot resolve the pinned trusted workflow; no credentials requested.") from None
+
+      - name: Check out only the trusted delivery implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tsilva/.github
+          ref: ${{ steps.trust.outputs.revision }}
+          path: trusted-delivery
+          persist-credentials: false
+          sparse-checkout: .github/actions/production-delivery
+
+      - name: Set up locked client installer
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e
+        with:
+          version: "0.11.13"
+          enable-cache: false
+      - name: Install only reviewed wheels for the separate Modal client
+        working-directory: trusted-delivery/.github/actions/production-delivery/gradlab
+        env:
+          UV_PYTHON_INSTALL_DIR: /tmp/gradlab-host-python
+        run: |
+          set -euo pipefail
+          uv venv --python 3.14 /tmp/gradlab-modal-client
+          uv pip install --python /tmp/gradlab-modal-client/bin/python --only-binary=:all: --no-cache \
+            --exclude-newer '24 hours' --require-hashes --no-deps -r requirements.txt
+          uv pip check --python /tmp/gradlab-modal-client/bin/python
+          install -m 0644 adapter.py evaluator.py retirement.py /tmp/gradlab-modal-client/
+          chmod -R a+rX /tmp/gradlab-modal-client
+          if test -d /tmp/gradlab-host-python; then chmod -R a+rX /tmp/gradlab-host-python; fi
+          sudo -n -u nobody -- /usr/bin/env -i PATH=/usr/bin:/bin HOME=/nonexistent /tmp/gradlab-modal-client/bin/python -I -B -c "import modal"
+      - name: Verify the caller and run only the selected Modal operation
+        id: deploy
+        run: python3 -B trusted-delivery/.github/actions/production-delivery/gradlab_delivery.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARED_DELIVERY_REVISION: ${{ steps.trust.outputs.revision }}
+          REQUEST: ${{ toJSON(inputs) }}
+
+  receipt:
+    if: ${{ !inputs.verify_only }}
+    needs: deliver
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Write the validated public receipt
+        env:
+          RECEIPT: ${{ needs.deliver.outputs.receipt }}
+        run: |
+          test -n "$RECEIPT"
+          printf '%s\n' "$RECEIPT" > gradlab-modal-eval-readiness.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gradlab-modal-eval-readiness
+          path: gradlab-modal-eval-readiness.json
+          if-no-files-found: error
