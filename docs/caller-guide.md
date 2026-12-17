@@ -564,7 +564,12 @@ The build job stages only public bytes. Upload one artifact containing
 artifact ID and the SHA-256 of the original manifest bytes. The JSON has one
 `objects` array of up to 1,024 entries. Each entry has exactly `key`, `url`,
 `sha256`, `size`, `contentType` and `cacheControl`. Use lowercase SHA-256 hex,
-at most 16 MiB per object, and `public, max-age=31536000, immutable`.
+the default 16 MiB object ceiling, and `public, max-age=31536000, immutable`.
+DemoLab may declare `hero/<slug>.recordings-YYYY-MM-DD.mp4` objects up to
+512,000,000 bytes as manifest-only inputs. Its authenticated Worker streams
+`<slug>.mp4` from the matching public DemoLab release into a create-only R2
+write with the expected size and SHA-256. Deploy the compatible Worker before
+pinning the updated handoff and publisher. Ordinary uploads retain their limits.
 Use `site-assets/<sha256>/<path>` with a matching `?v=<sha256>` on the registered
 CDN. Projects approved for Next.js can also use the validated native keys
 and deployment queries in [assets.mjs](../.github/actions/publish-r2-assets/assets.mjs).

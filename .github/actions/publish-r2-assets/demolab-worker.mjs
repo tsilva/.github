@@ -2,6 +2,8 @@ const issuer = "https://token.actions.githubusercontent.com";
 const audience = "https://demolab-site-asset-publisher.eng-tiago-silva.workers.dev";
 const immutable = "public, max-age=31536000, immutable";
 const limit = 16 * 1024 * 1024;
+const recordingLimit = 512_000_000;
+const recording = /^site-assets\/([a-f0-9]{64})\/hero\/([a-z0-9-]+)\.(recordings-\d{4}-\d{2}-\d{2})\.mp4$/;
 const pathPattern = /^\/site-assets\/([a-f0-9]{64})\/([A-Za-z0-9._/-]+)$/;
 
 function decode(value) {
@@ -104,7 +106,7 @@ async function checkBatch(request, bucket) {
   if (!Array.isArray(items) || !items.length || items.length > 32 ||
       items.some((item) => typeof item?.key !== "string" || !expectedHash(item.key, item.contentType, item.sha256) ||
         typeof item.contentType !== "string" || !Number.isSafeInteger(item.size) ||
-        item.size < 0 || item.size > limit)) return respond(400);
+        item.size < 0 || item.size > (recording.test(item.key) ? recordingLimit : limit))) return respond(400);
   const missing = [];
   for (let i = 0; i < items.length; i += 5) {
     const group = items.slice(i, i + 5);
@@ -118,7 +120,40 @@ async function checkBatch(request, bucket) {
   return Response.json({ checked: items.length, missing }, { headers: { "Cache-Control": "no-store" } });
 }
 
-export async function serve(request, bucket, authorize = authorized) {
+// Never forward the publisher token or accept an arbitrary source URL.
+// Follow only GitHub's release redirect for this exact public repository.
+async function importRecording(bucket, key, match, size, read) {
+  const [, digest, slug, tag] = match;
+  const options = {redirect: "manual", headers: {"User-Agent": "DemoLab-Publisher", "Accept-Encoding": "identity"}};
+  const source = "https://github.com/tsilva/demolab/releases/download/" + tag + "/" + slug + ".mp4";
+  try {
+    const redirect = await read(source, options);
+    await redirect.body?.cancel();
+    if (redirect.status !== 302 || !redirect.headers.has("Location")) return respond(502);
+    const url = new URL(redirect.headers.get("Location"));
+    if (url.origin !== "https://release-assets.githubusercontent.com" || url.username || url.password ||
+        !/^\/github-production-release-asset\/1497743468\/[a-f0-9-]+$/.test(url.pathname)) return respond(502);
+    const file = await read(url.href, options);
+    if (file.status !== 200 || !file.body || (file.headers.get("Content-Encoding") || "identity") !== "identity" ||
+        (file.headers.has("Content-Length") && file.headers.get("Content-Length") !== String(size))) {
+      await file.body?.cancel();
+      return respond(502);
+    }
+    // R2 validates the streamed bytes against the key's SHA-256 before commit.
+    if (file.headers.has("Content-Length")) {
+      return await store(bucket, key, file.body, size, digest, "video/mp4");
+    }
+    const stream = new FixedLengthStream(size);
+    const [result] = await Promise.all([store(bucket, key, stream.readable, size, digest, "video/mp4"),
+      file.body.pipeTo(stream.writable)]);
+    return result;
+  } catch {
+    // The release redirect is signed. Do not log or return upstream URLs.
+    return respond(502);
+  }
+}
+
+export async function serve(request, bucket, authorize = authorized, read = fetch) {
   const url = new URL(request.url);
   const key = url.pathname.slice(1);
   const path = validPath(url.pathname);
@@ -132,6 +167,14 @@ export async function serve(request, bucket, authorize = authorized) {
   if (!/^(?:video\/mp4|text\/(?:plain|css|javascript)|application\/(?:gzip|json|manifest\+json|octet-stream|zip|wasm)|image\/(?:png|webp|avif|gif|jpeg|svg\+xml|x-icon)|font\/(?:woff2?|ttf))(?:; charset=utf-8)?$/.test(contentType ?? "")) {
     return respond(415);
   }
+  const match = recording.exec(key);
+  if (match || request.headers.has("X-DemoLab-Import-Size")) {
+    if (!match || contentType !== "video/mp4" || (request.body && request.headers.get("Content-Length") !== "0") ||
+        request.headers.get("X-Asset-SHA256") !== match[1]) return respond(400);
+    const size = Number(request.headers.get("X-DemoLab-Import-Size"));
+    if (!Number.isSafeInteger(size) || size <= 0 || size > recordingLimit) return respond(413);
+    return importRecording(bucket, key, match, size, read);
+  }
   const rawLength = request.headers.get("Content-Length");
   const size = Number(rawLength);
   if (!/^\d+$/.test(rawLength ?? "") || !Number.isSafeInteger(size) || size > limit) return respond(413);
@@ -140,6 +183,10 @@ export async function serve(request, bucket, authorize = authorized) {
   const bytes = await request.arrayBuffer();
   if (bytes.byteLength !== size || hex(await crypto.subtle.digest("SHA-256", bytes)) !== sha256) return respond(422);
 
+  return store(bucket, key, bytes, size, sha256, contentType);
+}
+
+async function store(bucket, key, bytes, size, sha256, contentType) {
   const object = await bucket.put(key, bytes, {
     onlyIf: new Headers({ "If-None-Match": "*" }),
     sha256,

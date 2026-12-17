@@ -1,4 +1,4 @@
-import { assetLimit } from "../publish-r2-assets/assets.mjs";
+import { assetLimit, isRecording } from "../publish-r2-assets/assets.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { copyFile, link, lstat, mkdir, readFile, realpath } from "node:fs/promises";
@@ -37,6 +37,13 @@ export async function makeHandoff(root, output, hint, incremental) {
   const queue = objects.values();
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (const file of queue) {
+      if (isRecording(process.env.GITHUB_REPOSITORY, file)) {
+        assert.ok(file.key.startsWith("site-assets/" + file.sha256 + "/") &&
+          Number.isSafeInteger(file.size) && file.size > 0 &&
+          file.size <= assetLimit(process.env.GITHUB_REPOSITORY, file.key, file.contentType), "Invalid recording");
+        omit.add(file.key);
+        continue;
+      }
       const path = resolve(realRoot, file.key);
       assert.ok(path.startsWith(realRoot + "/site-assets/") && path === realRoot + "/" + file.key &&
         await realpath(path) === path, "Invalid asset path");

@@ -66,3 +66,93 @@ test("the gallery requires all four exact responses and a digest-bound manifest"
   await assert.rejects(verifyVite({...input,log:[...log,{method:"Network.requestWillBeSent",
     params:{requestId:11,request:{url:origin+"/app.js"}}}]}));
 });
+
+import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {assetLimit, immutableCacheControl} from "./assets.mjs";
+import {makeHandoff} from "../r2-prebuilt/asset-handoff.mjs";
+import {publishSiteAssets} from "./publish.mjs";
+
+const repo = "tsilva/demolab";
+const cdn = "https://assets-demolab.tsilva.eu";
+const publisher = "https://worker.example";
+const video = "original recording";
+const hash = sha256Of(video);
+const asset = {...publicReleaseAsset("/hero/demo.recordings-2026-12-17.mp4", hash, cdn),
+  contentType:"video/mp4", sha256:hash, size:video.length, cacheControl:immutableCacheControl};
+const target = "https://release-assets.githubusercontent.com/github-production-release-asset/1497743468/abcd";
+const redirect = (url=target) => Response.redirect(url,302);
+
+test("only authenticated imports from the exact release and repository are accepted", async () => {
+  const request = (read, headers={}, valid=true, key=asset.key) => serve(
+    new Request(publisher+"/"+key,{method:"PUT",headers:{
+      Authorization:"Bearer fixture","X-DemoLab-Import-Size":String(asset.size),
+      "Content-Type":"video/mp4","X-Asset-SHA256":hash,...headers}}), {}, async()=>valid, read);
+  assert.equal((await request(assert.fail,{},false)).status,401);
+  assert.equal((await request(assert.fail,{"X-DemoLab-Import-Size":"512000001"})).status,413);
+  assert.equal((await request(assert.fail,{"X-Asset-SHA256":"0".repeat(64)})).status,400);
+  assert.equal((await request(assert.fail,{},true,asset.key.replace("recordings","other"))).status,400);
+  assert.equal(assetLimit(repo,asset.key,asset.contentType),512000000);
+  assert.equal(assetLimit("tsilva/scummweb",asset.key,asset.contentType),16*1024*1024);
+  assert.equal(assetLimit(repo,asset.key,"text/javascript"),16*1024*1024);
+  for (const url of [target.replace("1497743468","1"), target.replace(".com/",".com.example/"), target.replace("https:","http:")]) {
+    let count=0;
+    assert.equal((await request(async()=>{count++;return redirect(url);})).status,502);
+    assert.equal(count,1);
+  }
+  for(const response of [redirect(),new Response("bad",{headers:{"Content-Length":"3"}})]) {
+    assert.equal((await request(async url=>url===target?response:redirect())).status,502);
+  }
+});
+
+test("manifest-only recordings stream into checksum-bound R2 writes and are reused",async t=>{
+  const dir=await mkdtemp(join(tmpdir(),"demolab-import-"));
+  const old=process.env.GITHUB_REPOSITORY;
+  t.after(async()=>{
+    if(old===undefined)delete process.env.GITHUB_REPOSITORY;else process.env.GITHUB_REPOSITORY=old;
+    await rm(dir,{recursive:true,force:true});
+  });
+  const root=join(dir,"root"),out=join(dir,"out");
+  await mkdir(root);
+  const items=[asset,{...publicReleaseAsset("/hero/other.recordings-2026-12-17.mp4",hash,cdn),
+    sha256:hash,contentType:"video/mp4",cacheControl:immutableCacheControl,size:asset.size}];
+  const manifest=JSON.stringify({objects:items});
+  await writeFile(join(root,"publication.json"),manifest);
+  process.env.GITHUB_REPOSITORY=repo;
+  assert.equal((await makeHandoff(root,out,null,false)).bytes,0);
+  const data=new Map();
+  let downloads=0;
+  const bucket={
+    head:key=>data.get(key),
+    async put(key,body,options) {
+      assert.equal(options.onlyIf.get("if-none-match"),"*");
+      assert.ok(!data.has(key));
+      if(key.endsWith(".mp4"))assert.ok(body instanceof ReadableStream);
+      const bytes=Buffer.from(await new Response(body).arrayBuffer());
+      assert.equal(sha256Of(bytes),options.sha256);
+      const object={size:bytes.length,httpMetadata:options.httpMetadata,checksums:{sha256:Buffer.from(options.sha256,"hex")}};
+      data.set(key,object);
+      return object;
+    }
+  };
+  const read=async(url,options)=>{
+    assert.equal(options.redirect,"manual");
+    assert.equal(new Headers(options.headers).has("authorization"),false);
+    if(url===target){downloads++;return new Response(video,{headers:{"Content-Length":String(video.length)}});}
+    assert.ok(["demo","other"].some(id=>url==="https://github.com/tsilva/demolab/releases/download/recordings-2026-12-17/"+id+".mp4"));
+    return redirect();
+  };
+  const send=(url,options)=>{
+    const headers=new Headers(options.headers);
+    headers.set("Content-Length",String(options.body?.length??0));
+    return serve(new Request(url,{...options,headers}),bucket,async token=>token==="fixture",read);
+  };
+  const publish=incremental=>publishSiteAssets(out,{repository:repo,cdn,publisher},sha256Of(manifest),send,
+    async()=>"fixture",{mode:"storage",incremental});
+  assert.equal((await publish(false)).uploaded,2);
+  assert.equal((await publish(true)).reused,2);
+  assert.equal(downloads,2);
+  data.get(asset.key).size++;
+  await assert.rejects(publish(true),/409/);
+});
