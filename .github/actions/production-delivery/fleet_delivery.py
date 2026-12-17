@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 import production_delivery as api
 import sentry_promote
@@ -299,10 +300,56 @@ def receipt(sha, digest, policy):
     return tags
 
 
+def upload_failure(result):
+    # Provider messages can contain account names, paths and other private data.
+    raw = (result.stdout + result.stderr).lower()
+    categories = {
+        "deployment quota": (b"rate_limit", b"rate limit", b"quota", b"too many requests", b"exceeded_limit"),
+        "function limit": (b"too many functions", b"function count", b"functions per deployment"),
+        "upload size": (b"too large", b"size limit", b"payload_too_large", b"max_file_size"),
+        "deployment metadata": (b"invalid_meta", b"metadata", b"meta limit", b"meta should"),
+        "account policy": (b"git author", b"team member", b"not a member", b"permission denied"),
+        "upload file": (b"enoent", b"eisdir", b"eloop", b"symlink", b"no such file"),
+        "project configuration": (b"project_settings", b"invalid_config", b"vercel.json", b"project not found"),
+        "function configuration": (b"runtime", b"lambda", b"function", b"vc-config"),
+        "route configuration": (b"invalid_route", b"routes", b"routing"),
+        "upload validation": (b"bad_request", b"validation", b"invalid_request", b"invalid request"),
+        "upload service": (b"internal_server_error", b"service unavailable", b"deployment failed"),
+    }
+    for reason, markers in categories.items():
+        if any(marker in raw for marker in markers):
+            return reason
+    return classify(result)
+
+
+def confirm_submission(cfg, response, expected):
+    require(response["status"] == "ok" and cfg["repository"] == "tsilva/scummweb")
+    deployment = api.deployment_id(response["deployment"]["id"])
+    url = response["deployment"]["url"]
+    require(re.fullmatch(r"https://scummweb-[a-z0-9-]+-tsilvas-projects[.]vercel[.]app", url))
+    deadline = time.monotonic() + 360
+    while True:
+        row = api.vercel_request(cfg, "GET", "/v13/deployments/" + deployment)
+        require(row["id"] == deployment and row["projectId"] == cfg["vercelProjectId"]
+                and row["target"] == "production" and row["url"] == url.removeprefix("https://")
+                and all(row["meta"].get(k) == v for k, v in expected.items()))
+        if row["readyState"] == "READY":
+            return deployment
+        require(row["readyState"] in ("QUEUED", "INITIALIZING", "BUILDING", "PENDING")
+                and time.monotonic() < deadline)
+        time.sleep(5)
+
+
 def stage(cfg, policy, root, sha, digest):
     args = [api.required("RUNNER_TEMP") + "/vercel-cli/node_modules/.bin/vercel",
             "deploy", "--prebuilt", "--prod", "--skip-domain", "--archive=tgz", "--yes", "--non-interactive"]
-    for key, value in dict(receipt(sha, digest, policy), githubCommitSha=sha).items():
+    tags = receipt(sha, digest, policy)
+    scummweb = cfg["repository"] == "tsilva/scummweb"
+    if scummweb:
+        require(policy.get("layout") == "scummweb" and cfg["githubRepositoryId"] == 1194484994)
+        args[0] = api.required("RUNNER_TEMP") + "/verified-vercel-cli/node_modules/.bin/vercel"
+        args.insert(5, "--no-wait")
+    for key, value in dict(tags, githubCommitSha=sha).items():
         args += ["--meta", key + "=" + value]
     env = dict(PATH=os.environ["PATH"], CI="true", VERCEL_TELEMETRY_DISABLED="1", VERCEL_TOKEN=api.required("VERCEL_TOKEN"))
     if policy["root"] == ".":
@@ -311,7 +358,12 @@ def stage(cfg, policy, root, sha, digest):
         require(not Path(home).resolve().is_relative_to(root.resolve()))
         result = subprocess.run(args, cwd=root, env=dict(env, HOME=home), capture_output=True, timeout=600)
     if result.returncode:
-        raise ClientFailure(classify(result))
+        raise ClientFailure(upload_failure(result) if scummweb else classify(result))
+    if scummweb:
+        try:
+            return confirm_submission(cfg, json.loads(result.stdout), tags)
+        except Exception:
+            raise ClientFailure("submission receipt") from None
     response = json.loads(result.stdout)
     require(response["status"] == "ok")
     return api.deployment_id(response["deployment"]["id"])

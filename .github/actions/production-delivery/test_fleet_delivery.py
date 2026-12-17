@@ -122,6 +122,36 @@ class FleetDelivery(unittest.TestCase):
             with self.assertRaises((ValueError, RuntimeError)):
                 read(settings)
 
+    def test_scummweb_submission_rechecks_project_run_revision_and_readiness(self):
+        cfg = dict(repository="tsilva/scummweb", githubRepositoryId=1194484994, vercelProjectId="prj_1")
+        policy = d.RELEASES["1194484994"]
+        host = "scummweb-test-tsilvas-projects.vercel.app"
+        result = dict(status="ok", deployment=dict(id="dpl_1", url="https://" + host))
+        with patch.dict(os.environ, RUNNER_TEMP="/runner", PUBLIC_MANIFEST=self.digest,
+                        RUNTIME_MANIFEST=self.digest, VERCEL_TOKEN="synthetic"):
+            tags = d.receipt(self.sha, self.digest, policy)
+            row = dict(id="dpl_1", url=host, projectId="prj_1", target="production", meta=tags, readyState="READY")
+            with patch.object(d.subprocess, "run") as client, patch.object(d.time, "sleep"), \
+                    patch.object(d.api, "vercel_request", side_effect=[dict(row, readyState="BUILDING"), row]):
+                client.return_value = d.subprocess.CompletedProcess([], 0, json.dumps(result).encode(), b"")
+                self.assertEqual(d.stage(cfg, policy, self.root, self.sha, self.digest), "dpl_1")
+                args = client.call_args.args[0]
+                self.assertIn("/verified-vercel-cli/", args[0])
+                for flag in ("--no-wait", "--prebuilt", "--skip-domain", "--prod", "--archive=tgz"):
+                    self.assertIn(flag, args)
+                self.assertNotIn("synthetic", str(args))
+            for bad in (dict(projectId="prj_other"), dict(id="dpl_other"), dict(url="other"),
+                        dict(readyState="ERROR"), dict(meta=dict(tags, prebuiltCommit="b" * 40)),
+                        dict(meta=dict(tags, prebuiltRun="99")), dict(meta=dict(tags, packageDigest="bad"))):
+                with patch.object(d.api, "vercel_request", return_value=dict(row, **bad)), self.assertRaises(ValueError):
+                    d.confirm_submission(cfg, result, tags)
+
+    def test_upload_categories_never_return_client_text(self):
+        for message, label in ((b"rate_limit", "deployment quota"), (b"ENOENT", "upload file"),
+                               (b"invalid_config", "project configuration"), (b"unknown", "client rejection")):
+            result = d.subprocess.CompletedProcess([], 1, b"", message + b" private-provider-text")
+            self.assertEqual(d.upload_failure(result), label)
+
     def test_scoped_releases(self):
         for rid, policy in d.RELEASES.items():
             self.assertIn(rid, d.fleet.REGISTRY)
