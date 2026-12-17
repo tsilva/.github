@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
 import {registered,browserCheck,warm,variants,prepareObservers,replacement,wireReader,wireVariants} from "./edge.mjs";
-import {cvRefresh,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
+import {cvRefresh,demoRefresh,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
 const env=process.env;
@@ -34,12 +34,14 @@ function setup(){
       "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
   }
   assert(caller.includes("cache-contract: true") || caller.includes("mode: cache-gate"),"Missing promotion gate");
-  const policySite=site.id==="751968666" ? cvRefresh(site,caller) : site;
+  const policySite=site.id==="751968666" ? cvRefresh(site,caller) :
+    site.id==="1497743468" ? demoRefresh(site,caller) : site;
   const [path,revision]=policySite.purge.split("@");
   const [owner,project,...parts]=path.split("/");
   const source=execFileSync("gh",["api","repos/"+owner+"/"+project+"/contents/"+parts.join("/")+"?ref="+revision,
     "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
   coverage(policySite,caller,source);
+  if(site.id==="1497743468")summary("Purge covers the entire DemoLab hostname, including added and removed pages.");
   summary("### Cloudflare cache policy\n\nReviewed cache expressions and ordering match. Cloudflare TTL is "+site.ttl+"s. Purge coverage is "+urls.length+"/"+urls.length+".");
 }
 let expected;

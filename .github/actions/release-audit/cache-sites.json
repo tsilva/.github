@@ -82,7 +82,7 @@
     "framework": "static",
     "config": "vercel.json",
     "prefix": "https://assets-demolab.tsilva.eu",
-    "purge": "tsilva/.github/.github/workflows/refresh-demolab.yml@55b8360ee2f886d249af8486516c80b099e51d26"
+    "purge": "tsilva/.github/.github/workflows/refresh-demolab.yml@same-revision"
   },
   "llame": {
     "id": "1174573273",
