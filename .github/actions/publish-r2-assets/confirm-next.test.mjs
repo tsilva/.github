@@ -38,7 +38,7 @@ test("incomplete, failed, stale and cross-project uploads cannot initiate reques
 
 test("only owner confirmation for the current attempt satisfies the Next gate",async () => {
   const valid = { ...run, event:"workflow_dispatch", actor:{id:26742}, triggering_actor:{id:26742},
-    display_title:"R2 123-2 "+digest, conclusion:"success", path:".github/workflows/public-asset-receipt.yml" };
+    display_title:"R2 123-2 "+digest, status:"completed", conclusion:"success", path:".github/workflows/public-asset-receipt.yml" };
   let polls = 0;
   await waitForReceipt(digest,project,{GITHUB_RUN_ID:"123",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:run.head_sha},
     async () => Response.json({workflow_runs:++polls === 2 ? [valid] : [

@@ -200,8 +200,10 @@ export async function waitForReceipt(digest, project, env = process.env, request
   const attempt = project.ownerReceipt ? "-" + env.GITHUB_RUN_ATTEMPT : "";
   const title = "R2 " + env.GITHUB_RUN_ID + attempt + " " + digest;
   console.log("Cloudflare challenged verification. Waiting for " + title);
+  // GitHub's success filter can lag behind completed dispatches. Check both
+  // status and conclusion locally, alongside the release identity.
   const api = "https://api.github.com/repos/" + repo + "/actions/workflows/" + workflow +
-    "/runs?branch=main&event=workflow_dispatch&status=success&per_page=10";
+    "/runs?branch=main&event=workflow_dispatch&per_page=10";
   const start = Date.now();
   const deadline = start + 480_000;
   let polls = 0;
@@ -215,7 +217,8 @@ export async function waitForReceipt(digest, project, env = process.env, request
     const { workflow_runs: runs } = await response.json();
     if (runs.some((run) => run.head_repository?.full_name === repo && run.repository?.full_name === repo &&
       (!(project.allowVite || project.ownerReceipt) || (run.actor?.id === 26742 && run.triggering_actor?.id === 26742)) &&
-      run.head_sha === env.GITHUB_SHA && run.head_branch === "main" && run.conclusion === "success" &&
+      run.head_sha === env.GITHUB_SHA && run.head_branch === "main" &&
+      run.status === "completed" && run.conclusion === "success" &&
       run.event === "workflow_dispatch" && run.path === ".github/workflows/" + workflow &&
       run.display_title === title)) {
       console.log("Matched independent receipt", polls, "polls in", Date.now() - start, "ms");

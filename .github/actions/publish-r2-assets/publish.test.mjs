@@ -143,12 +143,49 @@ test("store manifest first, reuse verified objects, repair missing keys and fail
   await assert.rejects(run(request, { verifiedManifest: digest }), /Incorrect bytes/);
 });
 
+test("asset and SSO receipts are visible before GitHub indexes successful runs", async () => {
+  const repository = { full_name: "tsilva/reshoot" };
+  const owner = { id: 26742 };
+  const release = { ...env, GITHUB_REPOSITORY_ID: "1317499522", GITHUB_REPOSITORY: repository.full_name,
+    GITHUB_WORKFLOW_REF: repository.full_name + "/.github/workflows/production-delivery.yml@refs/heads/main" };
+  const registered = projectFor(release);
+  const receipts = ["gallery", "protected paths"].map(label => ({
+    repository, head_repository: repository, actor: owner, triggering_actor: owner,
+    status: "completed", conclusion: "success", head_sha: release.GITHUB_SHA, head_branch: "main",
+    event: "workflow_dispatch", path: ".github/workflows/public-asset-receipt.yml",
+    display_title: "R2 23-1 " + sha256Of(label),
+  }));
+  for (const [index, valid] of receipts.entries()) {
+    const other = receipts[1 - index];
+    const digest = valid.display_title.split(" ")[2];
+    let polls = 0;
+    const request = async url => {
+      polls++;
+      const query = new URL(url).searchParams;
+      assert.equal(query.get("branch"), "main");
+      assert.equal(query.get("event"), "workflow_dispatch");
+      // A filtered list can omit a receipt even after the job succeeded.
+      if (query.has("status")) return Response.json({ workflow_runs: [other] });
+      const unrelated = [
+        other, { ...valid, status: "in_progress" }, { ...valid, status: "queued", conclusion: null },
+        { ...valid, conclusion: "failure" }, { ...valid, conclusion: "cancelled" },
+        { ...valid, head_repository: { full_name: "other/reshoot" } },
+        { ...valid, head_branch: "other" }, { ...valid, event: "push" },
+        { ...valid, display_title: "R2 23-2 " + digest },
+      ];
+      return Response.json({ workflow_runs: polls === 1 ? unrelated : [...unrelated, valid] });
+    };
+    await waitForReceipt(digest, registered, release, request, async () => assert.equal(polls, 1));
+    assert.equal(polls, 2);
+  }
+});
+
 test("a challenged job only accepts an independent receipt for its own commit, run and digest", async () => {
   const env = { GITHUB_RUN_ID: "23", GITHUB_SHA: "a".repeat(40), GH_TOKEN: "test" };
   const digest = sha256Of("expected");
   const repository = { full_name: "tsilva/scummweb" };
   const valid = { head_repository: repository, repository, head_sha: env.GITHUB_SHA, head_branch: "main",
-    event: "workflow_dispatch", conclusion: "success", path: ".github/workflows/public-asset-receipt.yml",
+    event: "workflow_dispatch", status: "completed", conclusion: "success", path: ".github/workflows/public-asset-receipt.yml",
     display_title: "R2 23 " + digest };
   let polls = 0;
   await waitForReceipt(digest, project, env, async () => Response.json({ workflow_runs: ++polls === 2 ? [valid] :

@@ -180,6 +180,9 @@ responses and PDF ranges. It uses the owner's existing GitHub CLI login for
 an active check only. The caller receipt workflow accepts `run_id`, `attempt`
 and `manifest` and names the run `R2 RUN_ID-ATTEMPT DIGEST`. A stale attempt,
 missing evidence or failed check cannot authorize promotion.
+The shared verifier lists recent main-branch dispatches and requires both
+`status: completed` and `conclusion: success` on the matching run. Filtering
+by success in the GitHub request can hide a newly completed receipt.
 
 For AIGrounds and ModelArchViz, enable `purge-homepage: true` only after
 authorizing the same immutable `refresh-next.yml` revision in Infisical.
