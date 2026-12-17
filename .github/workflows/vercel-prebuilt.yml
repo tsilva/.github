@@ -200,7 +200,7 @@ jobs:
           [[ "$HANDOFF" == true && "$NODE_MAJOR" == 24 ]] || exit 1
           [[ "$REGISTERED" == "$VERCEL_PROJECT_NAME" ]] || exit 1
           if [[ "$REGISTERED" == curriculum-vitae ]]; then
-            [[ "$APP_ROOT" == web && "$R2" == false ]] || exit 1
+            [[ "$APP_ROOT" == web && "$R2" == true ]] || exit 1
           else
             [[ "$REGISTERED" =~ ^(modelarchviz|aigrounds|llame)$ && "$APP_ROOT" == "." && "$R2" == true ]] || exit 1
           fi
@@ -475,7 +475,7 @@ jobs:
           set -euo pipefail
           index="$RUNNER_TEMP/next-index/publication.json"
           full="$RUNNER_TEMP/public-files"
-          node "$TOOLS/package.mjs" "$full"
+          (cd "$APP_ROOT" && node "$TOOLS/package.mjs" "$full")
           incremental=false
           if [[ "${{ inputs.full-handoff }}" == false && "$GITHUB_EVENT_NAME" == workflow_run && "$GITHUB_RUN_ATTEMPT" == 1 ]]; then
             incremental=true

@@ -11,7 +11,15 @@ export async function externalizePublic(output, directory, project) {
   const config = JSON.parse(await readFile(path));
   assert.equal(config.deploymentId, project.deploymentId);
   let files, contentType;
-  if (project.repository === "tsilva/modelarchviz") {
+  if (project.repository === "tsilva/curriculum-vitae") {
+    const dir = join(root, "showcase");
+    assert.equal(await realpath(dir),dir);
+    const entries = await readdir(dir,{withFileTypes:true});
+    assert(entries.length && entries.every(e=>e.isFile() && /^[a-z0-9-]+[.](mp4|webp)$/.test(e.name)),
+      "Unexpected showcase media");
+    files = entries.map(e=>"showcase/"+e.name).sort();
+    assert(files.some(file=>file.endsWith(".mp4")) && files.some(file=>file.endsWith(".webp")));
+  } else if (project.repository === "tsilva/modelarchviz") {
     files = (await readdir(join(root, "papers"))).filter(n => /^[a-z0-9-]+\.pdf$/.test(n)).sort()
       .map(n => "papers/" + n);
     assert.ok(files.length, "No public papers");
@@ -31,6 +39,9 @@ export async function externalizePublic(output, directory, project) {
     const bytes = await readFile(source);
     if (project.repository === "tsilva/llame") {
       contentType = file.endsWith(".wasm") ? "application/wasm" : "text/javascript";
+    }
+    if (project.repository === "tsilva/curriculum-vitae") {
+      contentType = file.endsWith(".mp4") ? "video/mp4" : "image/webp";
     }
     const sha256 = sha256Of(bytes);
     const address = publicReleaseAsset("/" + file, sha256, project.cdn);

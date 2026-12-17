@@ -5,6 +5,9 @@ on:
       cache-contract:
         type: boolean
         default: false
+      full-handoff:
+        type: boolean
+        default: true
       promote:
         type: boolean
         default: false
@@ -31,6 +34,7 @@ jobs:
       id-token: write
     with:
       parallel-preparation: true
+      full-handoff: ${{ inputs.full-handoff }}
       cache-contract: ${{ inputs.cache-contract }}
       project_id: prj_r3jpAdDLcGZ4u6N7kvmjwXLZh2kN
       project_name: curriculum-vitae

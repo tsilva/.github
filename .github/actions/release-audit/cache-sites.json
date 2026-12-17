@@ -33,8 +33,8 @@
     "ttl": 86400,
     "framework": "next",
     "config": "web/vercel.json",
-    "prefix": "",
-    "purge": "tsilva/.github/.github/workflows/refresh-cv.yml@bfbc8c863d2086abc0ff7eec365749c181a5db42"
+    "prefix": "https://curriculum-vitae-r2.tsilva.eu/site-assets/next",
+    "purge": "tsilva/.github/.github/workflows/refresh-cv.yml@same-revision"
   },
   "aigrounds": {
     "id": "1176162073",

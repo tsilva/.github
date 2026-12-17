@@ -59,6 +59,15 @@ export function localAdapter(caller) {
   return /^ +uses: +[.]\/[.]github\/workflows\/prebuilt-delivery[.]yml *$/m.test(caller);
 }
 
+// Bind the CV refresh to the very revision supplying this cache contract.
+export function cvRefresh(site, caller) {
+  assert.equal(site.id,"751968666");
+  const matches = [...caller.matchAll(/^ +uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|cv-next|refresh-cv)\.yml@([0-9a-f]{40}) *$/gm)];
+  assert.deepEqual(matches.map(m=>m[1]).sort(),["cache-contract","cv-next","refresh-cv"]);
+  assert.equal(new Set(matches.map(m=>m[2])).size,1,"Mixed CV delivery revisions");
+  return {...site, purge:site.purge.replace("@same-revision","@"+matches[0][2])};
+}
+
 export function coverage(site, source, purgeSource) {
   assert(source.includes("uses: "+site.purge),"Required immutable purge workflow missing");
   const urls=site.routes.map(route=>"https://"+site.host+route);

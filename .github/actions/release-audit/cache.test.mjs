@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import sites from "./cache-sites.json" with {type:"json"};
 import hashes from "./cache-expressions.json" with {type:"json"};
-import {localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
+import {cvRefresh,localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
 import {registered,transition,inspectHTML,bypass,warm} from "./edge.mjs";
 const site=sites.scummweb;
 const env={GITHUB_REPOSITORY:"tsilva/scummweb",GITHUB_REPOSITORY_ID:site.id,GITHUB_RUN_ID:"7",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:"abc"};
@@ -250,4 +250,14 @@ test("LLAME persistent requests are restricted to its own registered homepage",a
     for(const url of ["https://demolab.tsilva.eu/","https://llame.tsilva.eu/chat","https://llame.tsilva.eu/?v=x"])
       assert.throws(()=>client.read(url));
   }finally{client.close()}
+});
+
+test("CV requires one immutable contract, release and purge revision",()=>{
+  const cv=sites["curriculum-vitae"];
+  const pin="a".repeat(40);
+  const source=["refresh-cv","cv-next","cache-contract"].map(name=>
+    "    uses: tsilva/.github/.github/workflows/"+name+".yml@"+pin).join("\n");
+  assert.equal(cvRefresh(cv,source).purge,"tsilva/.github/.github/workflows/refresh-cv.yml@"+pin);
+  for (const rev of ["main","b".repeat(40)]) assert.throws(()=>cvRefresh(cv,source.replace(pin,rev)));
+  assert.throws(()=>cvRefresh(site,source));
 });

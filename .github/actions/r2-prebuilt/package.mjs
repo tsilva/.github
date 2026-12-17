@@ -34,7 +34,7 @@ export async function packageNext(output, directory, env) {
   assert.ok(Array.isArray(plan.objects) && (plan.objects.length || !policy.runtime), "Missing base manifest");
   await mkdir(directory, { recursive: true });
   const next = await externalizeNext(output, directory, { ...project, entry: policy.entry });
-  if (["aigrounds", "modelarchviz", "llame"].includes(policy.project)) {
+  if (["aigrounds", "modelarchviz", "llame", "curriculum-vitae"].includes(policy.project)) {
     assert.equal(plan.objects.length, 0);
     plan.objects.push(...await externalizePublic(output, directory, project));
   }

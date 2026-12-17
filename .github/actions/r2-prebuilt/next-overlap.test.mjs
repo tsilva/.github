@@ -10,20 +10,19 @@ const workflow = file => readFileSync(new URL("../../workflows/" + file + ".yml"
 const release = workflow("next-release");
 for (const [name,id] of [["curriculum-vitae",751968666],["aigrounds",1176162073],["modelarchviz",1253290016]]) {
   test(name + " binds early artifacts to this main run and rejects conflicting evidence", () => {
-    const cdn = name !== "curriculum-vitae";
     const env = {GITHUB_RUN_ID:"42",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:sha,GITHUB_REPOSITORY:"tsilva/"+name,
-      GITHUB_REPOSITORY_ID:String(id),EXPECT_ASSETS:String(cdn)};
+      GITHUB_REPOSITORY_ID:String(id),EXPECT_ASSETS:"true"};
     const maps = {id:123,name:"sentry-maps-42-2.age", expired:false, digest:"sha256:"+digest,size_in_bytes:20,
       workflow_run:{repository_id:id,head_repository_id:id,id:42,head_sha:sha,head_branch:"main"}};
     const files = {...maps,id:124,name:"public-assets-42-2-"+digest};
     const match = list => selectHandoff({artifacts:list,total_count:list.length},env);
     assert.equal(match([]),null);
-    assert.equal(match([maps,{...files,name:"public-assets-42-1-"+digest}])?.["sentry-artifact"],cdn?undefined:"123");
+    assert.equal(match([maps,{...files,name:"public-assets-42-1-"+digest}])?.["sentry-artifact"],undefined);
     assert.throws(() => match([maps,maps]));
     assert.throws(() => match([{...maps,expired:true},files]));
     assert.throws(() => match([{...maps,workflow_run:{...maps.workflow_run,head_sha:"other"}},files]));
-    if (cdn) assert.equal(match([maps,files]).manifest,digest);
-    else assert.throws(() => match([maps,files]));
+    assert.equal(match([maps,files]).manifest,digest);
+    assert.throws(() => selectHandoff({artifacts:[maps],total_count:1},{...env,EXPECT_ASSETS:"false"}));
   });
 }
 test("a missing or mismatched early handoff cannot promote", () => {
@@ -34,7 +33,7 @@ test("a missing or mismatched early handoff cannot promote", () => {
   assert.equal(result({}),0);
   for (const diff of [{STAGED_MAPS:""},{MAPS:"3"},{STAGED_FILES:"1"},{DIGEST:"wrong"},{STAGED_DIGEST:""}])
     assert.notEqual(result(diff),0);
-  assert.equal(result({GITHUB_REPOSITORY_ID:"751968666",FILES:"",STAGED_FILES:"",DIGEST:"",STAGED_DIGEST:""}),0);
+  assert.notEqual(result({GITHUB_REPOSITORY_ID:"751968666",FILES:"",STAGED_FILES:"",DIGEST:"",STAGED_DIGEST:""}),0);
 });
 test("staging waits before any Production read and early publication cannot bypass staging", () => {
   const stage = workflow("vercel-prebuilt");
