@@ -1,0 +1,131 @@
+import hashlib
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+import embeddingviz_delivery as ev
+
+
+class DeliveryTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        env = patch.dict(os.environ, {
+            "GITHUB_RUN_ID": "50", "GITHUB_RUN_ATTEMPT": "1", "RUNNER_TEMP": folder.name,
+            "STATIC_ID": "71", "GITHUB_ACTOR_ID": "26742", "GITHUB_TRIGGERING_ACTOR": "tsilva",
+        })
+        env.start()
+        self.addCleanup(env.stop)
+        self.sha = "a" * 40
+        self.digest = "b" * 64
+
+    def test_denies_replay_and_unknown_operations_before_login(self):
+        with patch.object(ev, "token") as login:
+            for op in ("import", "delete", "POST", "sync"):
+                with self.assertRaises(SystemExit):
+                    ev.main(op)
+            os.environ["GITHUB_RUN_ATTEMPT"] = "2"
+            for op in ("prepare", "stage", "promote"):
+                with self.assertRaises(SystemExit):
+                    ev.main(op)
+            login.assert_not_called()
+
+    def test_caller_content_and_pin(self):
+        with patch.object(ev, "DIGEST", hashlib.sha256(b"use@PIN").hexdigest()):
+            caller = b"use@" + self.sha.encode()
+            ev.validate_caller(caller, self.sha)
+            for changed in (caller + b" ", caller + caller, b"use@other"):
+                with self.assertRaises(ValueError):
+                    ev.validate_caller(changed, self.sha)
+
+    def test_manual_intent_is_owner_only_and_explicit(self):
+        self.assertEqual(ev.mode("workflow_run", None), "promote")
+        self.assertEqual(ev.mode("workflow_dispatch", {"stage_prebuilt": "true"}), "stage")
+        self.assertEqual(ev.mode("workflow_dispatch", {"stage_prebuilt": "false"}), "promote")
+        for changed in ({}, {"stage_prebuilt": ""}, {"stage_prebuilt": "true", "target": "other"}):
+            with self.assertRaises(ValueError):
+                ev.mode("workflow_dispatch", changed)
+        os.environ["GITHUB_ACTOR_ID"] = "999"
+        with self.assertRaises(ValueError):
+            ev.mode("workflow_dispatch", {"stage_prebuilt": "false"})
+
+    def test_artifact_bound_to_run_commit_repository_and_content(self):
+        path = self.root / "incoming/static-50-1.bin"
+        path.parent.mkdir()
+        path.write_bytes(b"fixture")
+        run = dict(id=50, head_sha=self.sha, head_branch="main", repository_id=int(ev.broker.RID),
+                   head_repository_id=int(ev.broker.RID))
+        row = dict(id=71, workflow_run=run, name=path.name, expired=False, size_in_bytes=7,
+                   digest="sha256:" + hashlib.sha256(b"fixture").hexdigest())
+        with patch.object(ev, "github", return_value=row) as get:
+            self.assertEqual(ev.artifact(self.sha)[0], path)
+            for field in run:
+                get.return_value = dict(row, workflow_run=dict(run, **{field: "different"}))
+                with self.assertRaises(ValueError):
+                    ev.artifact(self.sha)
+            get.return_value = row
+            path.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                ev.artifact(self.sha)
+
+    def test_assemble_only_static_files(self):
+        sample = self.root / "sample"
+        sample.write_text("test")
+        for n, extra in enumerate(["brand/icon.png", "../outside", ".npmrc", "vercel.json",
+                                   "functions/run.func/index.js", "assets/app.js.map", "assets/../bad.js"]):
+            with zipfile.ZipFile(self.root / "file", "w") as archive:
+                for name in ("index.html", "assets/index-hash.js", extra):
+                    archive.write(sample, name)
+            root = self.root / str(n)
+            if n:
+                with self.assertRaises(ValueError):
+                    ev.assemble(self.root / "file", root)
+            else:
+                ev.assemble(self.root / "file", root)
+                self.assertEqual(json.loads((root / ".vercel/output/config.json").read_text()), {"version": 3})
+
+    def test_no_credential_or_cli_option_from_build(self):
+        with patch.dict(os.environ, {"VERCEL_TOKEN": "synthetic", "GH_TOKEN": "other",
+                                     "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "test"}), \
+                patch.object(ev.subprocess, "run") as client:
+            client.return_value.returncode = 0
+            client.return_value.stdout = b'{"status":"ok","deployment":{"id":"dpl_1"}}'
+            self.assertEqual(ev.stage(self.root, self.sha, self.digest), "dpl_1")
+            args = client.call_args.args[0]
+            self.assertNotIn("synthetic", str(args))
+            self.assertTrue({"--prebuilt", "--skip-domain", "--prod"}.issubset(args))
+            self.assertEqual({k for k in client.call_args.kwargs["env"] if "TOKEN" in k}, {"VERCEL_TOKEN"})
+
+    def test_wrong_stage_never_promoted(self):
+        metadata = dict(prebuiltCommit=self.sha, prebuiltRun="50", prebuiltAttempt="1", staticDigest=self.digest)
+        row = dict(meta=metadata, id="dpl_1", projectId=ev.broker.PROJECT, prebuilt=True,
+                   target="production", readyState="READY", alias=[])
+        with patch.object(ev.api, "vercel_request", return_value=row) as read:
+            ev.verify_stage({}, "dpl_1", self.sha, self.digest)
+            for field in row:
+                if field != "meta":
+                    read.return_value = dict(row, **{field: "different"})
+                    with self.assertRaises(ValueError):
+                        ev.verify_stage({}, "dpl_1", self.sha, self.digest)
+            for field in metadata:
+                read.return_value = dict(row, meta=dict(metadata, **{field: "different"}))
+                with self.assertRaises(ValueError):
+                    ev.verify_stage({}, "dpl_1", self.sha, self.digest)
+
+    def test_workflow_boundaries(self):
+        source = (Path(__file__).parents[2] / "workflows" / ev.WORKFLOW).read_text()
+        prepare, rest = source.split("\n  build:\n")
+        build, stage = rest.split("\n  stage:\n")
+        self.assertNotIn("secrets:", source)
+        self.assertNotIn("VERCEL_TOKEN", source)
+        self.assertNotIn("id-token", build)
+        self.assertNotIn("environment:", build)
+        self.assertNotIn("npm run build", prepare + stage)
+        self.assertEqual(source.count("repository: tsilva/.github"), 3)
+        self.assertIn("needs.upload.result == 'success'", stage)
+        self.assertIn("needs.prepare.outputs.intent == 'promote'", stage)
