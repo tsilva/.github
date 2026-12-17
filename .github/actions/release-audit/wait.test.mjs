@@ -107,3 +107,13 @@ test("only registered origin HTML callers can proceed on exact promotion alone",
     assert.equal(await inspect(id,get(list(promote))),undefined);
   }
 });
+
+test("expanded page caching also requires this release's successful hostname purge",async()=>{
+  const identity={...id,hostnamePurge:true};
+  const host={...purge,name:"invalidate / purge",started_at:"11:05",completed_at:"11:06"};
+  assert.equal(await inspect(identity,get(list(promote,purge))),undefined);
+  assert.equal(await inspect(identity,get(list(promote,purge,host))),"gha-44-1");
+  for(const change of [{head_sha:"other"},{run_attempt:1},{conclusion:"failure"},{started_at:"11:03"}]){
+    await assert.rejects(inspect(identity,get(list(promote,purge,{...host,...change}))));
+  }
+});

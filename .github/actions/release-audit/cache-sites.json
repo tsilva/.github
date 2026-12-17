@@ -8,9 +8,21 @@
     ],
     "ttl": 86400,
     "framework": "next",
-    "config": null,
+    "config": "vercel.json",
     "prefix": "https://games.scummweb.tsilva.eu/site-assets/next",
-    "purge": "tsilva/scummweb/.github/workflows/refresh-pages.yml@6591838baa50923b1142d13740e2623d8372c998"
+    "purge": "tsilva/scummweb/.github/workflows/refresh-pages.yml@6591838baa50923b1142d13740e2623d8372c998",
+    "pageSources": [
+      "/:game([a-z0-9][a-z0-9-]*)",
+      "/:game([a-z0-9][a-z0-9-]*)/play",
+      "/bucket/:target/play"
+    ],
+    "samples": [
+      "/beneath-a-steel-sky",
+      "/beneath-a-steel-sky/play",
+      "/privacy",
+      "/local/play",
+      "/bucket/drascula/play"
+    ]
   },
   "yomiru": {
     "id": "1462854175",
@@ -46,7 +58,16 @@
     "framework": "next",
     "config": "vercel.json",
     "prefix": "https://assets-aigrounds.tsilva.eu/site-assets/next",
-    "purge": "tsilva/.github/.github/workflows/refresh-next.yml@a160737d516e003eb882635058702e6ee89abce1"
+    "purge": "tsilva/.github/.github/workflows/refresh-next.yml@a160737d516e003eb882635058702e6ee89abce1",
+    "pageSources": [
+      "/playgrounds/:slug",
+      "/experimental/transformer-forward-pass",
+      "/experimental/transformer-forward-pass.html"
+    ],
+    "samples": [
+      "/playgrounds/ocr-line-detection",
+      "/experimental/transformer-forward-pass"
+    ]
   },
   "modelarchviz": {
     "id": "1253290016",
@@ -58,7 +79,13 @@
     "framework": "next",
     "config": "vercel.json",
     "prefix": "https://assets-modelarchviz.tsilva.eu/site-assets/next",
-    "purge": "tsilva/.github/.github/workflows/refresh-next.yml@a160737d516e003eb882635058702e6ee89abce1"
+    "purge": "tsilva/.github/.github/workflows/refresh-next.yml@a160737d516e003eb882635058702e6ee89abce1",
+    "pageSources": [
+      "/models/:model"
+    ],
+    "samples": [
+      "/models/transformer"
+    ]
   },
   "riftburn": {
     "id": "1499240245",
@@ -94,6 +121,14 @@
     "framework": "next",
     "config": "vercel.json",
     "prefix": "https://assets-llame.tsilva.eu/site-assets/next",
-    "purge": "tsilva/.github/.github/workflows/refresh-llame.yml@15919ec652ab2f5fe05cb3690b4830a407c78edc"
+    "purge": "tsilva/.github/.github/workflows/refresh-llame.yml@15919ec652ab2f5fe05cb3690b4830a407c78edc",
+    "pageSources": [
+      "/chat",
+      "/chat/:model+"
+    ],
+    "samples": [
+      "/chat",
+      "/chat/Xenova/distilgpt2"
+    ]
   }
 }

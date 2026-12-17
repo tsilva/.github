@@ -142,7 +142,7 @@
   },
   "1194484994": {
     "assets": true,
-    "digest": "a90094f3dffb6f489dd769839425a415f8744a0d2351b1fd92941bb3044bc76f",
+    "digest": "2915627d24a402afa1a58652d96e8948fd14223dffcff25e1ae456edb6213264",
     "framework": "nextjs",
     "layout": "scummweb",
     "node": "24",

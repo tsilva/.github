@@ -22,7 +22,7 @@ function completed(jobs, name, run, attempt, sha) {
   return job;
 }
 
-export async function inspect({run, attempt, sha}, get) {
+export async function inspect({run, attempt, sha, hostnamePurge=false}, get) {
   const base = "runs/" + run + "/attempts/";
   const list = async n => {
     const result = await get(base + n + "/jobs?per_page=100");
@@ -38,6 +38,11 @@ export async function inspect({run, attempt, sha}, get) {
   const refreshed = needsPurge ? completed(jobs, purge, run, attempt, sha) : promoted;
   if (!promoted || !refreshed) return;
   if (needsPurge) assert(refreshed.started_at >= promoted.completed_at, "Purge predates promotion");
+  if (hostnamePurge) {
+    const invalidated = completed(jobs, "invalidate / purge", run, attempt, sha);
+    if (!invalidated) return;
+    assert(invalidated.started_at >= refreshed.completed_at, "Hostname purge predates the page purge");
+  }
   // Partial retries copy already successful jobs into the new attempt.
   // Match their actual execution times before accepting an older version.
   for (let n = attempt; n > Math.max(0, attempt - 10); n--) {
@@ -91,5 +96,6 @@ async function get(path) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_SHA } = process.env;
   // Only this line goes to the browser process. An error closes the pipe empty.
-  console.log(await waitForPurge({run: Number(GITHUB_RUN_ID), attempt: Number(GITHUB_RUN_ATTEMPT), sha: GITHUB_SHA}, get));
+  console.log(await waitForPurge({run: Number(GITHUB_RUN_ID), attempt: Number(GITHUB_RUN_ATTEMPT), sha: GITHUB_SHA,
+    hostnamePurge: process.env.REQUIRE_HOSTNAME_PURGE === "true"}, get));
 }

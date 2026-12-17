@@ -7,9 +7,9 @@ import {registered} from "./edge.mjs";
 
 // Match the complete ordered policy. A partial rollout must not authorize
 // promotion, even when the public hostname currently under test works.
-// Only DemoLab eligibility differs between these reviewed expressions.
-// Other sites can update their pinned verifier before the zone changes.
-const beforeDemoPages = "c5bcadaef3c4d3a08ca5cf8ab7a3cd038e1ca72b3eade8c1d1ac81c4dad53b67";
+// Deploy the hostname purgers before expanding eligibility in the shared zone.
+// The daily audit always requires the expanded rule.
+const previousPages = "14d4799007bb933ffb0d783baad212a36428d658b9c75402ca69a7346d8258fa";
 const byOrigin = {cache:true, edge:"bypass_by_default"};
 const requestSettings = [
   {...byOrigin, browser:"respect_origin"}, // Public versioned assets
@@ -22,13 +22,13 @@ const requestSettings = [
   ]}, // Public pages only
 ];
 
-export function checkPolicy(site, policy) {
+export function checkPolicy(site, policy, transition=false) {
   assert.equal(hashes.request.length,requestSettings.length);
   for(const phase of ["request","response"]){
     assert.equal(policy[phase].length,hashes[phase].length,"Unexpected "+phase+" rule count");
     for(const [index,rule] of policy[phase].entries()){
-      const compatible = site.id !== "1497743468" && phase === "request" && index === 4 &&
-        rule.hash === beforeDemoPages;
+      const compatible = transition && phase === "request" && index === 4 &&
+        rule.hash === previousPages;
       if (!compatible) assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
       assert.equal(rule.active,true,phase+" rule disabled at "+(index+1));
     }
@@ -48,11 +48,14 @@ export function checkPolicy(site, policy) {
   assert.deepEqual(scumm.controls,["s-maxage"]);
   assert.deepEqual(scumm.ttl,{operation:"set",value:86400,cloudflare_only:true});
   assert.equal(site.ttl,86400,"Unreviewed HTML lifetime");
+  return policy.request[4].hash===hashes.request[4];
 }
 
 export function headerPolicy(site, config) {
   if(!site.config)return;
-  for(const route of site.routes) {
+  // ScummWEB's two original routes use the locked Cloudflare response rule.
+  const paths=site.id==="1194484994" ? [] : site.routes;
+  for(const route of [...paths,...(site.pageSources ?? [])]) {
     const headers=config.headers.filter(rule=>rule.source===route).flatMap(rule=>rule.headers);
     const values=key=>headers.filter(h=>h.key.toLowerCase()===key).map(h=>h.value);
     assert.deepEqual(values("cloudflare-cdn-cache-control"),["public, max-age="+site.ttl],"Unexpected Cloudflare-only lifetime");
@@ -84,6 +87,16 @@ export function demoRefresh(site, caller) {
   assert([pins["cache-contract"],"1a542d746fd5040cb46967e908fb375451a2da38"].includes(pins["refresh-demolab"]),
     "Unapproved DemoLab purge revision");
   return {...site, purge:site.purge.replace("@same-revision","@"+pins["refresh-demolab"])};
+}
+
+export function hostnameCoverage(site, caller) {
+  const pattern=/^    uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|refresh-public-pages)\.yml@([0-9a-f]{40}) *$/gm;
+  const refs=[...caller.matchAll(pattern)];
+  assert.deepEqual(refs.map(m=>m[1]),["cache-contract","refresh-public-pages"]);
+  assert.equal(refs[0][2],refs[1][2],"Mismatched cache and hostname purge pins");
+  const block=caller.slice(caller.indexOf("\n  invalidate:\n"));
+  assert(block.startsWith("\n  invalidate:\n    needs: publish\n") && block.includes(refs[1][0]),
+    "Missing post-publish hostname invalidation for "+site.host);
 }
 
 export function coverage(site, source, purgeSource) {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import sites from "./cache-sites.json" with {type:"json"};
 import hashes from "./cache-expressions.json" with {type:"json"};
-import {cvRefresh,demoRefresh,localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
+import {cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
 import {registered,transition,inspectHTML,bypass,warm} from "./edge.mjs";
 const site=sites.scummweb;
 const env={GITHUB_REPOSITORY:"tsilva/scummweb",GITHUB_REPOSITORY_ID:site.id,GITHUB_RUN_ID:"7",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:"abc"};
@@ -160,15 +160,42 @@ test("Riftburn requires the owner-only purge",()=>{
   assert.throws(()=>coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge.replace("riftburn.tsilva.eu","example.test")));
 });
 
-test("only other sites accept the prior rule during the DemoLab rollout",()=>{
+test("only preflight accepts the exact previous rule while installing purgers",()=>{
   const prior=example();
-  prior.request[4].hash="c5bcadaef3c4d3a08ca5cf8ab7a3cd038e1ca72b3eade8c1d1ac81c4dad53b67";
-  for(const [name,registeredSite] of Object.entries(sites)) {
-    if(name==="demolab")assert.throws(()=>checkPolicy(registeredSite,prior));
-    else checkPolicy(registeredSite,prior);
+  prior.request[4].hash="14d4799007bb933ffb0d783baad212a36428d658b9c75402ca69a7346d8258fa";
+  for(const registeredSite of Object.values(sites)){
+    assert.throws(()=>checkPolicy(registeredSite,prior));
+    assert.equal(checkPolicy(registeredSite,prior,true),false);
+    assert.equal(checkPolicy(registeredSite,example()),true);
   }
   prior.request[4].active=false;
-  assert.throws(()=>checkPolicy(site,prior));
+  assert.throws(()=>checkPolicy(site,prior,true));
+});
+
+test("public page families require an isolated same-revision hostname purge",()=>{
+  const read=name=>readFileSync(new URL("../../workflows/"+name+".yml",import.meta.url),"utf8");
+  const workflow=read("refresh-public-pages");
+  const contract=read("cache-contract");
+  const pin="a".repeat(40);
+  const uses=name=>"    uses: tsilva/.github/.github/workflows/"+name+".yml@"+pin;
+  const caller=uses("cache-contract")+"\n  invalidate:\n    needs: publish\n"+uses("refresh-public-pages");
+  for(const [name,entry] of Object.entries(sites)){
+    if(!entry.pageSources)continue;
+    assert.equal(entry.host,name+".tsilva.eu");
+    assert(workflow.includes('["'+entry.id+'", "'+name+'"]'));
+    assert(contract.split("REQUIRE_HOSTNAME_PURGE:")[1].includes('"tsilva/'+name+'"'));
+    const sources=[...(entry===site?[]:entry.routes),...entry.pageSources];
+    const headers=sources.map(source=>({source,headers:[{key:"Cloudflare-CDN-Cache-Control",value:"public, max-age=86400"}]}));
+    headerPolicy(entry,{headers});
+    assert.throws(()=>headerPolicy(entry,{headers:headers.slice(0,-1)}));
+    hostnameCoverage(entry,caller);
+    assert.throws(()=>hostnameCoverage(entry,caller.replace(pin,"b".repeat(40))));
+    assert.throws(()=>hostnameCoverage(entry,caller.replace("needs: publish","needs: build")));
+  }
+  assert.match(workflow,/\.name == "publish \/ promote"/);
+  assert(workflow.includes('const hosts = [site + ".tsilva.eu"];'));
+  assert(workflow.includes("await request(endpoint, secret.secretValue, { hosts })"));
+  assert.doesNotMatch(workflow,/actions\/checkout|\buses:|inputs\.|purge_everything|\bfiles\b/);
 });
 
 test("routing changes require two clean browser rounds and report freshness separately",async()=>{
