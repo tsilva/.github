@@ -401,3 +401,19 @@ On every exit withdraw import trust and remove write authority. Review partial
 state before any recovery. Never retry by overwriting a source, grant write
 access to a populated project or leave the import workflow authorized.
 Keep the original bindings until the isolated consumer has passed verification.
+
+## CV data publication
+
+Only the registered CV sync caller on current main can publish. Its build job
+has no Infisical access. Pass the three public generated files as a gzipped,
+base64-encoded JSON object in `data`. The trusted job limits compressed and
+expanded sizes and writes only the three fixed paths. Neither the files nor
+any application code execute in that job. The registry stores the hash of
+the reviewed caller with the full shared revision replaced by `PIN` and the
+hash of the registered App client ID. Authorize the exact job SHA in OIDC.
+
+Use the owner dispatch with `verify_only` enabled before retiring the original
+key. This validates the generated payload, exact caller and App installation
+scope and revokes the short-lived token without branch or PR changes.
+Scheduled publication checks the sync bot, files, exact head revision and
+required checks before requesting a squash merge. No force pushes are used.
