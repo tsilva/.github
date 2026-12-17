@@ -1,0 +1,270 @@
+name: Brokered Verified Next.js release with immutable public assets
+
+on:
+  workflow_call:
+    inputs:
+      cache-contract:
+        description: Require the registered public HTML cache preflight before promotion
+        type: boolean
+        default: false
+      purge-homepage:
+        description: Require targeted Cloudflare invalidation for an enrolled public homepage
+        type: boolean
+        default: false
+      parallel-preparation:
+        type: boolean
+        default: false
+      full-handoff:
+        type: boolean
+        default: false
+      project_id:
+        type: string
+        required: true
+      project_name:
+        type: string
+        required: true
+      production_domains:
+        type: string
+        required: true
+      public_environment:
+        type: string
+        required: true
+      promote:
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  stage:
+    if: >-
+      (github.repository_id == '1317499522' && github.repository == 'tsilva/reshoot' &&
+       inputs.parallel-preparation && !inputs.purge-homepage && !inputs.cache-contract) ||
+      (github.repository_id == '1176162073' && github.repository == 'tsilva/aigrounds') ||
+      (github.repository_id == '1174573273' && github.repository == 'tsilva/llame') ||
+      (github.repository_id == '1253290016' && github.repository == 'tsilva/modelarchviz') ||
+      (github.repository_id == '751968666' && github.repository == 'tsilva/curriculum-vitae' && inputs.parallel-preparation)
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/broker-prebuilt.yml
+    with:
+      project_id: ${{ inputs.project_id }}
+      project_name: ${{ inputs.project_name }}
+      next_r2: true
+      verify_clerk_runtime: ${{ github.repository_id == '1317499522' }}
+      root_directory: ${{ github.repository_id == '751968666' && 'web' || '' }}
+      parallel-preparation: ${{ inputs.parallel-preparation }}
+      full-handoff: ${{ inputs.full-handoff }}
+      production_domains: ${{ inputs.production_domains }}
+      public_environment: ${{ inputs.public_environment }}
+      sentry_handoff: true
+      sentry_inject_browser_maps: true
+      sentry_next_server_maps: true
+
+  handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      maps: ${{ steps.observe.outputs.sentry-artifact }}
+      files: ${{ steps.observe.outputs.public-assets }}
+      digest: ${{ steps.observe.outputs.manifest }}
+    steps:
+      - uses: tsilva/.github/.github/actions/hosted-node@6b2ce136d7dc7900294a11ddc166405a634c561b
+        with:
+          node-version: 24
+      - id: observe
+        uses: tsilva/.github/.github/actions/r2-prebuilt/observe@6b2ce136d7dc7900294a11ddc166405a634c561b
+        with:
+          assets: true
+
+  upload:
+    needs: handoff
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@c1ffc9df7375af1128910a069a0d1262e138546f
+    with:
+      artifact_id: ${{ needs.handoff.outputs.maps }}
+
+  assets:
+    needs: handoff
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    environment:
+      name: Production
+      deployment: false
+    outputs:
+      receipt: ${{ steps.verify.outputs.receipt }}
+      index: ${{ steps.index.outputs.data }}
+    steps:
+      - name: Publish and verify immutable storage
+        uses: tsilva/.github/.github/actions/publish-r2-assets@6b2ce136d7dc7900294a11ddc166405a634c561b
+        id: store
+        with:
+          artifact-id: ${{ needs.handoff.outputs.files }}
+          manifest: ${{ needs.handoff.outputs.digest }}
+          incremental: ${{ !inputs.full-handoff && github.event_name == 'workflow_run' && github.run_attempt == 1 }}
+          verification: storage
+          public-scope: ${{ !inputs.full-handoff && 'routine' || 'full' }}
+      - name: Verify the exact public manifest and files
+        uses: tsilva/.github/.github/actions/publish-r2-assets/verify-public@6b2ce136d7dc7900294a11ddc166405a634c561b
+        id: verify
+        with:
+          manifest: ${{ needs.handoff.outputs.digest }}
+          manifest-path: ${{ steps.store.outputs.manifest-path }}
+          storage: ${{ steps.store.outputs.receipt }}
+
+      - name: Pass the verified public index to promotion
+        id: index
+        continue-on-error: true
+        env:
+          FILE: ${{ steps.store.outputs.manifest-path }}
+          DIGEST: ${{ needs.handoff.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && -f "$FILE" && ! -L "$FILE" ]] || exit 1
+          echo "$DIGEST  $FILE" | sha256sum -c -
+          # Bound both the job output and the receiving process environment.
+          [[ $(wc -c < "$FILE") -le 1048576 ]] || exit 1
+          data=$(gzip -nc "$FILE" | base64 | tr -d '\n')
+          [[ ${#data} -le 98304 ]] || exit 1
+          echo "data=$data" >> "$GITHUB_OUTPUT"
+
+  receipts:
+    needs: [stage, handoff, upload, assets]
+    if: >-
+      !cancelled() && inputs.promote && needs.stage.result == 'success' &&
+      needs.handoff.result == 'success' && needs.upload.result == 'success' &&
+      needs.assets.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment:
+      name: Production
+      deployment: false
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Require this attempt's registered cache preflight
+        if: inputs.cache-contract
+        uses: tsilva/.github/.github/actions/release-audit@6b2ce136d7dc7900294a11ddc166405a634c561b
+        with:
+          mode: cache-gate
+      - name: Match the early handoff with the verified staged deployment
+        env:
+          MAPS: ${{ needs.handoff.outputs.maps }}
+          STAGED_MAPS: ${{ needs.stage.outputs.sentry_artifact }}
+          FILES: ${{ needs.handoff.outputs.files }}
+          STAGED_FILES: ${{ needs.stage.outputs.public_artifact }}
+          DIGEST: ${{ needs.handoff.outputs.digest }}
+          STAGED_DIGEST: ${{ needs.stage.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          [[ "$MAPS" =~ ^[1-9][0-9]*$ && "$MAPS" == "$STAGED_MAPS" ]] || exit 1
+          [[ "$FILES" == "$STAGED_FILES" && "$DIGEST" == "$STAGED_DIGEST" ]] || exit 1
+          [[ "$FILES" =~ ^[1-9][0-9]*$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          echo "NEXT_MANIFEST=$DIGEST" >> "$GITHUB_ENV"
+      - name: Require verification of every published object
+        env:
+          RECEIPT: ${{ needs.assets.outputs.receipt }}
+          DIGEST: ${{ needs.stage.outputs.manifest }}
+        run: |
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          jq -e --arg digest "$DIGEST" '.manifestSha256 == $digest and .mode == "full" and
+            .assets >= 3 and .publicChecks == .assets and .fetched + .carried == .assets and .fetched >= .uploaded and .uploaded + .reused == .assets' <<< "$RECEIPT"
+
+  promotion:
+    needs: [receipts, stage]
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: promote
+      deployment: ${{ needs.stage.outputs.staged_deployment }}
+      digest: ${{ needs.stage.outputs.digest }}
+      previous: ${{ needs.stage.outputs.previous }}
+      manifest: ${{ needs.stage.outputs.manifest }}
+
+  promote:
+    needs: [promotion, stage, assets]
+    outputs:
+      version: ${{ steps.version.outputs.id }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Require anonymous SSO denial on the promoted Reshoot deployment
+        if: github.repository_id == '1317499522'
+        uses: tsilva/.github/.github/actions/r2-prebuilt/protected@f8c5c518662c083d9cc7853760bf36fbcf8b19e2
+        env:
+          PROTECTED_PATHS: ${{ needs.stage.outputs.protected_paths }}
+      - id: version
+        run: echo "id=gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Save only the manifest from this promotion
+        continue-on-error: true
+        env:
+          DIGEST: ${{ needs.stage.outputs.manifest }}
+          INDEX_DATA: ${{ needs.assets.outputs.index }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ && -n "$INDEX_DATA" ]] || exit 1
+          mkdir "$RUNNER_TEMP/next-index"
+          cd "$RUNNER_TEMP/next-index"
+          printf '%s' "$INDEX_DATA" | base64 -d | gzip -dc | head -c 1048577 > publication.json
+          [[ $(wc -c < publication.json) -le 1048576 ]] || exit 1
+          echo "$DIGEST  publication.json" | sha256sum -c -
+        id: index
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.index.outcome == 'success'
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/next-index/publication.json
+          key: next-index-v1-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  refresh-pages:
+    needs: promote
+    if: inputs.promote && inputs.purge-homepage && github.repository_id != '1174573273' && github.repository_id != '751968666' && needs.promote.result == 'success'
+    permissions:
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/refresh-next.yml@a160737d516e003eb882635058702e6ee89abce1
+
+  refresh-llame:
+    needs: promote
+    if: inputs.promote && inputs.purge-homepage && github.repository_id == '1174573273' && needs.promote.result == 'success'
+    permissions:
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/refresh-llame.yml@15919ec652ab2f5fe05cb3690b4830a407c78edc
+
+  verify-pages:
+    needs: [stage, handoff, upload, assets]
+    if: inputs.promote && github.repository_id != '751968666' && github.repository_id != '1317499522'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: tsilva/.github/.github/actions/release-audit/verify@6b2ce136d7dc7900294a11ddc166405a634c561b
+        env:
+          NEXT_ORIGIN_ONLY: ${{ !inputs.purge-homepage }}
+        with:
+          shared-browser: true
+          pages: https://${{ inputs.project_name }}.tsilva.eu/
+          asset-prefix: https://assets-${{ inputs.project_name }}.tsilva.eu/site-assets/next
+          wait-for-purge: true
