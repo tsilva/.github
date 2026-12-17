@@ -171,12 +171,58 @@ test("only other sites accept the prior rule during the DemoLab rollout",()=>{
   assert.throws(()=>checkPolicy(site,prior));
 });
 
+test("routing changes require two clean browser rounds and report freshness separately",async()=>{
+  const {replacement}=await import("./edge.mjs");
+  const old="gha-50110691154-1",next="gha-50119924489-1";
+  const page=(pop="EWR",release=next,cache="HIT")=>({status:200,
+    headers:{"cf-cache-status":cache,"content-type":"text/html","cache-control":"max-age=0","cf-ray":"abc-"+pop},
+    body:'<html data-dpl-id="'+release+'">'});
+  const entries=["DFW","ATL"].map(pop=>inspectHTML(page(pop,old)));
+  const hit=async()=>page();
+  const verify=(contexts,wire,baseline=entries)=>replacement(
+    {entries:baseline,contexts,wire},"https://example.test/",next,86400,async()=>{});
+  let rounds=0;
+  const moved=await verify([async()=>{rounds++;return page()},hit],hit);
+  assert.equal(rounds,2);
+  assert.equal(moved.current.pop,"EWR");
+  assert.deepEqual(moved.previousLocations,["DFW","ATL"]);
+  assert.equal(moved.before,undefined);
+  const disconnected=await verify([hit,hit],async()=>{throw Error("socket closed")});
+  assert.deepEqual(disconnected.previousLocations,["DFW","ATL"]);
+  let calls=0;
+  const returned=await verify([async()=>page(++calls===1?"EWR":"DFW"),hit]);
+  assert.equal(returned.before.pop,"DFW");
+  assert.equal(returned.previousLocations,undefined);
+  let attempts=0;
+  await verify([async()=>page("EWR",next,++attempts===2?"MISS":"HIT"),hit]);
+  assert.equal(attempts,4);
+  await assert.rejects(verify([hit],hit));
+  await assert.rejects(verify([hit,hit],async()=>page("LIS",old)),/Stale response/);
+  let first=true;
+  await assert.rejects(verify([hit,async()=>{
+    if(!first)return page();
+    first=false;
+    return page("ATL",old);
+  }]),/Stale response at ATL/);
+  await assert.rejects(verify([hit,async()=>page("EWR","gha-9-1")]),/Stale response/);
+  await assert.rejects(verify([hit,async()=>({...page(),status:403})]),/Invalid public HTML/);
+  await assert.rejects(verify([hit,async()=>page("EWR",next,"DYNAMIC")]));
+  await assert.rejects(verify([hit,async()=>{throw Error("unavailable")}]));
+  await assert.rejects(verify([hit,hit],undefined,[{...entries[0],at:0}]),/expired/);
+  await assert.rejects(verify([hit,hit],undefined,[{...entries[0],release:next}]),/survived/);
+  await assert.rejects(verify([hit,hit],undefined,[]),/Missing warm baseline/);
+});
+
 test("DemoLab requires fixed purge targets and isolated credentials",()=>{
   const purge=readFileSync(new URL("../../workflows/refresh-demolab.yml",import.meta.url),"utf8");
   const revision="a".repeat(40);
   const caller=["cache-contract","refresh-demolab"].map(name=>
     "    uses: tsilva/.github/.github/workflows/"+name+".yml@"+revision).join("\n");
   const resolved=demoRefresh(sites.demolab,caller);
+  const trusted="1a542d746fd5040cb46967e908fb375451a2da38";
+  const separate=caller.replace("refresh-demolab.yml@"+revision,"refresh-demolab.yml@"+trusted);
+  assert.equal(demoRefresh(sites.demolab,separate).purge,"tsilva/.github/.github/workflows/refresh-demolab.yml@"+trusted);
+  assert.throws(()=>demoRefresh(sites.demolab,separate.replace(trusted,"b".repeat(40))));
   assert.throws(()=>demoRefresh(sites.demolab,caller.replace(revision,"b".repeat(40))));
   assert.throws(()=>demoRefresh(sites.demolab,caller.split("\n")[0]));
   coverage(resolved,caller,purge);

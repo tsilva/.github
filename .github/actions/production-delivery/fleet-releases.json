@@ -142,7 +142,7 @@
   },
   "1194484994": {
     "assets": true,
-    "digest": "dfd9cfc6d01894b0336870dd1f7a1860e10fa2e03aed74e251b6cd44eaec6c2d",
+    "digest": "a90094f3dffb6f489dd769839425a415f8744a0d2351b1fd92941bb3044bc76f",
     "framework": "nextjs",
     "layout": "scummweb",
     "node": "24",
@@ -414,7 +414,7 @@
   },
   "1462854175": {
     "assets": true,
-    "digest": "dccbedf502d1fcab6ce895a4ed64b41d9a66b8cbf107973767f88e365a08c487",
+    "digest": "e6f1f1873739ceff76382cec8c03bd972692737dbbac68d9145aee9b3cf3e05c",
     "framework": "vite",
     "layout": "yomiru",
     "node": "26",
@@ -437,12 +437,12 @@
       "runtime"
     ],
     "workflows": {
-      "prebuilt-delivery.yml": "7089b8725eb14dc273edce077150c591dce6beb581bf695899f38c9a6a68ce67"
+      "prebuilt-delivery.yml": "7d633fc7e792d88b28b35dc9be82f3c7efafec45949d53d368124c7f61de5727"
     }
   },
   "1497743468": {
     "assets": true,
-    "digest": "872b58ced6f939602cd6a20b5f3ae0bf2e73e9cf7a14e33721f1a5d89e3fccd1",
+    "digest": "288337850c94fcaaf90a8b860217a26b4aac5f2a96ee8b37ceddd46d7c712a74",
     "node": "26",
     "operations": [
       "settings",
@@ -453,12 +453,12 @@
     "root": ".",
     "sync": [],
     "workflows": {
-      "prebuilt-delivery.yml": "1cebe6c3d3e8b9e8241a36e6a4d1cb6130e3b7ab0fa0a98a348fe1d287ac17ce"
+      "prebuilt-delivery.yml": "1a9beb456e8261c483064e41492eb8791e7fd342efa8fdefea8cd5dcde6dfda4"
     }
   },
   "1499240245": {
     "assets": true,
-    "digest": "62e2208ac7f874cf0295099422ae5eda7fd6367e32d87b04b74c61978f6e5615",
+    "digest": "9a2d2367a374bc0f302b735c8f9bdc5739debd2d63e40a98c5dbfd47e5af5ef5",
     "framework": "vite",
     "layout": "riftburn",
     "manualOnly": true,

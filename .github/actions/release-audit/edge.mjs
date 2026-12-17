@@ -28,13 +28,17 @@ export function inspectHTML({status, headers, body}, expected) {
   return {release, pop, age, cache:headers["cf-cache-status"], at:Date.now()};
 }
 
+function checkWindow(before, after, ttl, retry=false) {
+  assert.equal(before.cache,"HIT");
+  assert(retry || before.release !== after.release,"Previous release survived purge");
+  assert(before.at + (ttl-before.age)*1000 > after.at,"Previous entry expired during verification");
+}
+
 export function transition(before, after, ttl, retry=false) {
   assert.equal(after.cache,"HIT","Expected warm HTML");
   if (!before) return;
-  assert.equal(before.cache,"HIT");
   assert.equal(before.pop,after.pop,"Cloudflare location changed");
-  assert(retry || before.release !== after.release,"Previous release survived purge");
-  assert(before.at + (ttl-before.age)*1000 > after.at,"Previous entry expired during verification");
+  checkWindow(before,after,ttl,retry);
 }
 
 export function bypass({status,headers}) {
@@ -182,22 +186,52 @@ export function paired(entries, current, expected, ttl) {
 class StaleResponse extends Error {}
 
 export async function replacement({entries,contexts,wire},url,expected,ttl,pause=sleep) {
+  assert(entries.length,"Missing warm baseline");
+  const locations=new Set(entries.map(entry=>entry.pop));
+  const readers=wire?[...contexts,wire]:contexts;
+  let consecutive=0;
+  let staleError;
   for(let n=0;n<5;n++){
     let browserHit=false;
-    const readers=wire?[...contexts,wire]:contexts;
     const results=await Promise.allSettled(readers.map(async read=>{
-      const current=inspectHTML(await read(url));
+      // The persistent socket is diagnostic. Losing it during a routing
+      // change must not discard both browser observations. Validate every
+      // response we do receive, including the diagnostic response.
+      let response;
+      try { response=await read(url); }
+      catch(error){
+        if(read!==wire)throw error;
+        console.log("Additional HTTPS observation unavailable",url);
+        return {};
+      }
+      const current=inspectHTML(response);
       console.log(url,current.cache,current.release,current.pop,current.age);
       if(current.release!==expected)throw new StaleResponse("Stale response at "+current.pop);
       if(read!==wire && current.cache==="HIT")browserHit=true;
-      const before=paired(entries,current,expected,ttl);
-      return {current,before};
+      if(locations.has(current.pop))return {current,before:paired(entries,current,expected,ttl)};
+      assert.equal(current.cache,"HIT","Expected warm HTML");
+      for(const entry of entries){
+        assert.equal(entry.release,entries[0].release,"Mixed warm evidence");
+        checkWindow(entry,current,ttl);
+      }
+      return {current};
     }));
-    const match=results.find(item=>item.status==="fulfilled");
+    const match=results.find(item=>item.status==="fulfilled" && item.value.before);
     const stale=results.find(item=>item.status==="rejected" && item.reason instanceof StaleResponse);
     if(match && !stale && browserHit)return match.value;
+    // A changed route cannot prove eviction at the original location. Only
+    // report freshness elsewhere after two complete, independent rounds.
+    if(stale)staleError=stale.reason;
+    const clean=!staleError && contexts.length>=2 && browserHit &&
+      results.every(item=>item.status==="fulfilled" && !item.value.before);
+    consecutive=clean ? consecutive+1 : 0;
+    if(consecutive===2){
+      const current=results[0].value.current;
+      return {current,previousLocations:[...locations]};
+    }
     if(n===4 && match && !stale)throw Error("Missing browser HIT for promoted release");
-    if(n===4)throw (stale||results[0]).reason;
+    if(n===4)throw staleError ?? results.find(item=>item.status==="rejected")?.reason ??
+      Error("Insufficient fresh browser HITs after Cloudflare routing changed");
     await pause([150,300,600,1200][n]);
   }
 }
