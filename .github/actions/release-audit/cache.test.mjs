@@ -8,20 +8,33 @@ import {registered,transition,inspectHTML,bypass,warm} from "./edge.mjs";
 const site=sites.scummweb;
 const env={GITHUB_REPOSITORY:"tsilva/scummweb",GITHUB_REPOSITORY_ID:site.id,GITHUB_RUN_ID:"7",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:"abc"};
 const example=()=>({
-  request:hashes.request.map((hash,i)=>({hash,active:true,action:"set_cache_settings",cache:![6,8].includes(i),
-    browser:"respect_origin",edge:"bypass_by_default"})),
-  response:hashes.response.map((hash,i)=>({hash,active:true,action:"set_cache_control",controls:[i===1?"no-store":"s-maxage"],
-    ttl:{operation:"set",value:86400,cloudflare_only:true}}))
+  request:[
+    {cache:true,edge:"bypass_by_default",browser:"respect_origin"},
+    {cache:true,edge:"respect_origin",status:[{status_code:200,value:31536000}]},
+    {cache:false},
+    {cache:true,edge:"bypass_by_default"},
+    {cache:true,edge:"bypass_by_default",browser:"respect_origin",status:[
+      {status_code_range:{from:201,to:303},value:-1},
+      {status_code_range:{from:305},value:-1},
+    ]},
+  ].map((settings,i)=>({...settings,hash:hashes.request[i],active:true,action:"set_cache_settings",custom:false})),
+  response:[
+    {controls:["s-maxage"],ttl:{operation:"set",value:86400,cloudflare_only:true}},
+    {controls:["no-store"]},
+  ].map((settings,i)=>({...settings,hash:hashes.response[i],active:true,action:"set_cache_control"})),
 });
 test("deny unregistered callers, drift, method or order changes and extra rules",()=>{
   assert.equal(registered(env),site);
   assert.throws(()=>registered({...env,GITHUB_REPOSITORY_ID:"1"}));
   for(const s of Object.values(sites))checkPolicy(s,example());
   for(const change of [
-    p=>p.request.reverse(),p=>p.request.push(p.request[0]),p=>p.request[5].hash="missing-purge",
-    p=>p.request[6].hash="later-bypass",p=>p.request[9].active=false,p=>p.request[1].browser="override_origin",
-    p=>p.request[9].edge="override_origin",p=>p.request[1].custom=true,
-    p=>p.request[9].status=[{status_code:200,value:20}],
+    p=>p.request.reverse(),p=>p.request.push(p.request[0]),p=>p.request[4].hash="missing-purge",
+    p=>p.request[2].cache=true,p=>p.request[2].active=false,p=>p.request[4].browser="override_origin",
+    p=>p.request[0].edge="override_origin",p=>p.request[3].custom=true,
+    p=>p.request[4].status[0].status_code_range.from=200,
+    p=>p.request[4].status.pop(),p=>p.request[4].status[1].value=86400,
+    p=>p.request[1].status[0].status_code=404,p=>p.request[1].status[0].value=0,
+    p=>p.request[3].browser="override_origin",p=>p.request[2].edge="respect_origin",
     p=>p.response[0].ttl.value=20,p=>p.response[0].ttl.cloudflare_only=false,
   ]){
     const p=example();change(p);assert.throws(()=>checkPolicy(site,p));
@@ -79,27 +92,36 @@ test("follow only an explicit local prebuilt caller for registered sites",()=>{
   assert.equal(localAdapter("    uses: other/example/.github/workflows/prebuilt-delivery.yml@main"),false);
 });
 
-test("reviewed multiline policy retains provider whitespace and status exclusions",()=>{
-  const policy=example();
-  // These are independently verified provider digests, including internal newlines.
-  const multiline=[
-    ["request",1,"5575e6983ce1bcc0f2f73ea264aff84ef1f32601ab0ed87e00e5c0195696b9dc"],
-    ["request",2,"a70058ab7c5b9387573586d9f224760e3f09b1d5ebdab35ca9f3caf502ba9382"],
-    ["response",0,"0992b094b50eda76f475f3fe89c3acec2642d3ad55b3f00e06c46bdac0b4e8d3"],
-  ];
-  for (const [phase,index,digest] of multiline) policy[phase][index].hash=digest;
-  policy.request[9].status=[
-    {status_code_range:{from:201,to:303},value:-1},
-    {status_code_range:{from:305},value:-1},
-  ];
-  for (const registeredSite of Object.values(sites))checkPolicy(registeredSite,policy);
-  for (const [phase,index] of multiline) {
-    const changed=structuredClone(policy);
-    changed[phase][index].hash="unreviewed";
-    assert.throws(()=>checkPolicy(site,changed),/expression or order/);
+test("reject previous, partial and reordered policies for every registered caller",()=>{
+  const legacy=[
+    "3132c8199705ab74b36c646398dd5547aa3eff98fc0e36bd14d27f33b7ef53d7",
+    "5575e6983ce1bcc0f2f73ea264aff84ef1f32601ab0ed87e00e5c0195696b9dc",
+    "a70058ab7c5b9387573586d9f224760e3f09b1d5ebdab35ca9f3caf502ba9382",
+    "4ec5db3acb11cb831645d8804000c726748625fded0a936b0d7709a7dfe2bb17",
+    "3b2ade5a0a50122c9f7b36bac0a3a5dcc357a718a45316ffaf31314118269c21",
+    "b2eb11e2c2b954306e1446984f3fc00ae401f3c9792e03b31e862fa9a8ed3388",
+    "e8220121787b353b68ec8d20b8d5877f630ca304e17777ca379217f002dc3311",
+    "625b296b6d170d80466a3fdd374488bb008a5e2be0b3024ce65860f8160354b5",
+    "a60a197caca77b03b2299dc414aeed731db0f049c3f49b9265080be1ea7c9216",
+    "903a01d0c8cc8021d55f901c52d90e9be9d10a6105aa70c8e0ac32b2bba296ec"
+];
+  assert.equal(hashes.request.length,5);
+  assert.equal(hashes.request[1],legacy[4],"Preserve the one-year runtime exception");
+  assert.equal(hashes.response[0],"0992b094b50eda76f475f3fe89c3acec2642d3ad55b3f00e06c46bdac0b4e8d3");
+  for(const s of Object.values(sites)){
+    const old=example();
+    old.request=legacy.map(hash=>({hash}));
+    assert.throws(()=>checkPolicy(s,old),/rule count/);
+    for(const [i,index] of [1,4,6,7,9].entries()){
+      const changed=example();
+      if(i===1)continue;
+      changed.request[i].hash=legacy[index];
+      assert.throws(()=>checkPolicy(s,changed),/expression or order/);
+    }
+    const misplaced=example();
+    [misplaced.request[2],misplaced.request[3]]=[misplaced.request[3],misplaced.request[2]];
+    assert.throws(()=>checkPolicy(s,misplaced),/expression or order/);
   }
-  policy.request[9].status[0].status_code_range.from=200;
-  assert.throws(()=>checkPolicy(site,policy),/200 lifetime/);
 });
 
 test("only the unexpired HIT at the observed location proves replacement",async()=>{
@@ -127,15 +149,7 @@ test("only the unexpired HIT at the observed location proves replacement",async(
   assert.equal(current.release,next);
 });
 
-test("only previously enrolled sites may use the prior homepage expression",()=>{
-  const previous=example();
-  previous.request[9].hash=hashes.beforeLLAME[1];
-  for(const s of Object.values(sites)) {
-    if(s===sites.llame)assert.throws(()=>checkPolicy(s,previous));
-    else checkPolicy(s,previous);
-  }
-  previous.request[9].hash="unreviewed";
-  for(const s of Object.values(sites))assert.throws(()=>checkPolicy(s,previous));
+test("Riftburn requires the owner-only purge",()=>{
   const purge=readFileSync(new URL("../../workflows/refresh-riftburn.yml",import.meta.url),"utf8");
   coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge);
   assert.doesNotMatch(purge,/actions\/checkout|\buses:|inputs\.|purge_everything|CLOUDFLARE_CACHE_RULES_READ_TOKEN/);
@@ -146,14 +160,7 @@ test("only previously enrolled sites may use the prior homepage expression",()=>
   assert.throws(()=>coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge.replace("riftburn.tsilva.eu","example.test")));
 });
 
-test("DemoLab requires both rules, fixed purge targets and isolated credentials",()=>{
-  const old=example();
-  old.request[8].hash=hashes.beforeDemoLab[0];
-  for(const s of Object.values(sites))assert.throws(()=>checkPolicy(s,old));
-  old.request[9].hash=hashes.beforeDemoLab[1];
-  for(const s of Object.values(sites)){
-    assert.throws(()=>checkPolicy(s,old));
-  }
+test("DemoLab requires fixed purge targets and isolated credentials",()=>{
   const purge=readFileSync(new URL("../../workflows/refresh-demolab.yml",import.meta.url),"utf8");
   coverage(sites.demolab,"uses: "+sites.demolab.purge,purge);
   assert.doesNotMatch(purge,/actions\/checkout|\buses:|inputs\.|purge_everything|CLOUDFLARE_CACHE_RULES_READ_TOKEN/);
@@ -162,18 +169,7 @@ test("DemoLab requires both rules, fixed purge targets and isolated credentials"
   assert.match(purge,/\.conclusion == "success"/);
 });
 
-test("LLAME requires the bypass before eligibility and its own fixed purge",()=>{
-  const p=example();
-  p.request[9].hash=hashes.beforeHeaderCase;
-  for(const s of Object.values(sites))assert.throws(()=>checkPolicy(s,p));
-  p.request[9].hash=hashes.beforeLLAME[1];
-  p.request[8].hash=hashes.beforeLLAME[0];
-  for(const s of Object.values(sites)){
-    if(s===sites.llame)assert.throws(()=>checkPolicy(s,p));
-    else checkPolicy(s,p);
-  }
-  p.request[9].hash=hashes.request[9];
-  for(const s of Object.values(sites))assert.throws(()=>checkPolicy(s,p));
+test("LLAME requires its own fixed purge",()=>{
   const read=name=>readFileSync(new URL("../../workflows/"+name+".yml",import.meta.url),"utf8");
   const purge=read("refresh-llame");
   coverage(sites.llame,read("next-release"),purge);
@@ -226,7 +222,7 @@ test("persistent observations still require a fresh browser HIT and never mask s
   await assert.rejects(verify(),/Missing browser HIT/);
 });
 
-test("only the reviewed asset error transition is allowed and LLAME requires no-store", async()=>{
+test("require all three asset hosts and no-store for failed releases", async()=>{
   const {createHash}=await import("node:crypto");
   const digest=value=>createHash("sha256").update(value).digest("hex");
   const p=example();
@@ -234,8 +230,7 @@ test("only the reviewed asset error transition is allowed and LLAME requires no-
   assert.equal(digest(current),p.response[1].hash);
   p.response[1].hash=digest(current.replace(' "assets-llame.tsilva.eu"',''));
   for(const entry of Object.values(sites)){
-    if(entry===sites.llame)assert.throws(()=>checkPolicy(entry,p));
-    else checkPolicy(entry,p);
+    assert.throws(()=>checkPolicy(entry,p));
   }
   p.response[1].hash=digest(current.replace("400","500"));
   for(const entry of Object.values(sites))assert.throws(()=>checkPolicy(entry,p));

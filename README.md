@@ -102,12 +102,21 @@ hint on the first attempt. Full transfers and retries require no hint.
 Verify every object even on incremental releases. Match the early artifact
 IDs, digest and transfer mode to the completed stage before promotion.
 
-For Riftburn, prove the pinned homepage purge while the hostname still
-bypasses shared caching. Only then add the exact host to the last public
-homepage rule and enable the warm replacement gate. Existing callers
-accept either reviewed version of that one rule during this rollout.
-Riftburn requires the new version. All other fingerprints stay exact.
-The existing five sites retain their original read-only workflow pin.
+The shared zone has five ordered request rules and two response rules.
+The request rules cover versioned public files and the catalog, the one-year
+200-only ScummVM runtime exception, an application bypass, explicit immutable
+game and subtitle assets, and anonymous public pages. Keep the bypass ahead
+of the public exceptions. A version parameter alone must never re-enable
+a private page. The response rules retain the ScummWEB edge lifetime and
+prevent storage of failed Next.js asset reads on the reviewed hosts.
+
+Before a coordinated change, save both ordered policies, verify the current
+release on every route and check for active deliveries. Prepare and test
+the updated pins first. Establish replacement matches before removing
+redundant ones. During the cutover a partial policy blocks promotion.
+Verify the final policy on an owner-dispatched audit before releasing the
+fleet. If validation fails, restore the reviewed settings and order with
+the matching pins. Verify each warm replacement and every bypass again.
 
 Yomiru's daily audit reads the exact public manifest with the site Origin.
 Only an explicit Cloudflare challenge permits the promoted commit's cached
@@ -120,7 +129,7 @@ different promotion stops the check.
   [cache-sites.json](.github/actions/release-audit/cache-sites.json).
   Use one day at Cloudflare and browser revalidation. Reuse an existing
   eligibility rule for sites with identical policy. Review both cache phases
-  in execution order. Each entry in `cache-expressions.json` is the SHA-256
+  in execution order. Each digest in `cache-expressions.json` is the SHA-256
   of the corresponding trimmed UTF-8 expression. Copy the full text from
   the expression editor. Preserve internal line breaks and indentation.
   The dashboard preview can collapse whitespace. A rule change requires
@@ -263,8 +272,7 @@ verified hosted Node 26 installation when available and pinned setup otherwise.
 
 Use the registered `static` verifier with the shared browser, pinned
 homepage purge, warm cache contract and separate daily Lighthouse workflow.
-Roll out the compatibility pin to existing sites before updating either
-shared expression. Extend the bypass first, prove the targeted purge, then
+Review all caller pins before changing the shared rules. Extend the bypass first, prove the targeted purge, then
 add the homepage to anonymous eligibility. Other expression changes fail
 closed. Keep direct download links working and verify archive checksums,
 media ranges and filenames on the public CDN.

@@ -5,37 +5,35 @@ import {pathToFileURL} from "node:url";
 import hashes from "./cache-expressions.json" with {type:"json"};
 import {registered} from "./edge.mjs";
 
-// Exact expression fingerprints include exclusions and rule order. Unknown
-// expressions require review, even when a new rule looks unrelated by name.
+// Match the complete ordered policy. A partial rollout must not authorize
+// promotion, even when the public hostname currently under test works.
+const byOrigin = {cache:true, edge:"bypass_by_default"};
+const requestSettings = [
+  {...byOrigin, browser:"respect_origin"}, // Public versioned assets
+  {cache:true, edge:"respect_origin", status:[{status_code:200,value:31536000}]}, // Runtime
+  {cache:false}, // Application and page bypass, before the two exceptions
+  byOrigin, // Immutable subtitles and game files
+  {...byOrigin, browser:"respect_origin", status:[
+    {status_code_range:{from:201,to:303},value:-1},
+    {status_code_range:{from:305},value:-1},
+  ]}, // Public pages only
+];
+
 export function checkPolicy(site, policy) {
-  for (const phase of ["request","response"]) {
+  assert.equal(hashes.request.length,requestSettings.length);
+  for(const phase of ["request","response"]){
     assert.equal(policy[phase].length,hashes[phase].length,"Unexpected "+phase+" rule count");
-    for (const [index, rule] of policy[phase].entries()) {
-      // Existing sites remain safe while the bypass is updated and then
-      // eligibility is added. Never accept eligibility without the bypass.
-      const prior=phase==="request" && site.host!=="llame.tsilva.eu" &&
-        (index===9 || (index===8 && policy.request[9].hash===hashes.beforeLLAME[1])) &&
-        rule.hash===hashes.beforeLLAME[index-8];
-      // All previous callers also accept the two-host error rule until
-      // LLAME joins. LLAME itself requires the three-host expression.
-      const priorErrors=phase==="response" && index===1 && site.host!=="llame.tsilva.eu" &&
-        rule.hash===hashes.beforeLLAMEErrors;
-      if(!prior && !priorErrors)assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
-      assert(rule.active,phase+" rule disabled at "+(index+1));
+    for(const [index,rule] of policy[phase].entries()){
+      assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
+      assert.equal(rule.active,true,phase+" rule disabled at "+(index+1));
     }
   }
   for(const [index,rule] of policy.request.entries()) {
     assert.equal(rule.action,"set_cache_settings");
-    assert.equal(rule.cache,![6,8].includes(index),"Unexpected eligibility at "+(index+1));
-    if (![1,5,9].includes(index)) continue;
-    assert.equal(rule.browser,"respect_origin","Browser override at request rule "+(index+1));
-    assert.equal(rule.edge,"bypass_by_default","Edge override at request rule "+(index+1));
-    assert(!rule.custom,"Unreviewed cache key");
-    for(const entry of rule.status||[]) {
-      const lo=entry.status_code ?? entry.status_code_range?.from ?? 100;
-      const hi=entry.status_code ?? entry.status_code_range?.to ?? 599;
-      assert(hi<200 || lo>200,"Unexpected 200 lifetime override");
-      assert(entry.value <= 0,"Unexpected status lifetime");
+    assert.equal(rule.custom,false,"Unreviewed cache key");
+    const expected=requestSettings[index];
+    for(const setting of ["cache","edge","browser","status"]){
+      assert.deepEqual(rule[setting],expected[setting],"Unexpected "+setting+" at request rule "+(index+1));
     }
   }
   assert.equal(policy.response[1].action,"set_cache_control");
