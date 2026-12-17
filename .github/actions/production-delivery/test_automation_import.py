@@ -19,7 +19,7 @@ class ImportTests(unittest.TestCase):
                     iss="https://token.actions.githubusercontent.com", aud=imp.api.INFISICAL,
                     actor_id="26742", event_name="workflow_dispatch", run_attempt="1",
                     repository=cfg["repo"], repository_id=rid, repository_owner_id="26742",
-                    job_workflow_ref=imp.TRUSTED+self.pin, job_workflow_sha=self.pin,
+                    job_workflow_ref=imp.trusted(cfg)+self.pin, job_workflow_sha=self.pin,
                     workflow_ref=cfg["repo"]+"/"+imp.CALLER+"@"+branch, ref=branch,
                     sha=self.sha, workflow_sha=self.sha, run_id="123", iat=time.time(),
                     exp=time.time()+180, environment=cfg["environment"])
@@ -32,6 +32,9 @@ class ImportTests(unittest.TestCase):
                 immutable = c["sub"].replace("tsilva/", "tsilva@26742/").replace(
                     cfg["repo"].split("/")[1]+":", cfg["repo"].split("/")[1]+"@"+rid+":")
                 self.assertEqual(imp.verify_claims(c|{"sub":immutable},self.pin,self.sha),cfg)
+                wrong = self.cv if cfg["environment"] else self.br
+                with self.assertRaises(ValueError):
+                    imp.verify_claims(c|{"job_workflow_ref":imp.trusted(wrong)+self.pin},self.pin,self.sha)
                 for other, entry in imp.PROJECTS.items():
                     if other != rid:
                         with self.assertRaises(ValueError):
@@ -50,12 +53,39 @@ class ImportTests(unittest.TestCase):
             wf=imp.caller(cfg,self.pin)
             self.assertNotIn("inherit",wf)
             self.assertEqual(wf.count("secrets."),0 if cfg["environment"] else len(cfg["keys"]))
-            self.assertIn(imp.TRUSTED+self.pin,wf)
+            self.assertIn(imp.trusted(cfg)+self.pin,wf)
+
+    def test_environment_inputs_cannot_be_shadowed(self):
+        from pathlib import Path
+        wf = (Path(imp.__file__).parents[2] / "workflows/automation-import.yml").read_text()
+        header = wf.split("jobs:", 1)[0]
+        self.assertNotIn("secrets:", header)
+        self.assertNotIn("inputs:", header)
+        for rid,cfg in imp.PROJECTS.items():
+            for name in cfg["keys"]:
+                self.assertNotIn(name, header)
+                with patch.dict(os.environ, {"GITHUB_REPOSITORY_ID":rid,
+                                **{k: "synthetic" for k in cfg["keys"]}, name: ""}, clear=True), \
+                        patch.object(imp,"login") as login, self.assertRaisesRegex(
+                            SystemExit, "source validation"):
+                    imp.main()
+                login.assert_not_called()
+
+    def test_stage_error_never_includes_exception_text(self):
+        rid = next(iter(imp.PROJECTS))
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY_ID":rid,
+                        "CV_SYNC_APP_PRIVATE_KEY":"fixture"}, clear=True), \
+                patch.object(imp,"login",side_effect=RuntimeError("sensitive fixture")), \
+                self.assertRaises(SystemExit) as result:
+            imp.main()
+        self.assertIn("authentication", str(result.exception))
+        self.assertNotIn("sensitive fixture", str(result.exception))
 
     def test_single_workload_job_and_exact_sources(self):
         from pathlib import Path
         import re
         workflow = (Path(imp.__file__).parents[2] / "workflows/automation-import.yml").read_text()
+        workflow += (Path(imp.__file__).parents[2] / "workflows/automation-repository-import.yml").read_text().split("jobs:\n")[1]
         jobs = re.split(r"^  [a-z]+:\n", workflow.split("jobs:\n")[1], flags=re.M)[1:]
         self.assertEqual(len(jobs), len(imp.PROJECTS))
         self.assertEqual(len({c["project"] for c in imp.PROJECTS.values()}), len(jobs))
@@ -74,7 +104,7 @@ class ImportTests(unittest.TestCase):
                         "CV_SYNC_APP_PRIVATE_KEY":"fixture"}), patch.object(
                         imp.api,"request",side_effect=[{"secrets":[]},{"object":{"sha":"c"*40}}]
                         ) as req, self.assertRaises(ValueError):
-            imp.transfer(self.cv,"fixture")
+            imp.transfer(self.cv,"fixture",imp.inputs(self.cv))
         self.assertEqual([c.args[0] for c in req.call_args_list], ["GET","GET"])
 
     def test_exact_caller_contents(self):
@@ -96,7 +126,7 @@ class ImportTests(unittest.TestCase):
                         {"secrets":[]},{},*[record(k) for k in values],
                         {"secrets":[{"secretKey":k} for k in values]},
                     ]) as req:
-                imp.transfer(cfg,"fixture")
+                imp.transfer(cfg,"fixture",imp.inputs(cfg))
                 writes=[c for c in req.call_args_list if c.args[0]!="GET"]
                 self.assertEqual(len(writes),1)
                 self.assertEqual(writes[0].args[0],"POST")
@@ -108,9 +138,9 @@ class ImportTests(unittest.TestCase):
                         [{"secrets":[]},{},{"secret":{"secretKey":"wrong","workspace":"wrong"}}]]:
             with patch.dict(os.environ,self.env|values),patch.object(imp,"verify_head"), \
                     patch.object(imp.api,"request",side_effect=replies) as req, self.assertRaises(ValueError):
-                imp.transfer(self.lab,"fixture")
+                imp.transfer(self.lab,"fixture",imp.inputs(self.lab))
             self.assertEqual(req.call_count,len(replies))
         with patch.dict(os.environ,self.env,clear=True),patch.object(imp.api,"request") as req, \
                 self.assertRaises(KeyError):
-            imp.transfer(self.lab,"fixture")
+            imp.transfer(self.lab,"fixture",imp.inputs(self.lab))
         req.assert_not_called()

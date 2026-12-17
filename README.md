@@ -26,7 +26,8 @@ production delivery.
 | `sync-description.yml` | Validate the marked README tagline and sync the repository description |
 | `production-ci-check.yml` | Verify completed CI for the exact Production commit and run the caller's delivery boundary tests |
 | `production-vercel-project-check.yml` | Verify exact-commit CI and the pinned Vercel destination for callers with no runtime keys to sync |
-| `automation-import.yml` | [One-time, owner-dispatched automation import](.github/actions/production-delivery/README.md#one-time-automation-import) into an empty dedicated project |
+| `automation-import.yml` | [One-time, owner-dispatched environment import](.github/actions/production-delivery/README.md#one-time-automation-import) into an empty dedicated project |
+| `automation-repository-import.yml` | [One-time, owner-dispatched repository import](.github/actions/production-delivery/README.md#one-time-automation-import) into an empty dedicated project |
 | `production-delivery.yml` | Sync approved Production secrets and deploy the exact CI-passing commit, or run [Waxon migrations](.github/actions/production-delivery/README.md#waxon-database-migrations) with `waxon_migrations_only: true` |
 | `vercel-prebuilt.yml` | Build and stage an exact-commit Vercel artifact |
 | `production-sentry-static-prebuilt.yml` | Build a Vercel artifact with Sentry error monitoring and release source maps for browser JavaScript |

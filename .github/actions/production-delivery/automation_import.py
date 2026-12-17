@@ -23,6 +23,12 @@ def guard(condition):
         raise ValueError("automation import refused")
 
 
+def trusted(config):
+    if config["environment"]:
+        return TRUSTED
+    return TRUSTED.replace("automation-import", "automation-repository-import")
+
+
 def caller(config, pin):
     lines = [
         "name: One-time Infisical import",
@@ -33,7 +39,7 @@ def caller(config, pin):
         "jobs:",
         "  provision:",
         "    if: github.actor_id == '26742' && github.run_attempt == '1'",
-        "    uses: " + TRUSTED + pin,
+        "    uses: " + trusted(config) + pin,
     ]
     if not config["environment"]:
         lines += ["    secrets:"] + [
@@ -59,7 +65,7 @@ def verify_claims(c, pin, sha):
         "actor_id": "26742", "event_name": "workflow_dispatch", "run_attempt": "1",
         "workflow_ref": repo + "/" + CALLER + "@" + branch, "ref": branch,
         "sha": sha, "workflow_sha": sha, "run_id": api.required("GITHUB_RUN_ID"),
-        "job_workflow_ref": TRUSTED + pin, "job_workflow_sha": pin,
+        "job_workflow_ref": trusted(config) + pin, "job_workflow_sha": pin,
     }
     guard(all(c.get(k) == v for k, v in expected.items()))
     guard(c.get("environment") == config["environment"])
@@ -94,12 +100,18 @@ def login():
     return config, result["accessToken"]
 
 
-def transfer(config, token):
+def inputs(config):
     names = config["keys"]
     values = {key: os.environ.pop(key) for key in names}
     guard(all(value.strip() and "\0" not in value for value in values.values()))
     if "CV_SYNC_APP_PRIVATE_KEY" not in values:
         guard(all("\r" not in v and "\n" not in v for v in values.values()))
+    return values
+
+
+def transfer(config, token, values):
+    names = config["keys"]
+    guard(sorted(values) == sorted(names))
     endpoint = api.INFISICAL + "/api/v4/secrets"
     scope = {"projectId": config["project"], "environment": "prod", "secretPath": "/"}
     options = dict(includeImports="false", expandSecretReferences="false")
@@ -119,8 +131,19 @@ def transfer(config, token):
     print("Verified initial Infisical import and exact in-memory readback.")
 
 
-if __name__ == "__main__":
+def main():
+    stage = "source validation"
     try:
-        transfer(*login())
+        config = PROJECTS[api.required("GITHUB_REPOSITORY_ID")]
+        values = inputs(config)
+        stage = "caller verification or authentication"
+        verified, token = login()
+        guard(verified == config)
+        stage = "destination validation, creation or readback"
+        transfer(verified, token, values)
     except Exception:
-        sys.exit("Import refused or unverified. Keep the original credentials and check destination metadata.")
+        sys.exit("Import failed during " + stage + ". Keep original credentials.")
+
+
+if __name__ == "__main__":
+    main()
