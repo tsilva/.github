@@ -272,12 +272,20 @@ test("LLAME persistent requests are restricted to its own registered homepage",a
   }finally{client.close()}
 });
 
-test("CV requires one immutable contract, release and purge revision",()=>{
+test("CV keeps the publisher identity pinned independently of the cache contract",()=>{
+  const workflow=readFileSync(new URL("../../workflows/cv-next.yml",import.meta.url),"utf8");
+  const calls=workflow.match(/^ +uses: .*next-release[.]yml.*$/gm);
+  assert.deepEqual(calls,["    uses: tsilva/.github/.github/workflows/next-release.yml@80d3ba6db89ed975a3c9abe44798f1b35bcf8113"]);
+});
+
+test("CV rejects unapproved contract, release and purge combinations",()=>{
   const cv=sites["curriculum-vitae"];
   const pin="a".repeat(40);
   const source=["refresh-cv","cv-next","cache-contract"].map(name=>
     "    uses: tsilva/.github/.github/workflows/"+name+".yml@"+pin).join("\n");
   assert.equal(cvRefresh(cv,source).purge,"tsilva/.github/.github/workflows/refresh-cv.yml@"+pin);
   for (const rev of ["main","b".repeat(40)]) assert.throws(()=>cvRefresh(cv,source.replace(pin,rev)));
+  const isolated=source.replace(pin,"62e48784a13aab649caa93a3581aa035a0741e65");
+  assert.throws(()=>cvRefresh(cv,isolated.replace(pin,"f".repeat(40))));
   assert.throws(()=>cvRefresh(site,source));
 });
