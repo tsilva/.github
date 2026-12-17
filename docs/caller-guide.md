@@ -786,12 +786,30 @@ The ScummWEB preparation hook can run `bash "$SHARED_STAGING_TOOLS/install-cli.s
 alongside Sentry setup. Use `SHARED_CLI_KEY` for the verified CLI cache key
 and save only after a successful installation. Keep the hook free of tokens.
 
-For ScummWEB, run the storage publisher with `verification: storage` in
-a step named `Store immutable ScummWEB assets`. Full releases also invoke
-`publish-r2-assets/verify-public` in the same job at the same pin with
-`manifest`, `manifest-path` and `storage`. Wait for storage success before
-independent CDN requests. Require the full receipt for promotion unless the
-release was explicitly classified for storage-only verification.
+### Incremental CDN verification
+
+For registered publishers, name the storage step `Publish and verify immutable storage`.
+Use `verification: storage` with `public-scope: routine` for eligible releases
+and `public-scope: full` otherwise. Omission retains the original behavior.
+Follow it with `Verify the exact public manifest and files` using
+`publish-r2-assets/verify-public` or `verify-vite` at the same pin.
+Pass the manifest digest, manifest path and storage receipt unchanged.
+DemoLab instead passes this receipt to its download and media checker.
+
+Require complete coverage for promotion. The receipt counts covered objects
+in `publicChecks`, separates actual downloads (`fetched`) from prior proof
+(`carried`), and binds both to the current digest. Every write and every
+new or changed object needs a public check. Always check the public index.
+Only an identical immutable key, digest, size, type and cache policy can carry.
+Validate both canonical URLs, allowing Next.js to change the deployment ID.
+The publisher still verifies every object in storage.
+
+Keep the small scope artifact for seven days. It only becomes reusable
+after a successful matching publisher, promotion and workflow. Missing,
+expired, ambiguous or mismatched history selects full verification, as do
+retries, delivery configuration changes and uncertain comparisons.
+For CV, retain the approved isolated refresh pin when updating the matching
+cache contract and publisher together.
 
 ### Verified staging tooling and independent checks
 
@@ -804,16 +822,9 @@ compare `node cli-tree.mjs /path/to/node_modules` across independent installs
 before updating the expected digest in `install-cli.sh`. The cache key
 tracks these inputs. Vite saves the cache after the artifact handoff.
 
-Start the owner verifier from the caller's pinned revision during staging
-with `node .github/actions/publish-r2-assets/confirm-vite.mjs RUN_ID FULL_SHA`.
-For split Vite verification, run the storage publisher first in a step named
-`Store immutable Vite assets` in the registered publisher job. Immediately
-follow it with `publish-r2-assets/verify-vite` at the same pin. Pass the
-staged digest, the publisher's manifest path and storage receipt. Require
-the second step's full receipt for promotion. The owner helper waits for
-the handoff and a successful storage step from the same attempt before
-making any public request. It checks every public URL and relative import,
-then requests a receipt for that release. A challenge requires a successful
-matching receipt. Storage, public response and receipt timings are reported
-separately. The publisher checks promptly for early receipts and backs off
-within the original eight-minute deadline.
+For owner verification use the reviewed shared checkout and run
+`node .github/actions/publish-r2-assets/confirm-release.mjs OWNER/REPO RUN_ID ATTEMPT FULL_SHA`.
+It waits for successful storage and active public verification on the exact
+main release, validates the manifest and selected URLs, then rechecks the
+attempt before requesting an owner receipt. Only a matching receipt can
+resolve a Cloudflare challenge. DemoLab uses hosted checks only.

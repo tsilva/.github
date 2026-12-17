@@ -59,13 +59,15 @@ export function localAdapter(caller) {
   return /^ +uses: +[.]\/[.]github\/workflows\/prebuilt-delivery[.]yml *$/m.test(caller);
 }
 
-// Bind the CV refresh to the very revision supplying this cache contract.
+// Keep the isolated reader pinned while the caller and cache contract advance together.
 export function cvRefresh(site, caller) {
   assert.equal(site.id,"751968666");
   const matches = [...caller.matchAll(/^ +uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|cv-next|refresh-cv)\.yml@([0-9a-f]{40}) *$/gm)];
   assert.deepEqual(matches.map(m=>m[1]).sort(),["cache-contract","cv-next","refresh-cv"]);
-  assert.equal(new Set(matches.map(m=>m[2])).size,1,"Mixed CV delivery revisions");
-  return {...site, purge:site.purge.replace("@same-revision","@"+matches[0][2])};
+  const pins=Object.fromEntries(matches.map(m=>[m[1],m[2]]));
+  assert(pins["cache-contract"]===pins["cv-next"] &&
+    [pins["cv-next"],"62e48784a13aab649caa93a3581aa035a0741e65"].includes(pins["refresh-cv"]),"Mixed CV delivery revisions");
+  return {...site, purge:site.purge.replace("@same-revision","@"+pins["refresh-cv"])};
 }
 
 export function coverage(site, source, purgeSource) {

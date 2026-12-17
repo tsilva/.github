@@ -11,6 +11,9 @@ inputs:
     description: Allow absent local files only when verified against immutable R2 metadata
     default: "false"
     required: false
+  public-scope:
+    description: Record verified history for full or routine public checks after storage
+    default: disabled
   verification:
     description: "full checks the public CDN as well as storage. Use storage only for reviewed routine releases."
     default: full
@@ -21,7 +24,7 @@ outputs:
     value: ${{ steps.plan.outputs.directory }}/publication.json
   receipt:
     description: Verified manifest digest and publication metrics as JSON
-    value: ${{ steps.publish.outputs.receipt }}
+    value: ${{ steps.proof.outcome == 'success' && steps.scope.outputs.receipt || steps.publish.outputs.receipt }}
 runs:
   using: composite
   steps:
@@ -66,6 +69,25 @@ runs:
         RELEASE_DIRECTORY: ${{ steps.plan.outputs.directory }}
         EXPECTED_MANIFEST: ${{ inputs.manifest }}
         ASSET_VERIFICATION: ${{ inputs.verification }}
+        PUBLIC_SCOPE: ${{ inputs.public-scope }}
         INCREMENTAL: ${{ inputs.incremental }}
         GH_TOKEN: ${{ inputs.verification == 'full' && github.token || '' }}
       run: node "$GITHUB_ACTION_PATH/publish.mjs"
+    - id: scope
+      if: inputs.public-scope != 'disabled'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SCOPE: ${{ inputs.public-scope }}
+        STORED: ${{ steps.publish.outputs.receipt }}
+        DIRECTORY: ${{ steps.plan.outputs.directory }}
+      run: node "$GITHUB_ACTION_PATH/scope.mjs"
+    - id: proof
+      if: inputs.public-scope != 'disabled'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: cdn-v1-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.manifest }}
+        path: ${{ steps.scope.outputs.file }}
+        retention-days: 7
+        if-no-files-found: error

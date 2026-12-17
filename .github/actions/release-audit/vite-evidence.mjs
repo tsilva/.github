@@ -26,10 +26,10 @@ export function evidence(version,get) {
     run.path===".github/workflows/production-delivery.yml","Unexpected promoted Vite run");
   const path="public-asset-receipt.yml";
   const {workflow_runs:runs}=get("workflows/"+path+"/runs?event=workflow_dispatch&status=success&head_sha="+sha+"&per_page=100");
-  const prefix="R2 "+id+" ";
+  const prefixes=["R2 "+id+"-"+attempt+" ","R2 "+id+" "];
   const receipts=runs.filter(r=>ownerRun(r) && r.head_sha===sha && r.conclusion==="success" &&
-    r.path===".github/workflows/"+path && r.display_title.startsWith(prefix));
-  const digests=new Set(receipts.map(r=>r.display_title.slice(prefix.length)));
+    r.path===".github/workflows/"+path && prefixes.some(p=>r.display_title.startsWith(p)));
+  const digests=new Set(receipts.map(r=>r.display_title.split(" ").at(-1)));
   // A run can have multiple attempts. The artifact and browser must match
   // the exact promoted attempt, even if a different attempt has a receipt.
   const artifacts=get("runs/"+id+"/artifacts?per_page=100").artifacts;

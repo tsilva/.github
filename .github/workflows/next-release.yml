@@ -118,6 +118,7 @@ jobs:
           manifest: ${{ needs.handoff.outputs.digest }}
           incremental: ${{ !inputs.full-handoff && github.event_name == 'workflow_run' && github.run_attempt == 1 }}
           verification: storage
+          public-scope: ${{ !inputs.full-handoff && 'routine' || 'full' }}
       - name: Verify the exact public manifest and files
         uses: $/.github/actions/publish-r2-assets/verify-public
         id: verify
@@ -185,7 +186,7 @@ jobs:
         run: |
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
           jq -e --arg digest "$DIGEST" '.manifestSha256 == $digest and .mode == "full" and
-            .assets >= 3 and .publicChecks == .assets and .uploaded + .reused == .assets' <<< "$RECEIPT"
+            .assets >= 3 and .publicChecks == .assets and .fetched + .carried == .assets and .fetched >= .uploaded and .uploaded + .reused == .assets' <<< "$RECEIPT"
       - uses: $/.github/actions/production-delivery/promote-sentry
         env:
           GH_TOKEN: ${{ github.token }}
