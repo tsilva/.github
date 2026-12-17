@@ -30,8 +30,14 @@ export async function checkProtection(paths, deployment, request = fetch, hosted
     if (hosted && origin === site && response.status === 403 && mitigated === "challenge" &&
         response.headers.has("cf-ray")) return true;
     const location = new URL(response.headers.get("location") || "/", url);
+    // Vercel may consume the validated dpl parameter before constructing
+    // the SSO return URL. Always probe the versioned URL above.
+    const targets = location.searchParams.getAll("url");
+    const returnPath = url.split("?")[0];
     assert(response.status === 302 && location.origin === "https://vercel.com" &&
-      location.pathname === "/sso-api" && location.searchParams.get("url") === url &&
+      !location.username && !location.password && !location.hash &&
+      location.pathname === "/sso-api" && targets.length === 1 &&
+      (targets[0] === url || targets[0] === returnPath) &&
       !mitigated && /\bno-store\b/i.test(response.headers.get("cache-control")),
     "Expected an uncached Vercel SSO redirect for " + url + ", got HTTP " + response.status);
     return false;
