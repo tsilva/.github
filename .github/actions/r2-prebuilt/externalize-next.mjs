@@ -8,6 +8,7 @@ const prefix = "site-assets/next/_next/static/";
 // Run after the encrypted source-map handoff. Keep the framework's own
 // chunk names and deployment query for the runtime and dynamic imports.
 export async function externalizeNext(output, directory, project) {
+  assert.notEqual(project.repository, "tsilva/reshoot", "Protected Next bundles must stay on Vercel");
   const configPath = join(output, "config.json");
   const config = JSON.parse(await readFile(configPath, "utf8"));
   assert.equal(config.deploymentId, project.deploymentId, "Wrong build attempt");
@@ -59,23 +60,11 @@ export async function externalizeNext(output, directory, project) {
     await stage(name, bytes);
   }
   assert.equal(fonts.size, 0, "Unreferenced fonts");
-  // The anonymous page is prerendered separately from Reshoot's session-aware /.
-  const reshoot = project.repository === "tsilva/reshoot";
-  const entry = project.entry ?? "index.html";
-  const candidates = reshoot
-    ? ["static/public-home.html.html", "static/public-home.html", "functions/public-home.html.prerender-fallback.html"]
-    : ["static/" + entry, ...(project.entry === "index.html" ? ["functions/index.prerender-fallback.html"] : [])];
-  let html;
-  for (const candidate of candidates) {
-    try {
-      html = await readFile(join(output, candidate), "utf8");
-      break;
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
-  }
-  assert(html, "Missing public HTML for " + entry);
-  if (reshoot || project.entry === "index.html") {
+  const html = await readFile(join(root, project.entry ?? "index.html"), "utf8").catch(error => {
+    if (error.code !== "ENOENT" || project.entry !== "index.html") throw error;
+    return readFile(join(output, "functions/index.prerender-fallback.html"), "utf8");
+  });
+  if (project.entry === "index.html") {
     assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1], config.deploymentId,
       "Homepage does not match the staged release");
   }

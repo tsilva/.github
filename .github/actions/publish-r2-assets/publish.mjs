@@ -5,6 +5,7 @@ import { appendFile, lstat, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { assetLimit, isRecording, immutableCacheControl, publicReleaseAsset, nextAddress, viteAddress, sha256Of } from "./assets.mjs";
 import { findMissing, pool, retryRequest, verifyDelivery } from "./delivery.mjs";
+import { sampleType } from "./reshoot.mjs";
 import { projectFor } from "./projects.mjs";
 
 async function getIdentity(request, tokenAudience, env = process.env) {
@@ -26,6 +27,9 @@ export function validateAddress(asset, project) {
   const tail = asset.key?.match(/^site-assets\/[a-f0-9]{64}(\/.+)$/)?.[1];
   assert.deepEqual(Object.keys(asset).sort(), ["cacheControl", "contentType", "key", "sha256", "size", "url"]);
   assert.match(asset.contentType, /^[a-z0-9.+-]+\/[a-z0-9.+-]+(?:; charset=utf-8)?$/i);
+  if (project.repository === "tsilva/reshoot") {
+    assert(tail && sampleType(tail.slice(1)) === asset.contentType, "Only Reshoot gallery images are public");
+  }
   const address = tail ? publicReleaseAsset(tail, asset.sha256, project.cdn) :
     project.allowVite ? viteAddress(asset.key, asset.sha256, project) : nextAddress(asset.key, asset.sha256, project);
   if (!tail) assert.equal(asset.contentType, address.contentType);
