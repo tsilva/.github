@@ -195,7 +195,7 @@ The trusted job checks promotion evidence and maps each registered ID to
 one fixed homepage. Browser setup overlaps promotion but navigation waits
 for the matching purge. Enable anonymous HTML caching only after a successful
 purge. Use a 24-hour Cloudflare lifetime, browser revalidation and the same
-single-URL invalidation and live checks on rollback. Check a previously
+hostname invalidation and live checks on rollback. Check a previously
 warm entry before expiry, the new release and a subsequent HIT.
 
 LLAME uses the same Next.js release inputs with its own pinned
@@ -217,6 +217,21 @@ the cache. Check the release manifest separately. The LLAME replacement
 check keeps a second HTTPS connection alongside the browser observers,
 so a routing change can still produce a same-location HIT pair. A fresh
 browser HIT remains mandatory.
+
+For ScummWEB, AIGrounds, ModelArchViz and LLAME, keep the pinned publisher's
+URL purge and add `invalidate` after `publish`. Pin `refresh-public-pages.yml`
+and `cache-contract.yml` to the same reviewed revision. The isolated reader
+confirms the promotion in the same attempt, then purges the site's hostname.
+This includes new and retired page paths without purging asset hosts.
+Use the same hostname purge when restoring an earlier release.
+
+Only anonymous HTML with explicit edge freshness is eligible. Install the
+purgers on all four sites before expanding the shared rule. The preflight
+also recognizes the previous rule during migration. After activation,
+run the read-only cache audit, which requires the expanded rule. Check
+representative routes from each family for a warm HIT on the exact promoted
+release. Never cache API responses, cookie or authorization variants,
+Next.js navigation payloads or ScummWEB's in-app browser rewrites.
 
 For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
 Production promotion. Authorize the exact purge workflow revision in

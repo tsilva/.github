@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
 import {registered,browserCheck,warm,variants,prepareObservers,replacement,wireReader,wireVariants} from "./edge.mjs";
-import {cvRefresh,demoRefresh,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
+import {cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
 const env=process.env;
@@ -19,13 +19,15 @@ const read=path=>execFileSync("gh",["api","repos/"+config+"/contents/"+path+"?re
   "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
 function setup(){
   const policy=JSON.parse(env.POLICY);
-  try { checkPolicy(site,policy) }
+  let enabled;
+  try { enabled=checkPolicy(site,policy,mode==="before") }
   catch(e) {
     summary("### Cloudflare policy rejected for "+site.host+"\n\nReview the ordered request and response rules before retrying.");
     throw e;
   }
   if(site.config)headerPolicy(site,JSON.parse(read(site.config)));
   let caller=read(".github/workflows/production-delivery.yml");
+  if(site.pageSources)hostnameCoverage(site,caller);
   if(localAdapter(caller))caller+="\n"+read(".github/workflows/prebuilt-delivery.yml");
   if(site.purge.includes("/refresh-next.") || site.purge.includes("/refresh-llame.")){
     assert(caller.includes("purge-homepage: true"));
@@ -43,9 +45,11 @@ function setup(){
   coverage(policySite,caller,source);
   if(site.id==="1497743468")summary("Purge covers the entire DemoLab hostname, including added and removed pages.");
   summary("### Cloudflare cache policy\n\nReviewed cache expressions and ordering match. Cloudflare TTL is "+site.ttl+"s. Purge coverage is "+urls.length+"/"+urls.length+".");
+  if(site.pageSources)summary("The hostname purge also covers added and retired pages on "+site.host+".");
+  return enabled;
 }
 let expected;
-if(mode==="before"||mode==="daily")setup();
+const enabled=mode==="before"||mode==="daily" ? setup() : undefined;
 if(mode==="daily"){
   expected=execFileSync("python3",["-c","from audit import promoted; print(promoted())"],
     {cwd:fileURLToPath(new URL(".",import.meta.url)),encoding:"utf8",timeout:90000}).trim();
@@ -105,11 +109,23 @@ await browserCheck(async (read,session)=>{
       (before?", replaced "+before.release+" at "+before.pop+" before expiry":"")+
       (count?", "+count+"/"+count+" variants bypassed":""));
   }));
+  if(mode!=="before" && site.samples){
+    if(mode==="daily" || baseline.enabled){
+      for(const path of site.samples){
+        const url="https://"+site.host+path;
+        const hit=await warm(read,url,expected);
+        summary("- "+url+" "+hit.pop+" HIT "+hit.release);
+      }
+      await variants(read,"https://"+site.host+site.samples[0],site.framework);
+    }else{
+      summary("Hostname purge installed. The previous zone rule is still active. Run the cache audit after activation.");
+    }
+  }
 });
 } finally {wire?.close()}
 if(mode==="before"){
   assert.equal(new Set(Object.values(records).map(r=>r.release)).size,1,"Mixed previous releases");
-  writeFileSync(file,JSON.stringify(records));
+  writeFileSync(file,JSON.stringify({...records,enabled}));
 } else if(mode==="daily"){
   if(config==="tsilva/yomiru"){
     assert.equal(env.CACHE_VERSION,expected,"Promotion changed during daily audit");
