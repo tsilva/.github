@@ -27,7 +27,8 @@ jobs:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
   publish:
     if: github.repository_id == '751968666' && github.repository == 'tsilva/curriculum-vitae'
-    uses: ./.github/workflows/next-release.yml
+    # The CV asset publisher checks this exact job_workflow_ref and SHA.
+    uses: tsilva/.github/.github/workflows/next-release.yml@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
     permissions:
       contents: read
       actions: read

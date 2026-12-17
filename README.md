@@ -247,8 +247,11 @@ browser HIT remains mandatory.
 
 For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
 Production promotion. Authorize the exact purge workflow revision in
-Infisical first. Pin the contract, CV release and refresh to the same SHA.
-Bind the CV publisher to that revision and only its existing bucket.
+Infisical first. Pin the cache contract and `cv-next.yml` to the same
+revision and retain the approved refresh pin. Inside `cv-next.yml`, pin
+`next-release.yml` to the exact revision trusted by the CV asset publisher.
+Change that pin only when rotating the publisher's authorization. Keep
+the publisher bound to its existing bucket.
 Use the Next receipt workflow with the job name `Production / publish / assets`.
 The web subdirectory supplies the prebuilt output. Publish showcase MP4 and WebP
 files by digest and Next assets by immutable path on `curriculum-vitae-r2.tsilva.eu`.
