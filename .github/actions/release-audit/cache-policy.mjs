@@ -16,7 +16,11 @@ export function checkPolicy(site, policy) {
       const prior=phase==="request" && site.host!=="llame.tsilva.eu" &&
         (index===9 || (index===8 && policy.request[9].hash===hashes.beforeLLAME[1])) &&
         rule.hash===hashes.beforeLLAME[index-8];
-      if(!prior)assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
+      // All previous callers also accept the two-host error rule until
+      // LLAME joins. LLAME itself requires the three-host expression.
+      const priorErrors=phase==="response" && index===1 && site.host!=="llame.tsilva.eu" &&
+        rule.hash===hashes.beforeLLAMEErrors;
+      if(!prior && !priorErrors)assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
       assert(rule.active,phase+" rule disabled at "+(index+1));
     }
   }
@@ -34,6 +38,8 @@ export function checkPolicy(site, policy) {
       assert(entry.value <= 0,"Unexpected status lifetime");
     }
   }
+  assert.equal(policy.response[1].action,"set_cache_control");
+  assert.deepEqual(policy.response[1].controls,["no-store"],"Unexpected error cache directives");
   const scumm=policy.response[0];
   assert.equal(scumm.action,"set_cache_control");
   assert.deepEqual(scumm.controls,["s-maxage"]);

@@ -10,7 +10,7 @@ const env={GITHUB_REPOSITORY:"tsilva/scummweb",GITHUB_REPOSITORY_ID:site.id,GITH
 const example=()=>({
   request:hashes.request.map((hash,i)=>({hash,active:true,action:"set_cache_settings",cache:![6,8].includes(i),
     browser:"respect_origin",edge:"bypass_by_default"})),
-  response:hashes.response.map(hash=>({hash,active:true,action:"set_cache_control",controls:["s-maxage"],
+  response:hashes.response.map((hash,i)=>({hash,active:true,action:"set_cache_control",controls:[i===1?"no-store":"s-maxage"],
     ttl:{operation:"set",value:86400,cloudflare_only:true}}))
 });
 test("deny unregistered callers, drift, method or order changes and extra rules",()=>{
@@ -224,4 +224,35 @@ test("persistent observations still require a fresh browser HIT and never mask s
   await assert.rejects(verify(),/Stale response/);
   observer.contexts=[async()=>{throw Error("unavailable")}];
   await assert.rejects(verify(),/Missing browser HIT/);
+});
+
+test("only the reviewed asset error transition is allowed and LLAME requires no-store", async()=>{
+  const {createHash}=await import("node:crypto");
+  const digest=value=>createHash("sha256").update(value).digest("hex");
+  const p=example();
+  const current='(http.host in {"assets-aigrounds.tsilva.eu" "assets-modelarchviz.tsilva.eu" "assets-llame.tsilva.eu"} and starts_with(http.request.uri.path, "/site-assets/") and http.response.code ge 400)';
+  assert.equal(digest(current),p.response[1].hash);
+  p.response[1].hash=digest(current.replace(' "assets-llame.tsilva.eu"',''));
+  for(const entry of Object.values(sites)){
+    if(entry===sites.llame)assert.throws(()=>checkPolicy(entry,p));
+    else checkPolicy(entry,p);
+  }
+  p.response[1].hash=digest(current.replace("400","500"));
+  for(const entry of Object.values(sites))assert.throws(()=>checkPolicy(entry,p));
+  p.response[1].hash=digest(current);
+  for(const controls of [[],["max-age"],["no-store","s-maxage"]]){
+    p.response[1].controls=controls;
+    assert.throws(()=>checkPolicy(sites.llame,p),/error cache directives/);
+  }
+});
+
+test("LLAME persistent requests are restricted to its own registered homepage",async()=>{
+  const {wireReader}=await import("./edge.mjs");
+  assert.throws(()=>wireReader({...sites.llame}));
+  assert.throws(()=>wireReader(sites.scummweb));
+  const client=wireReader(sites.llame);
+  try{
+    for(const url of ["https://demolab.tsilva.eu/","https://llame.tsilva.eu/chat","https://llame.tsilva.eu/?v=x"])
+      assert.throws(()=>client.read(url));
+  }finally{client.close()}
 });

@@ -202,14 +202,16 @@ export async function replacement({entries,contexts,wire},url,expected,ttl,pause
   }
 }
 
-// Fetch only the registered static homepage. No redirects, cookies or credentials.
-export function wireReader() {
+// Keep the diagnostic connection on one registered homepage. No redirects.
+export function wireReader(site=sites.demolab) {
+  assert(site===sites.demolab || site===sites.llame,"Unregistered HTTPS observer");
+  const client=site===sites.llame ? "LLAME" : "DemoLab";
   const agent=new Agent({keepAlive:true,maxSockets:1,timeout:120000});
   function read(url,extra={}) {
-    assert.equal(url,"https://"+sites.demolab.host+"/");
+    assert.equal(url,"https://"+site.host+"/");
     return new Promise((resolve,reject)=>{
       const req=get(url,{agent,signal:AbortSignal.timeout(8000),headers:{
-        "User-Agent":"DemoLab-Release-Verification/1.0 (+https://github.com/tsilva/demolab)",...extra
+        "User-Agent":client+"-Release-Verification/1.0 (+https://github.com/tsilva/"+client.toLowerCase()+")",...extra
       }},res=>{
         let body="";
         res.setEncoding("utf8");
