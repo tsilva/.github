@@ -844,3 +844,11 @@ Verify signed-out HTML, same-origin dependencies and CDN references before
 promotion. After alias confirmation, verify the expected SSO response on both
 pages and the actual JS, CSS and font paths. Keep the separately pinned,
 authenticated Lighthouse audit enabled.
+
+For Reshoot, require non-cacheable responses from the app hostname even for
+hashed files. After promotion, check the exact dependencies and both pages
+against the protected Vercel production alias and the canonical hostname.
+Only an identified edge challenge can defer canonical proof to the owner.
+Keep the bounded verifier running through promotion. It validates the
+attempt-specific path artifact, repeats both sets of anonymous checks and
+submits an independent receipt. Public or cached responses always fail.

@@ -83,4 +83,8 @@ if (import.meta.main) {
       "-f","run_id="+id,"-f","attempt="+attempt,"-f","manifest="+digest));
     break;
   }
+  if (repo === "tsilva/reshoot") {
+    const {confirmProtection} = await import("../r2-prebuilt/protected/confirm.mjs");
+    await confirmProtection({api,run,current,artifacts,gh});
+  }
 }
