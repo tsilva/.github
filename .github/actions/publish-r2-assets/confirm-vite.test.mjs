@@ -22,7 +22,7 @@ test("only an active owner release can receive CDN confirmation", () => {
 test("receipt polling rejects different commits and other actors for Yomiru", async () => {
   const digest = sha256Of("fixture");
   const valid = {...run,path:".github/workflows/public-asset-receipt.yml",display_title:"R2 12 "+digest,
-    conclusion:"success"};
+    status:"completed", conclusion:"success"};
   let polls = 0;
   const delays = [];
   await waitForReceipt(digest,{repository:repo.full_name,receiptWorkflow:"public-asset-receipt.yml",allowVite:true},
