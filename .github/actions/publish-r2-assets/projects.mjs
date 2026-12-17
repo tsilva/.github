@@ -20,6 +20,16 @@ const projects = new Map([
     minObjects: 3,
     receiptWorkflow: "public-asset-receipt.yml",
   }],
+  ["1174573273", {
+    repository: "tsilva/llame",
+    publisher: "https://llame-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://llame.tsilva.eu",
+    cdn: "https://assets-llame.tsilva.eu",
+    allowNext: true,
+    ownerReceipt: true,
+    minObjects: 3,
+    receiptWorkflow: "public-asset-receipt.yml",
+  }],
   ["1176162073", {
     repository: "tsilva/aigrounds",
     publisher: "https://aigrounds-site-asset-publisher.eng-tiago-silva.workers.dev",

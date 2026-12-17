@@ -42,6 +42,7 @@ jobs:
   stage:
     if: >-
       (github.repository_id == '1176162073' && github.repository == 'tsilva/aigrounds') ||
+      (github.repository_id == '1174573273' && github.repository == 'tsilva/llame') ||
       (github.repository_id == '1253290016' && github.repository == 'tsilva/modelarchviz') ||
       (github.repository_id == '751968666' && github.repository == 'tsilva/curriculum-vitae' && inputs.parallel-preparation)
     permissions:
@@ -221,11 +222,19 @@ jobs:
 
   refresh-pages:
     needs: promote
-    if: inputs.promote && inputs.purge-homepage && github.repository_id != '751968666' && needs.promote.result == 'success'
+    if: inputs.promote && inputs.purge-homepage && github.repository_id != '1174573273' && github.repository_id != '751968666' && needs.promote.result == 'success'
     permissions:
       actions: read
       id-token: write
     uses: tsilva/.github/.github/workflows/refresh-next.yml@a160737d516e003eb882635058702e6ee89abce1
+
+  refresh-llame:
+    needs: promote
+    if: inputs.promote && inputs.purge-homepage && github.repository_id == '1174573273' && needs.promote.result == 'success'
+    permissions:
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/refresh-llame.yml@15919ec652ab2f5fe05cb3690b4830a407c78edc
 
   verify-pages:
     needs: [stage, handoff, upload, assets]

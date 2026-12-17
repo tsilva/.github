@@ -9,7 +9,7 @@ on:
 permissions: {}
 jobs:
   rules:
-    if: github.repository != 'tsilva/riftburn' && github.repository != 'tsilva/demolab'
+    if: github.repository != 'tsilva/riftburn' && github.repository != 'tsilva/demolab' && github.repository != 'tsilva/llame'
     permissions:
       id-token: write
     uses: tsilva/.github/.github/workflows/cache-rules.yml@8c46fca16eb2f3433c32fca3ef79e95d102857f3
@@ -23,8 +23,13 @@ jobs:
     permissions:
       id-token: write
     uses: tsilva/.github/.github/workflows/cache-rules.yml@55b8360ee2f886d249af8486516c80b099e51d26
+  llame-rules:
+    if: github.repository == 'tsilva/llame' && github.repository_id == '1174573273'
+    permissions:
+      id-token: write
+    uses: tsilva/.github/.github/workflows/cache-rules.yml@15919ec652ab2f5fe05cb3690b4830a407c78edc
   probe:
-    needs: [rules, riftburn-rules, demolab-rules]
+    needs: [rules, riftburn-rules, demolab-rules, llame-rules]
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -34,8 +39,8 @@ jobs:
     steps:
       - name: Require this run's trusted cache settings
         env:
-          RULES: ${{ github.repository == 'tsilva/riftburn' && needs.riftburn-rules.result || github.repository == 'tsilva/demolab' && needs.demolab-rules.result || needs.rules.result }}
-          POLICY: ${{ github.repository == 'tsilva/riftburn' && needs.riftburn-rules.outputs.policy || github.repository == 'tsilva/demolab' && needs.demolab-rules.outputs.policy || needs.rules.outputs.policy }}
+          RULES: ${{ github.repository == 'tsilva/riftburn' && needs.riftburn-rules.result || github.repository == 'tsilva/demolab' && needs.demolab-rules.result || github.repository == 'tsilva/llame' && needs.llame-rules.result || needs.rules.result }}
+          POLICY: ${{ github.repository == 'tsilva/riftburn' && needs.riftburn-rules.outputs.policy || github.repository == 'tsilva/demolab' && needs.demolab-rules.outputs.policy || github.repository == 'tsilva/llame' && needs.llame-rules.outputs.policy || needs.rules.outputs.policy }}
         run: test "$RULES" = success && test -n "$POLICY"
       - uses: $/.github/actions/release-audit
         id: tools
@@ -73,7 +78,7 @@ jobs:
       - name: Validate policy and warm public HTML
         env:
           GH_TOKEN: ${{ github.token }}
-          POLICY: ${{ github.repository == 'tsilva/riftburn' && needs.riftburn-rules.outputs.policy || github.repository == 'tsilva/demolab' && needs.demolab-rules.outputs.policy || needs.rules.outputs.policy }}
+          POLICY: ${{ github.repository == 'tsilva/riftburn' && needs.riftburn-rules.outputs.policy || github.repository == 'tsilva/demolab' && needs.demolab-rules.outputs.policy || github.repository == 'tsilva/llame' && needs.llame-rules.outputs.policy || needs.rules.outputs.policy }}
           TOOLS: ${{ steps.tools.outputs.tools }}
           CACHE_VERSION: ${{ steps.vite.outputs.version }}
           CACHE_DIGEST: ${{ steps.vite.outputs.digest }}

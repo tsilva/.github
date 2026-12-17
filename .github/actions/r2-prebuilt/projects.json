@@ -102,5 +102,19 @@
     ],
     "required": [],
     "forbidden": []
+  },
+  "1174573273": {
+    "repository": "tsilva/llame",
+    "project": "llame",
+    "projectId": "prj_SnsRSVzZt8kjVFQ33AqbwsHKdZPp",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "staticRoutes": [
+      "index",
+      "chat"
+    ],
+    "required": [],
+    "forbidden": []
   }
 }

@@ -27,7 +27,7 @@ function setup(){
   if(site.config)headerPolicy(site,JSON.parse(read(site.config)));
   let caller=read(".github/workflows/production-delivery.yml");
   if(localAdapter(caller))caller+="\n"+read(".github/workflows/prebuilt-delivery.yml");
-  if(site.purge.includes("/refresh-next.")){
+  if(site.purge.includes("/refresh-next.") || site.purge.includes("/refresh-llame.")){
     assert(caller.includes("purge-homepage: true"));
     const pin=caller.match(/workflows\/next-release\.yml@([a-f0-9]{40})/)[1];
     caller+="\n"+execFileSync("gh",["api","repos/tsilva/.github/contents/.github/workflows/next-release.yml?ref="+pin,

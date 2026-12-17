@@ -83,5 +83,17 @@
     "config": "vercel.json",
     "prefix": "https://assets-demolab.tsilva.eu",
     "purge": "tsilva/.github/.github/workflows/refresh-demolab.yml@55b8360ee2f886d249af8486516c80b099e51d26"
+  },
+  "llame": {
+    "id": "1174573273",
+    "host": "llame.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "next",
+    "config": "vercel.json",
+    "prefix": "https://assets-llame.tsilva.eu/site-assets/next",
+    "purge": "tsilva/.github/.github/workflows/refresh-llame.yml@15919ec652ab2f5fe05cb3690b4830a407c78edc"
   }
 }

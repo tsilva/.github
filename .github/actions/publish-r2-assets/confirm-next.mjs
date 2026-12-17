@@ -2,13 +2,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
-import { immutableCacheControl, publicReleaseAsset, sha256Of, verifyPublicReleaseAsset } from "./assets.mjs";
+import { assetLimit, immutableCacheControl, publicReleaseAsset, sha256Of, verifyPublicReleaseAsset } from "./assets.mjs";
 import { pool, retryRequest } from "./delivery.mjs";
 import { projectFor } from "./projects.mjs";
 import { validateAddress } from "./publish.mjs";
 
 export function identity(run, name, id, sha, waiting = false) {
-  assert(/^(aigrounds|modelarchviz)$/.test(name) && /^[1-9]\d*$/.test(id) && /^[a-f0-9]{40}$/.test(sha));
+  assert(/^(aigrounds|modelarchviz|llame)$/.test(name) && /^[1-9]\d*$/.test(id) && /^[a-f0-9]{40}$/.test(sha));
   const repo = "tsilva/" + name;
   assert(run.id === Number(id) && run.head_sha === sha && run.head_branch === "main" &&
     run.repository.full_name === repo && run.head_repository.full_name === repo &&
@@ -85,7 +85,7 @@ export async function verifyIndex(project, digest, request = fetch) {
   for (const asset of objects) {
     validateAddress(asset, project);
     assert(!keys.has(asset.key) && asset.cacheControl === immutableCacheControl &&
-      Number.isSafeInteger(asset.size) && asset.size >= 0 && asset.size <= 16 * 1024 * 1024);
+      Number.isSafeInteger(asset.size) && asset.size >= 0 && asset.size <= assetLimit(project.repository, asset.key, asset.contentType));
     keys.add(asset.key);
     checks.push([asset, false]);
     if (asset.key.startsWith("site-assets/next/")) checks.push([asset, true]);
@@ -100,7 +100,7 @@ export async function verifyIndex(project, digest, request = fetch) {
 
 if (import.meta.main) {
   const [name, id, sha] = process.argv.slice(2);
-  assert(/^(aigrounds|modelarchviz)$/.test(name) && /^[1-9]\d*$/.test(id));
+  assert(/^(aigrounds|modelarchviz|llame)$/.test(name) && /^[1-9]\d*$/.test(id));
   const gh = (...args) => execFileSync("gh", args, {encoding:"utf8", timeout:20000}).trim();
   assert.equal(gh("api", "user", "--jq", ".id"), "26742");
   const api = (path = "") => JSON.parse(gh("api", "repos/tsilva/" + name + "/actions/runs/" + id + path));

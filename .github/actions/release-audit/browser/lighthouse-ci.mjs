@@ -36,6 +36,7 @@ function measuredDeployment(report) {
     const local = url.origin === new URL(report.requestedUrl).origin && url.pathname.startsWith("/_next/static/");
     const registered = {
       "https://aigrounds.tsilva.eu/": "https://assets-aigrounds.tsilva.eu",
+      "https://llame.tsilva.eu/": "https://assets-llame.tsilva.eu",
       "https://modelarchviz.tsilva.eu/": "https://assets-modelarchviz.tsilva.eu",
       "https://scummweb.tsilva.eu/": "https://games.scummweb.tsilva.eu",
     }[report.requestedUrl];

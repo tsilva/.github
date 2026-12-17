@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, realpath, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { immutableCacheControl, publicReleaseAsset, sha256Of } from "../publish-r2-assets/assets.mjs";
+import { assetLimit, immutableCacheControl, publicReleaseAsset, sha256Of } from "../publish-r2-assets/assets.mjs";
 
 // Keep workers and dynamically resolved support files same-origin. Older deep
 // links get a temporary redirect, never an immutable response under a stable key.
@@ -16,6 +16,9 @@ export async function externalizePublic(output, directory, project) {
       .map(n => "papers/" + n);
     assert.ok(files.length, "No public papers");
     contentType = "application/pdf";
+  } else if (project.repository === "tsilva/llame") {
+    files = ["llame-inference/worker.js", ...["", ".asyncify"].flatMap(variant =>
+      ["wasm", "mjs"].map(ext => "onnxruntime/ort-wasm-simd-threaded" + variant + "." + ext))];
   } else {
     assert.equal(project.repository, "tsilva/aigrounds");
     files = ["ocr-line-detection/vendor/ort-wasm-simd-threaded.wasm"];
@@ -26,9 +29,12 @@ export async function externalizePublic(output, directory, project) {
     const source = join(root, file);
     assert.equal(await realpath(source), source);
     const bytes = await readFile(source);
-    assert.ok(bytes.length > 0 && bytes.length <= 16 * 1024 * 1024);
+    if (project.repository === "tsilva/llame") {
+      contentType = file.endsWith(".wasm") ? "application/wasm" : "text/javascript";
+    }
     const sha256 = sha256Of(bytes);
     const address = publicReleaseAsset("/" + file, sha256, project.cdn);
+    assert.ok(bytes.length > 0 && bytes.length <= assetLimit(project.repository, address.key, contentType));
     const target = join(directory, address.key);
     await mkdir(dirname(target), {recursive: true});
     await writeFile(target, bytes, {flag: "wx"});

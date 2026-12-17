@@ -1,3 +1,4 @@
+import { assetLimit } from "../publish-r2-assets/assets.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { copyFile, link, lstat, mkdir, readFile, realpath } from "node:fs/promises";
@@ -40,7 +41,7 @@ export async function makeHandoff(root, output, hint, incremental) {
       assert.ok(path.startsWith(realRoot + "/site-assets/") && path === realRoot + "/" + file.key &&
         await realpath(path) === path, "Invalid asset path");
       const stat = await lstat(path);
-      assert.ok(stat.isFile() && stat.size === file.size && stat.size <= 16 * 1024 * 1024, "Invalid handoff file");
+      assert.ok(stat.isFile() && stat.size === file.size && stat.size <= assetLimit(process.env.GITHUB_REPOSITORY, file.key, file.contentType), "Invalid handoff file");
       const hash = createHash("sha256").update(await readFile(path)).digest("hex");
       assert.equal(hash, file.sha256, "Staged bytes changed");
       if (!omit.has(file.key)) {
