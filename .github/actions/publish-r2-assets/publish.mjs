@@ -34,7 +34,7 @@ export function validateAddress(asset, project) {
 }
 
 export async function publishSiteAssets(directory, project, expectedDigest, request = fetch, identity = getIdentity,
-  { mode = "full", verifiedManifest, confirmChallenges, incremental = false } = {}) {
+  { mode = "full", verifiedManifest, confirmChallenges, scoped = false, incremental = false } = {}) {
   assert.ok(mode === "full" || mode === "storage", "Unknown asset verification mode");
   const { publisher, cdn, minObjects = 1 } = project;
   const started = Date.now();
@@ -124,6 +124,7 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   });
   const publication = {
     manifestSha256, assets: objects.length, ...(incremental ? { omitted: omitted.size } : {}),
+    ...(scoped ? {writes:objects.map(a=>missing.has(a.key) ? "1" : "0").join("")} : {}),
     reused: objects.length - uploads.length, uploaded: uploads.length,
     uploadedBytes: uploads.reduce((n, file) => n + file.size, 0),
     storageMs: Date.now() - started,
@@ -136,15 +137,28 @@ async function checkPublication(publication, objects, project, request, started,
   {mode, verifiedManifest, confirmChallenges}) {
   const {manifestSha256} = publication;
   const exact = verifiedManifest === manifestSha256;
-  const checks = mode === "full" ? objects : [];
+  const {mask, writes} = publication;
+  if (mask !== undefined) {
+    assert.equal(mode, "full");
+    assert(/^[01]+$/.test(mask) && mask.length===objects.length && writes.length===objects.length &&
+      /^[01]+$/.test(writes) && writes.split("1").length-1===publication.uploaded &&
+      [...mask].every((bit,i)=>bit==="1" || writes[i]==="0"), "Invalid public verification scope");
+  }
+  const checks = mode === "full" ? objects.filter((_,i)=>!mask || mask[i]==="1") : [];
   const uploadedAt = Date.now();
-  const challenged = await verifyDelivery(checks, request, exact || Boolean(confirmChallenges), project.site);
+  const probes = publication.writes && mode==="full" ? [
+    ...checks.flatMap(a=>a.key.startsWith("site-assets/vite/") ? [a,{...a,url:project.cdn+"/"+a.key}] : [a]),
+    {...publicReleaseAsset("/publication.json",manifestSha256,project.cdn),sha256:manifestSha256,
+      contentType:"application/json",size:publication.manifestBytes},
+  ] : checks;
+  const challenged = await verifyDelivery(probes, request, exact || Boolean(confirmChallenges), project.site);
   const checkedAt = Date.now();
   if (challenged && !exact) await confirmChallenges(manifestSha256);
   return {
     ...publication,
     publicMs: checkedAt - uploadedAt, receiptMs: Date.now() - checkedAt,
-    mode, publicChecks: checks.length, challenged, elapsedMs: Date.now() - started,
+    ...(publication.writes && mode==="full" ? {fetched: checks.length, carried: objects.length-checks.length} : {}),
+    mode, publicChecks: mode === "full" ? objects.length : 0, challenged, elapsedMs: Date.now() - started,
   };
 }
 
@@ -165,7 +179,7 @@ export async function finishPublication(bytes, stored, digest, project, confirmC
   for (const asset of objects) {
     validateAddress(asset, project);
   }
-  return checkPublication(stored, objects, project, (url, opts) => retryRequest(request, url, opts),
+  return checkPublication(stored.writes ? {...stored,manifestBytes:bytes.length} : stored, objects, project, (url, opts) => retryRequest(request, url, opts),
     Date.now() - stored.storageMs, {mode:"full", confirmChallenges,
       verifiedManifest: project.allowNext ? verifiedManifest : undefined});
 }
@@ -220,6 +234,7 @@ if (import.meta.main) {
     const receipt = await publishSiteAssets(process.env.RELEASE_DIRECTORY, project,
       process.env.EXPECTED_MANIFEST, fetch, getIdentity, {
         mode: process.env.ASSET_VERIFICATION,
+        scoped: ["routine","full"].includes(process.env.PUBLIC_SCOPE),
         incremental: process.env.INCREMENTAL === "true",
         verifiedManifest: process.env.VERIFIED_MANIFEST,
         confirmChallenges: confirm,

@@ -62,7 +62,7 @@ export function evidence(batch, run, kind) {
   return job;
 }
 
-export async function verifyIndex(project, digest, request = fetch) {
+export async function verifyIndex(project, digest, request = fetch, mask) {
   const send = (url, opts) => retryRequest(request, url, opts);
   const response = await send(publicReleaseAsset("/publication.json", digest, project.cdn).url,
     { redirect: "error", headers: { Origin: project.site }, signal: AbortSignal.timeout(15000) });
@@ -83,20 +83,23 @@ export async function verifyIndex(project, digest, request = fetch) {
   assert(Array.isArray(objects) && objects.length >= project.minObjects && objects.length <= 1024);
   const keys = new Set();
   const checks = [];
-  for (const asset of objects) {
+  if (mask) assert(/^[01]+$/.test(mask) && mask.length===objects.length);
+  for (const [i,asset] of objects.entries()) {
     validateAddress(asset, project);
     assert(!keys.has(asset.key) && asset.cacheControl === immutableCacheControl &&
       Number.isSafeInteger(asset.size) && asset.size >= 0 && asset.size <= assetLimit(project.repository, asset.key, asset.contentType));
     keys.add(asset.key);
+    if (mask?.[i]==="0") continue;
     checks.push([asset, false]);
+    if (asset.key.startsWith("site-assets/vite/")) checks.push([{...asset,url:project.cdn+"/"+asset.key},false]);
     if (asset.key.startsWith("site-assets/next/")) checks.push([asset, true]);
   }
   // One bounded queue for both browser request variants. Anonymous requests
   // have no Origin header and still require the same status, type, cache and bytes.
   await pool(checks, ([asset, anonymous]) => verifyPublicReleaseAsset(asset, send, {
-    site: project.site, anonymous, range: ["application/pdf","video/mp4"].includes(asset.contentType),
+    site: project.site, anonymous, range: asset.key.includes("/data/") || ["application/pdf","video/mp4"].includes(asset.contentType),
   }), 8);
-  return { files: objects.length, checks: checks.length };
+  return { files: objects.length, checks: checks.length, ...(mask ? {carried:mask.split("0").length-1} : {}) };
 }
 
 if (import.meta.main) {

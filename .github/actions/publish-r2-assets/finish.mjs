@@ -8,8 +8,9 @@ const project = projectFor(process.env);
 assert.equal(await realpath(FILE), FILE);
 assert(FILE.startsWith(RUNNER_TEMP + "/"));
 assert.match(FILE.slice(RUNNER_TEMP.length), /^\/r2-release\.[a-zA-Z0-9]{8}\/publication\.json$/);
+if (JSON.parse(STORED).writes) project.ownerReceipt = true;
 const result = await finishPublication(await readFile(FILE), JSON.parse(STORED), DIGEST, project,
-  digest => waitForReceipt(digest, project), fetch, process.env.VERIFIED_MANIFEST);
+  digest => waitForReceipt(digest, project), fetch, project.ownerReceipt ? undefined : process.env.VERIFIED_MANIFEST);
 const json = JSON.stringify(result);
 console.log(json);
 await appendFile(GITHUB_OUTPUT, "receipt=" + json + "\n");
