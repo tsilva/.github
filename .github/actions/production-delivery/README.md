@@ -510,3 +510,14 @@ with `stage_prebuilt` selected to test through Sentry without promoting.
 Reruns and superseded revisions fail closed. Keep the prior READY deployment
 available for rollback. The broker limits workflow operations, while the
 underlying token retains its issuer permissions.
+
+### Temporary Vercel fleet import
+
+Only a registered owner dispatch from the exact reviewed
+`vercel-token-import.yml` file on current main can import. Require successful
+push CI and a verified READY Production deployment on every registered alias.
+Grant the OIDC reader temporary Member access only on the current empty,
+sync-free destination. Admit only the reviewed import pin and exact caller.
+The workflow creates the single Production root binding and compares it in
+memory. Never retry a nonempty destination. Remove import trust and write
+access on every exit. Retain the original binding through verified promotion.

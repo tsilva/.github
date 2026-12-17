@@ -1,0 +1,244 @@
+{
+  "1126848827": {
+    "productionDomains": [
+      "demosim.tsilva.eu"
+    ],
+    "repository": "tsilva/demosim",
+    "subject": "repo:tsilva/demosim",
+    "vault": "02039cda-d487-4da6-aba7-356f73c3be1d",
+    "vercelProjectId": "prj_WoomPuyNu3D4MPSkcMVlX9GkTerV",
+    "vercelProjectName": "demosim"
+  },
+  "1166859429": {
+    "productionDomains": [
+      "minariviz.tsilva.eu"
+    ],
+    "repository": "tsilva/minariviz",
+    "subject": "repo:tsilva/minariviz",
+    "vault": "262f0d9c-0b5a-47db-a4e1-7f90cd492a73",
+    "vercelProjectId": "prj_5DAokXNN12fA1l2deCCQGcLZCCr8",
+    "vercelProjectName": "minariviz"
+  },
+  "1172540229": {
+    "productionDomains": [
+      "dedrive.tsilva.eu"
+    ],
+    "repository": "tsilva/dedrive",
+    "subject": "repo:tsilva/dedrive",
+    "vault": "14b96c77-ed1f-4385-8e56-bcd75517f2a0",
+    "vercelProjectId": "prj_RWYGMgqwSR27K49CkXMtCwCtH9Pq",
+    "vercelProjectName": "dedrive"
+  },
+  "1174573273": {
+    "productionDomains": [
+      "llame.tsilva.eu"
+    ],
+    "repository": "tsilva/llame",
+    "subject": "repo:tsilva/llame",
+    "vault": "50886aab-375a-4e10-9176-6179f16a1d70",
+    "vercelProjectId": "prj_SnsRSVzZt8kjVFQ33AqbwsHKdZPp",
+    "vercelProjectName": "llame"
+  },
+  "1176162073": {
+    "productionDomains": [
+      "aigrounds.tsilva.eu"
+    ],
+    "repository": "tsilva/aigrounds",
+    "subject": "repo:tsilva/aigrounds",
+    "vault": "de08badc-161c-4f88-be05-090a2f13c6c3",
+    "vercelProjectId": "prj_Ktcv99ngBNGKzh3hFdM1XbzEl1PS",
+    "vercelProjectName": "aigrounds"
+  },
+  "1176180208": {
+    "productionDomains": [
+      "aipit.tsilva.eu"
+    ],
+    "repository": "tsilva/aipit",
+    "subject": "repo:tsilva/aipit",
+    "vault": "f769b3e2-f35d-4d4b-8b4f-6e161aff04fe",
+    "vercelProjectId": "prj_IQMwNukbxGXroHZESU9IbDFJbkQN",
+    "vercelProjectName": "aipit"
+  },
+  "1185444888": {
+    "productionDomains": [
+      "nesvibes.tsilva.eu"
+    ],
+    "repository": "tsilva/nesvibes",
+    "subject": "repo:tsilva/nesvibes",
+    "vault": "7c4414fb-572a-4016-887a-2af19d12cada",
+    "vercelProjectId": "prj_Xobvbls2uatrxEW22TwAqXYr2rnF",
+    "vercelProjectName": "nesvibes"
+  },
+  "1194484994": {
+    "productionDomains": [
+      "scummweb.tsilva.eu"
+    ],
+    "repository": "tsilva/scummweb",
+    "subject": "repo:tsilva/scummweb",
+    "vault": "89a5176c-3ef6-4d6e-b25d-f20c1d66717a",
+    "vercelProjectId": "prj_I5MH0YVxKnamBHxfmq46QAVANJkt",
+    "vercelProjectName": "scummweb"
+  },
+  "1238743750": {
+    "productionDomains": [
+      "modelviz.tsilva.eu"
+    ],
+    "repository": "tsilva/modelviz",
+    "subject": "repo:tsilva/modelviz",
+    "vault": "74dc9316-3efe-4548-91cd-fb11a3aeb568",
+    "vercelProjectId": "prj_Sy4GGWi85T3HvrFY4f2I6NyQ1Bia",
+    "vercelProjectName": "modelviz"
+  },
+  "1252573192": {
+    "productionDomains": [
+      "waxon.tsilva.eu"
+    ],
+    "repository": "tsilva/waxon",
+    "subject": "repo:tsilva/waxon",
+    "vault": "0bda1d30-ec52-4c20-868f-9db86e5830ce",
+    "vercelProjectId": "prj_wfpyQUxJK3cZKK3UbRmqnCAKfGrs",
+    "vercelProjectName": "waxon"
+  },
+  "1253290016": {
+    "productionDomains": [
+      "modelarchviz.tsilva.eu"
+    ],
+    "repository": "tsilva/modelarchviz",
+    "subject": "repo:tsilva/modelarchviz",
+    "vault": "c3587ef7-70a4-4fd2-aa67-70061b878728",
+    "vercelProjectId": "prj_lp2S0Pn0viZIiiGplSG8l9RzJtcx",
+    "vercelProjectName": "modelarchviz"
+  },
+  "1317499522": {
+    "productionDomains": [
+      "reshoot.tsilva.eu"
+    ],
+    "repository": "tsilva/reshoot",
+    "subject": "repo:tsilva@26742/reshoot@1317499522",
+    "vault": "41ba1f19-09f8-4b46-a9c9-3b79958cf64c",
+    "vercelProjectId": "prj_L1D4dlxsUv8zZORHmxEmDZnE3lCV",
+    "vercelProjectName": "reshoot"
+  },
+  "1325113680": {
+    "productionDomains": [
+      "biginjapan.tsilva.eu"
+    ],
+    "repository": "tsilva/biginjapan",
+    "subject": "repo:tsilva@26742/biginjapan@1325113680",
+    "vault": "032092ad-e2cf-4482-9ed0-dc7f55d1c5d3",
+    "vercelProjectId": "prj_Wq5fe5ZNjpSkcrqjZ0fCRNHX20HF",
+    "vercelProjectName": "biginjapan"
+  },
+  "1334242277": {
+    "productionDomains": [
+      "paperclean.tsilva.eu"
+    ],
+    "repository": "tsilva/paperclean-web",
+    "subject": "repo:tsilva@26742/paperclean-web@1334242277",
+    "vault": "91023504-88e9-4d83-83ec-5181043af04b",
+    "vercelProjectId": "prj_stGKNmevpjNfWlCMH8vS1Y3prnFM",
+    "vercelProjectName": "paperclean-web"
+  },
+  "1399606887": {
+    "productionDomains": [
+      "chatex.tsilva.eu"
+    ],
+    "repository": "tsilva/chatex",
+    "subject": "repo:tsilva@26742/chatex@1399606887",
+    "vault": "72ec4046-0b6d-496d-9234-e62939fd31f5",
+    "vercelProjectId": "prj_j3Q68ewElEvfU0a1tKzagjryRwAe",
+    "vercelProjectName": "chatex"
+  },
+  "1411588422": {
+    "productionDomains": [
+      "tubescribe.tsilva.eu"
+    ],
+    "repository": "tsilva/tubescribe",
+    "subject": "repo:tsilva@26742/tubescribe@1411588422",
+    "vault": "e5a8b214-7029-4b2f-ab9a-665b210c3a85",
+    "vercelProjectId": "prj_2O9aw5ukOM9mfDR1wSRM90sewBih",
+    "vercelProjectName": "tubescribe"
+  },
+  "1420482088": {
+    "productionDomains": [
+      "shelfer.tsilva.eu"
+    ],
+    "repository": "tsilva/shelfer",
+    "subject": "repo:tsilva@26742/shelfer@1420482088",
+    "vault": "99c88eaf-d4ea-43ad-bea3-2ca8ab4b6425",
+    "vercelProjectId": "prj_FS5zwkBaMSR2snV3L4eG2v3QqDLj",
+    "vercelProjectName": "shelfer"
+  },
+  "1427252678": {
+    "productionDomains": [
+      "waldofinder.tsilva.eu"
+    ],
+    "repository": "tsilva/waldofinder",
+    "subject": "repo:tsilva@26742/waldofinder@1427252678",
+    "vault": "f0818624-163e-4808-a7b9-b401e2cd3515",
+    "vercelProjectId": "prj_9JcFTUe60qgFgxkAazfm01UcpXnA",
+    "vercelProjectName": "waldofinder"
+  },
+  "1428799442": {
+    "productionDomains": [
+      "bodybeat.tsilva.eu"
+    ],
+    "repository": "tsilva/bodybeat",
+    "subject": "repo:tsilva@26742/bodybeat@1428799442",
+    "vault": "281efd68-bdb3-42eb-b9d6-0cb759fcb715",
+    "vercelProjectId": "prj_fHkpL0snJLJPLXPilVo9KBVFrJ7G",
+    "vercelProjectName": "bodybeat"
+  },
+  "1453828526": {
+    "productionDomains": [
+      "scummbench.tsilva.eu"
+    ],
+    "repository": "tsilva/scummbench",
+    "subject": "repo:tsilva@26742/scummbench@1453828526",
+    "vault": "11fd5a7b-4567-434a-8bad-77e8ac871d04",
+    "vercelProjectId": "prj_Hgb3VY4wa4eFo9A5Xnrqnl9CuJ1X",
+    "vercelProjectName": "scummbench"
+  },
+  "1462854175": {
+    "productionDomains": [
+      "yomiru.tsilva.eu"
+    ],
+    "repository": "tsilva/yomiru",
+    "subject": "repo:tsilva@26742/yomiru@1462854175",
+    "vault": "c4374ac7-bc95-4fed-9a0f-b847a265bb8f",
+    "vercelProjectId": "prj_XOoHoudrOS7bHy5wrqPSGJivsKXM",
+    "vercelProjectName": "yomiru"
+  },
+  "1497743468": {
+    "productionDomains": [
+      "demolab.tsilva.eu"
+    ],
+    "repository": "tsilva/demolab",
+    "subject": "repo:tsilva@26742/demolab@1497743468",
+    "vault": "91d979c7-f588-4eec-8129-2fc7a0d047df",
+    "vercelProjectId": "prj_3T713jAgRc802y77tKcbM7o8SQZ8",
+    "vercelProjectName": "demolab"
+  },
+  "1499240245": {
+    "productionDomains": [
+      "riftburn.tsilva.eu"
+    ],
+    "repository": "tsilva/riftburn",
+    "subject": "repo:tsilva@26742/riftburn@1499240245",
+    "vault": "0e62824d-5fc4-4326-a2f0-3190abce4ebf",
+    "vercelProjectId": "prj_8whtWXvfV3jIGbxgntsMwIFUrqmK",
+    "vercelProjectName": "riftburn"
+  },
+  "751968666": {
+    "productionDomains": [
+      "www.tsilva.eu",
+      "tsilva.eu",
+      "cv.tsilva.eu"
+    ],
+    "repository": "tsilva/curriculum-vitae",
+    "subject": "repo:tsilva/curriculum-vitae",
+    "vault": "26bf145f-20d2-4ac2-803f-59c67ff7f47d",
+    "vercelProjectId": "prj_r3jpAdDLcGZ4u6N7kvmjwXLZh2kN",
+    "vercelProjectName": "curriculum-vitae"
+  }
+}
