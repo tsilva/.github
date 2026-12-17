@@ -152,6 +152,24 @@ def assemble(archive, root):
         require((static / "index.html").stat().st_size > 0 and any((static / "assets").glob("index-*.js")))
 
 
+class ClientFailure(Exception):
+    """Report only a fixed classification, never text from the client."""
+
+
+def classify(result):
+    data = (result.stdout + result.stderr).lower()
+    if any(v in data for v in (b"not_authorized", b"unauthorized", b"forbidden", b"invalid_token",
+                                b"invalid token", b"authentication", b"not authenticated")):
+        return "client authentication"
+    if any(v in data for v in (b"econnreset", b"etimedout", b"enotfound", b"network error",
+                                b"fetch failed", b"eai_again", b"timed out")):
+        return "client transport"
+    if any(v in data for v in (b"home directory", b"interactive_confirmation_required",
+                                b"prebuilt", b"invalid_project_link", b"archive")):
+        return "prebuilt packaging"
+    return "client rejection"
+
+
 def stage(root, sha, digest):
     run = api.required("GITHUB_RUN_ID")
     args = [api.required("RUNNER_TEMP") + "/vercel-cli/node_modules/.bin/vercel",
@@ -159,16 +177,28 @@ def stage(root, sha, digest):
     for key, value in dict(prebuiltCommit=sha, githubCommitSha=sha, prebuiltRun=run,
                            prebuiltAttempt="1", staticDigest=digest).items():
         args += ["--meta", key + "=" + value]
-    env = dict(PATH=os.environ["PATH"], HOME=str(root), CI="true", VERCEL_TELEMETRY_DISABLED="1",
+    # The CLI refuses noninteractive deployments of HOME. Keep even an
+    # empty client profile entirely outside the tree sent to Vercel.
+    env = dict(PATH=os.environ["PATH"], CI="true", VERCEL_TELEMETRY_DISABLED="1",
                VERCEL_ORG_ID=broker.TEAM, VERCEL_PROJECT_ID=broker.PROJECT,
                VERCEL_TOKEN=api.required("VERCEL_TOKEN"))
-    result = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=360)
+    with tempfile.TemporaryDirectory() as home:
+        require(not Path(home).resolve().is_relative_to(root.resolve()))
+        try:
+            result = subprocess.run(args, cwd=root, env=dict(env, HOME=home), capture_output=True, timeout=360)
+        except subprocess.TimeoutExpired:
+            raise ClientFailure("client transport") from None
+        except OSError:
+            raise ClientFailure("client startup") from None
     if result.returncode:
-        raise ValueError("Staging failed")
-    response = json.loads(result.stdout)
-    deployment = response["deployment"]["id"]
-    require(response["status"] == "ok" and api.deployment_id(deployment))
-    return deployment
+        raise ClientFailure(classify(result))
+    try:
+        response = json.loads(result.stdout)
+        deployment = response["deployment"]["id"]
+        require(response["status"] == "ok" and api.deployment_id(deployment))
+        return deployment
+    except Exception:
+        raise ClientFailure("client receipt") from None
 
 
 def verify_stage(config, deployment, sha, digest):
@@ -217,6 +247,8 @@ def main(operation):
                 verify_stage(config, api.required("SENTRY_STAGED_DEPLOYMENT"), sha, api.required("STATIC_DIGEST"))
                 step = "promotion and alias check"
                 sentry_promote.promote()
+    except ClientFailure as error:
+        sys.exit("EmbeddingViz delivery stopped at " + str(error) + ".")
     except Exception:
         sys.exit("EmbeddingViz delivery stopped at " + step + ".")
     finally:
