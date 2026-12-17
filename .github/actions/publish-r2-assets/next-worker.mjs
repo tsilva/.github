@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { assetLimit, nextType } from "./assets.mjs";
 
 export async function renderWorker(project, pin) {
-  const id = new Map([["curriculum-vitae","751968666"], ["llame","1174573273"], ["aigrounds","1176162073"], ["modelarchviz","1253290016"]]).get(project);
+  const id = new Map([["curriculum-vitae","751968666"], ["llame","1174573273"], ["reshoot","1317499522"], ["aigrounds","1176162073"], ["modelarchviz","1253290016"]]).get(project);
   assert.ok(id && /^[a-f0-9]{40}$/.test(pin));
   const source = await readFile(new URL("yomiru-worker.mjs", import.meta.url), "utf8");
   let worker = source.replaceAll("1462854175", id).replaceAll("yomiru", project)

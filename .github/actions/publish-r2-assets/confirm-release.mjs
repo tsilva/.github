@@ -41,7 +41,7 @@ export function ready(run, {jobs,total_count}) {
 
 if (import.meta.main) {
   const [repo,id,attempt,sha] = process.argv.slice(2);
-  assert(/^tsilva\/(aigrounds|modelarchviz|curriculum-vitae|llame|scummweb|yomiru|riftburn)$/.test(repo) &&
+  assert(/^tsilva\/(reshoot|aigrounds|modelarchviz|curriculum-vitae|llame|scummweb|yomiru|riftburn)$/.test(repo) &&
     [id,attempt].every(s=>/^[1-9]\d*$/.test(s)) && /^[a-f0-9]{40}$/.test(sha));
   const gh = (...args)=>execFileSync("gh",args,{timeout:20000,encoding:"utf8"}).trim();
   assert.equal(gh("api","user","--jq",".id"),"26742");

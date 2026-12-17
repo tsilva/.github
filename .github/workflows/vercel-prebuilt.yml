@@ -202,7 +202,7 @@ jobs:
           if [[ "$REGISTERED" == curriculum-vitae ]]; then
             [[ "$APP_ROOT" == web && "$R2" == true ]] || exit 1
           else
-            [[ "$REGISTERED" =~ ^(modelarchviz|aigrounds|llame)$ && "$APP_ROOT" == "." && "$R2" == true ]] || exit 1
+            [[ "$REGISTERED" =~ ^(modelarchviz|reshoot|aigrounds|llame)$ && "$APP_ROOT" == "." && "$R2" == true ]] || exit 1
           fi
           bash "$TOOLS/install-cli.sh"
       - name: Install the pinned Vercel CLI

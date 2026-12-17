@@ -116,5 +116,18 @@
     ],
     "required": [],
     "forbidden": []
+  },
+  "1317499522": {
+    "repository": "tsilva/reshoot",
+    "project": "reshoot",
+    "projectId": "prj_L1D4dlxsUv8zZORHmxEmDZnE3lCV",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "public-home.html",
+    "staticRoutes": [
+      "public-home.html"
+    ],
+    "required": [],
+    "forbidden": []
   }
 }

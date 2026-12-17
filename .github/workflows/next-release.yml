@@ -41,6 +41,8 @@ permissions: {}
 jobs:
   stage:
     if: >-
+      (github.repository_id == '1317499522' && github.repository == 'tsilva/reshoot' &&
+       inputs.parallel-preparation && !inputs.purge-homepage && !inputs.cache-contract) ||
       (github.repository_id == '1176162073' && github.repository == 'tsilva/aigrounds') ||
       (github.repository_id == '1174573273' && github.repository == 'tsilva/llame') ||
       (github.repository_id == '1253290016' && github.repository == 'tsilva/modelarchviz') ||
@@ -53,6 +55,7 @@ jobs:
       project_id: ${{ inputs.project_id }}
       project_name: ${{ inputs.project_name }}
       next_r2: true
+      verify_clerk_runtime: ${{ github.repository_id == '1317499522' }}
       root_directory: ${{ github.repository_id == '751968666' && 'web' || '' }}
       parallel-preparation: ${{ inputs.parallel-preparation }}
       full-handoff: ${{ inputs.full-handoff }}

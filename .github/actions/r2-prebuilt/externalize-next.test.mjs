@@ -72,3 +72,14 @@ test("the complete manifest keeps application assets before extracted Next files
   assert.deepEqual(objects[0], original);
   assert.equal(objects[1].contentType, "font/woff2");
 });
+
+test("Reshoot checks the signed-out artifact without requiring a static root", async t => {
+  const {root, html} = await fixture(t);
+  const target = join(root, "static/public-home.html.html");
+  const source = await readFile(html, "utf8");
+  const policy = {...project, repository:"tsilva/reshoot", entry:"public-home.html"};
+  await writeFile(target, '<html data-dpl-id="gha-41-1">' + source);
+  await assert.rejects(externalizeNext(root, join(root, "wrong"), policy), /staged release/);
+  await writeFile(target, '<html data-dpl-id="gha-42-1">' + source);
+  assert.equal((await externalizeNext(root, join(root, "ok"), policy)).length, 3);
+});

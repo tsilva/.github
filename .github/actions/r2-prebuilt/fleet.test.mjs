@@ -10,6 +10,7 @@ import { externalizePublic } from "./public-files.mjs";
 
 for (const [site, id, file] of [
   ["curriculum-vitae", "751968666", "showcase/demo.mp4"],
+  ["reshoot", "1317499522", "assets/samples/display/doll/front.avif"],
   ["aigrounds", "1176162073", "ocr-line-detection/vendor/ort-wasm-simd-threaded.wasm"],
   ["modelarchviz", "1253290016", "papers/test.pdf"],
 ]) {
@@ -49,7 +50,16 @@ for (const [site, id, file] of [
         await assert.rejects(externalizePublic(dir,dir,project));
         await writeFile(path.replace(".mp4",".webp"), body+" poster");
       }
+      if (site === "reshoot") {
+        await assert.rejects(externalizePublic(dir, dir, project), /Incomplete Reshoot samples/);
+        for (const sample of ["example-uploads/doll.jpg", "responsive/doll/480.webp"]) {
+          const target = join(dir, "static/assets/samples", sample);
+          await mkdir(join(target, ".."), {recursive:true});
+          await writeFile(target, body);
+        }
+      }
       const [asset] = await externalizePublic(dir, dir, project);
+      if (site === "reshoot") assert.equal(asset.contentType,"image/avif");
       if (site === "curriculum-vitae") assert.equal(asset.contentType,"video/mp4");
       const address = publicReleaseAsset("/" + file, sha256Of(body), project.cdn);
       assert.equal(asset.url, address.url);
