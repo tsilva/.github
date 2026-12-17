@@ -486,3 +486,20 @@ recipient. Verify the challenge, deadline, exact schemas and every existing
 binding in memory. An equal destination needs no rewrite. Stop on any drift.
 Remove the registration, ciphertext artifact and project memberships even
 if verification fails. Fallback artifact retention is one day.
+
+### EmbeddingViz verification pilot
+
+The owner dispatches `vercel-broker-pilot.yml` on current main after push CI
+succeeds. The normalized caller digest pins both job references to one reviewed
+revision. The verify job uses GitHub OIDC and reads only `VERCEL_TOKEN` from
+the registered pilot project in Production at the root. It checks the fixed
+Vercel project, public alias and READY deployment. No caller-supplied request,
+credential, deployment ID or project code enters verification. Success confirms
+the live alias target, without claiming it was built from the caller revision.
+
+The separate import job needs a temporary trust entry and write access to
+an empty, isolated project. It checks the existing Production binding, creates
+one entry and compares it in memory. Remove import trust and write access
+immediately. Grant read access only for the verification window, then remove
+that access and its temporary trust. Ordinary delivery keeps its current
+credentials. This pilot cannot deploy, edit configuration or promote a release.
