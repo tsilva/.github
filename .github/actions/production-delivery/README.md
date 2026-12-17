@@ -487,19 +487,26 @@ binding in memory. An equal destination needs no rewrite. Stop on any drift.
 Remove the registration, ciphertext artifact and project memberships even
 if verification fails. Fallback artifact retention is one day.
 
-### EmbeddingViz verification pilot
+### EmbeddingViz Production broker
 
-The owner dispatches `vercel-broker-pilot.yml` on current main after push CI
-succeeds. The normalized caller digest pins both job references to one reviewed
-revision. The verify job uses GitHub OIDC and reads only `VERCEL_TOKEN` from
-the registered pilot project in Production at the root. It checks the fixed
-Vercel project, public alias and READY deployment. No caller-supplied request,
-credential, deployment ID or project code enters verification. Success confirms
-the live alias target, without claiming it was built from the caller revision.
+Pin `embeddingviz-delivery.yml` to a reviewed commit in the registered
+`production-delivery.yml` caller. It takes no inputs or secrets. The caller
+digest replaces only that pin with `PIN`. Review caller changes together with
+the digest. Authorize the exact job workflow revision in Infisical and give
+the GitHub OIDC reader Viewer access to the isolated EmbeddingViz deployment
+project. Its only binding is `VERCEL_TOKEN` at the Production root. Rotate the
+project token there. Leave the historical verification and import workflows
+outside OIDC trust.
 
-The separate import job needs a temporary trust entry and write access to
-an empty, isolated project. It checks the existing Production binding, creates
-one entry and compares it in memory. Remove import trust and write access
-immediately. Grant read access only for the verification window, then remove
-that access and its temporary trust. Ordinary delivery keeps its current
-credentials. This pilot cannot deploy, edit configuration or promote a release.
+The first job verifies current main, exact successful CI, caller, project and
+live alias. It returns only public build configuration and release metadata.
+The build has no Production environment or OIDC permission. The staging job
+reconstructs static Build Output API v3 files in a clean directory, verifies the
+same-run artifact digest and stages without assigning a domain. Only the pinned
+client receives the deployment token during upload. Promotion requires successful
+Sentry processing, matching deployment metadata and the original live alias.
+The promoter then verifies the hostname. Use a fresh owner dispatch on main
+with `stage_prebuilt` selected to test through Sentry without promoting.
+Reruns and superseded revisions fail closed. Keep the prior READY deployment
+available for rollback. The broker limits workflow operations, while the
+underlying token retains its issuer permissions.
