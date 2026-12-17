@@ -521,3 +521,34 @@ sync-free destination. Admit only the reviewed import pin and exact caller.
 The workflow creates the single Production root binding and compares it in
 memory. Never retry a nonempty destination. Remove import trust and write
 access on every exit. Retain the original binding through verified promotion.
+
+### Registered Production delivery
+
+Pin the reviewed broker workflows to the same full shared commit. Register
+each caller by repository ID, exact file digest, project, domain set, allowed
+operations and isolated Production source. To calculate the digest, replace
+only that shared commit in the reviewed caller with the three bytes PIN, then
+hash the resulting file with SHA-256, including its final newline. Changes
+to this caller require a matching registration review.
+
+Grant the reader Viewer on the registered project with the deployment
+credential at the Production root. Trust the exact vercel-fleet.yml revision
+in Infisical. Rotate the project-scoped token there. Never forward a GitHub
+deployment token to these workflows. The credential does not enter the build.
+Only public build settings and project build metadata go to that job.
+Keep Worker publication, database migration and Sentry grants separate.
+
+The broker verifies current main and successful push CI before each operation.
+The unprivileged build seals source maps and transfers the standalone Build
+Output API directory with one day of artifact retention. Staging verifies
+artifact ownership, size and digest, reconstructs the project link in a clean
+directory and submits only the prebuilt output without assigning domains.
+Promotion requires the expected prior alias, an unaliased READY deployment
+and matching run, revision, attempt and artifact receipt. Retain the previous
+live deployment for rollback. Use a new owner dispatch on main to retry.
+
+For Next.js with R2, require successful synchronization before publication,
+signed storage verification, matching manifests, Sentry and the registered
+cache checks. Keep each bucket's publisher pinned to the reviewed broker-next
+workflow revision before adopting the caller. Preserve the existing
+post-promotion purge and live checks. Stage-only runs must skip promotion.

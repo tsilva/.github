@@ -1,0 +1,112 @@
+name: Brokered prebuilt delivery with Sentry
+
+on:
+  workflow_call:
+    inputs:
+      project_id:
+        type: string
+        required: true
+      project_name:
+        type: string
+        required: true
+      node_version:
+        type: string
+        default: '24'
+      root_directory:
+        type: string
+        default: ''
+      production_domains:
+        type: string
+        required: true
+      public_environment:
+        type: string
+        required: true
+      browser_sources:
+        description: JSON list of plain browser JavaScript sources, with the entry first.
+        type: string
+        default: ''
+      inject_browser_maps:
+        description: Add Debug IDs to framework-generated browser maps before sealing them.
+        type: boolean
+        default: false
+      next_server_maps:
+        description: Include compiled Next.js server maps in the encrypted handoff.
+        type: boolean
+        default: false
+      svelte_server_maps:
+        description: Include compiled SvelteKit server maps in the encrypted handoff.
+        type: boolean
+        default: false
+      verify_clerk_runtime:
+        type: boolean
+        default: false
+      tubescribe_runvault:
+        description: Include the reviewed hosted Runvault runtime for TubeScribe.
+        type: boolean
+        default: false
+      promote:
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  stage:
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/broker-prebuilt.yml
+    with:
+      project_id: ${{ inputs.project_id }}
+      project_name: ${{ inputs.project_name }}
+      node_version: ${{ inputs.node_version }}
+      root_directory: ${{ inputs.root_directory }}
+      production_domains: ${{ inputs.production_domains }}
+      public_environment: ${{ inputs.public_environment }}
+      sentry_handoff: true
+      tubescribe_runvault: ${{ inputs.tubescribe_runvault }}
+      sentry_browser_sources: ${{ inputs.browser_sources }}
+      sentry_inject_browser_maps: ${{ inputs.inject_browser_maps }}
+      sentry_next_server_maps: ${{ inputs.next_server_maps }}
+      sentry_svelte_server_maps: ${{ inputs.svelte_server_maps }}
+      verify_clerk_runtime: ${{ inputs.verify_clerk_runtime }}
+
+  upload:
+    needs: stage
+    if: github.repository_id != '1428799442'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@26219cba248efa0beeeac90f6384d8ce663d89b4
+    with:
+      artifact_id: ${{ needs.stage.outputs.sentry_artifact }}
+
+  upload-bodybeat:
+    needs: stage
+    if: github.repository_id == '1428799442'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@06fa755dada20369912fb9d391a4d3055f4d1ac2
+    with:
+      artifact_id: ${{ needs.stage.outputs.sentry_artifact }}
+
+  promote:
+    needs: [stage, upload, upload-bodybeat]
+    if: >-
+      !cancelled() && inputs.promote && needs.stage.result == 'success' &&
+      (needs.upload.result == 'success' || needs.upload-bodybeat.result == 'success') && needs.stage.outputs.sentry_artifact != ''
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: promote
+      deployment: ${{ needs.stage.outputs.staged_deployment }}
+      digest: ${{ needs.stage.outputs.digest }}
+      previous: ${{ needs.stage.outputs.previous }}
+      manifest: ${{ needs.stage.outputs.manifest }}

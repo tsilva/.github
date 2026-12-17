@@ -1,0 +1,280 @@
+"""Production delivery operations admitted by the reviewed fleet workflow."""
+
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+import production_delivery as api
+import sentry_promote
+import vercel_fleet as fleet
+from embeddingviz_delivery import ClientFailure, classify, output
+from vercel_broker import require
+
+WORKFLOW = "vercel-fleet.yml"
+CALLER = ".github/workflows/production-delivery.yml"
+RELEASES = json.loads(Path(__file__).with_name("fleet-releases.json").read_text())
+MAX_BYTES = 800 * 1024 * 1024
+
+
+def authorize(operation):
+    cfg = fleet.registered()
+    policy = RELEASES[str(cfg["githubRepositoryId"])]
+    require(operation in policy["operations"])
+    sha, pin = fleet.revision(cfg, CALLER, policy["digest"])
+    require(api.context(cfg) == sha)
+    event = api.required("GITHUB_EVENT_NAME")
+    if event == "workflow_dispatch":
+        inputs = json.loads(Path(api.required("GITHUB_EVENT_PATH")).read_text()).get("inputs") or {}
+        require(inputs.get("cache_audit", "false") == "false")
+        if operation == "promote":
+            require(inputs.get("stage_prebuilt", "false") == "false")
+    else:
+        require(event == "workflow_run" and not policy.get("manualOnly"))
+    for name, digest in policy.get("workflows", {}).items():
+        body = api.request("GET", api.GITHUB + "/repos/" + cfg["repository"]
+                           + "/contents/.github/workflows/" + name + "?ref=" + sha, api.required("GH_TOKEN"))
+        require(hashlib.sha256(base64.b64decode(body["content"]).replace(pin.encode(), b"PIN")).hexdigest() == digest)
+    return cfg, policy, sha, pin
+
+
+def synchronize(cfg, policy):
+    for group in policy["sync"]:
+        require(group in ("runtime", "ga4", "providers"))
+        source = api.configuration(ga4_config_only=group == "ga4", tubescribe_providers_only=group == "providers")
+        require(all(source[k] == cfg[k] for k in ("githubRepositoryId", "repository", "vercelProjectId")))
+        values = api.infisical_secrets(source, workflow=WORKFLOW)
+        api.context(cfg)
+        if group == "ga4":
+            require(re.fullmatch(r"G-[A-Z0-9]{8,16}", values["PUBLIC_GA_MEASUREMENT_ID"]))
+        if source["destination"] == "cloudflare-worker":
+            require(cfg["repository"] == "tsilva/chatex" and group == "runtime")
+            api.sync_worker(source, values[source["secretNames"][0]])
+        else:
+            require(source["destination"] == "vercel")
+            api.sync_vercel(source, values)
+        print(f"Verified {len(values)} registered configuration entries.")
+
+
+def public_settings(cfg, policy):
+    project = cfg["vercelProjectId"]
+    meta = api.vercel_request(cfg, "GET", "/v9/projects/" + project)
+    require(meta["name"] == cfg["vercelProjectName"] and (meta.get("rootDirectory") or ".") == policy["root"]
+            and meta["nodeVersion"] == policy["node"] + ".x")
+    fields = ("framework", "nodeVersion", "buildCommand", "installCommand", "outputDirectory",
+              "directoryListing", "analyticsId", "rootDirectory", "sourceFilesOutsideRootDirectory")
+    settings = {k: meta.get(k) for k in fields}
+    rows = api.vercel_request(cfg, "GET", "/v10/projects/" + project + "/env")["envs"]
+    overrides = json.loads(os.getenv("PUBLIC_OVERRIDES") or "{}")
+    if cfg["repository"] == "tsilva/reshoot":
+        binding, = [r for r in rows if r["key"] == "CLERK_SECRET_KEY" and "production" in r["target"]]
+        require(binding["type"] == "sensitive" and binding["target"] == ["production"] and not binding.get("gitBranch"))
+    values = {}
+    for key in policy["public"]:
+        require(re.fullmatch(r"(?:NEXT_PUBLIC_|VITE_|PUBLIC_)[A-Z0-9_]+|SENTRY_(?:ORG|PROJECT|BASE_URL|ENVIRONMENT)|R2_ENDPOINT", key))
+        matches = [r for r in rows if r["key"] == key and "production" in r["target"] and not r.get("gitBranch")]
+        if not matches and key in policy.get("optional", []):
+            continue
+        row, = matches
+        if key in overrides:
+            require(cfg["repository"] in ("tsilva/reshoot", "tsilva/tubescribe")
+                    and key == "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" and row["type"] == "sensitive"
+                    and re.fullmatch("pk_live_[A-Za-z0-9_=-]+", overrides[key]))
+            value = overrides[key]
+        else:
+            require(row["type"] in ("plain", "encrypted", "system") and re.fullmatch("[A-Za-z0-9_-]+", row["id"]))
+            item = api.vercel_request(cfg, "GET", f"/v1/projects/{project}/env/{row['id']}")
+            require(item["key"] == key)
+            value = item["value"]
+        require(isinstance(value, str) and value and not any(c in value for c in "\r\n\0"))
+        values[key] = value
+    return base64.b64encode(json.dumps(dict(settings=settings, public=values)).encode()).decode()
+
+
+def package_id():
+    ident = api.required("PACKAGE_ID")
+    require(re.fullmatch("[1-9][0-9]{0,19}", ident))
+    return ident
+
+
+def metadata(cfg, sha):
+    ident = package_id()
+    data = api.request("GET", api.GITHUB + "/repos/" + cfg["repository"] + "/actions/artifacts/" + ident,
+                       api.required("GH_TOKEN"))
+    run = data["workflow_run"]
+    rid = api.required("GITHUB_RUN_ID")
+    require(data["id"] == int(ident) and data["name"] == f"prebuilt-{rid}-1.tgz" and data["expired"] is False
+            and 0 < data["size_in_bytes"] <= MAX_BYTES and run["id"] == int(rid)
+            and run["head_sha"] == sha and run["head_branch"] == "main"
+            and run["repository_id"] == run["head_repository_id"] == cfg["githubRepositoryId"]
+            and re.fullmatch("sha256:[0-9a-f]{64}", data["digest"]))
+    return data
+
+
+def unpack(archive, build):
+    # No extractall, devices, hard links, absolute paths or writes through links.
+    # Materialize relative symlinks last and require every chain to stay inside output.
+    links = {}
+    seen = set()
+    size = 0
+    with tarfile.open(archive, "r|gz") as source:
+        for entry in source:
+            name = PurePosixPath(entry.name)
+            if entry.isdir() and entry.name in (".", "./"):
+                continue
+            require(name.parts and not name.is_absolute() and ".." not in name.parts and name not in seen
+                    and "\\" not in entry.name and len(entry.name) <= 1024 and len(seen) < 120000)
+            seen.add(name)
+            dest = build / name
+            if entry.isdir():
+                dest.mkdir(parents=True, exist_ok=True)
+            elif entry.issym():
+                require(not os.path.isabs(entry.linkname))
+                links[dest] = entry.linkname
+            else:
+                require(entry.isreg() and not entry.issparse() and entry.size >= 0)
+                size += entry.size
+                require(size <= 2 * 1024**3)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with dest.open("xb") as target:
+                    shutil.copyfileobj(source.extractfile(entry), target)
+                dest.chmod(0o755 if entry.mode & stat.S_IXUSR else 0o644)
+    for path in links:
+        require(not any(parent in links for parent in path.parents))
+        path.parent.mkdir(parents=True, exist_ok=True)
+    for path, target in links.items():
+        path.symlink_to(target)
+    for path in links:
+        require(path.resolve(strict=True).is_relative_to(build.resolve()))
+    config = build / "config.json"
+    require(config.is_file() and config.stat().st_size <= 16 * 1024**2 and json.loads(config.read_text())["version"] == 3)
+    require(any((build / part).is_dir() for part in ("static", "functions")))
+
+
+def assemble(cfg, policy, sha, root):
+    row = metadata(cfg, sha)
+    path = Path(api.required("RUNNER_TEMP")) / "incoming" / row["name"]
+    require(not path.is_symlink() and path.stat().st_size == row["size_in_bytes"])
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    require(row["digest"] == "sha256:" + digest)
+    app = root / policy["root"]
+    vercel = app / ".vercel"
+    build = vercel / "output"
+    build.mkdir(parents=True)
+    unpack(path, build)
+    project = cfg["vercelProjectId"]
+    name = cfg["vercelProjectName"]
+    (vercel / "project.json").write_text(json.dumps(dict(orgId=fleet.TEAM, projectId=project, projectName=name)))
+    if app != root:
+        link = dict(orgId=fleet.TEAM, id=project, name=name, directory=policy["root"])
+        (root / ".vercel").mkdir()
+        (root / ".vercel/repo.json").write_text(json.dumps(dict(remoteName="origin", projects=[link])))
+    return digest
+
+
+def manifest(policy):
+    digest = os.getenv("PUBLIC_MANIFEST", "")
+    require(bool(digest) == policy["assets"])
+    if digest:
+        require(re.fullmatch("[0-9a-f]{64}", digest))
+    return digest
+
+
+def receipt(sha, digest, policy):
+    tags = dict(prebuiltCommit=sha, prebuiltRun=api.required("GITHUB_RUN_ID"), prebuiltAttempt="1", packageDigest=digest)
+    if manifest(policy):
+        tags["publicManifest"] = manifest(policy)
+    return tags
+
+
+def stage(cfg, policy, root, sha, digest):
+    args = [api.required("RUNNER_TEMP") + "/vercel-cli/node_modules/.bin/vercel",
+            "deploy", "--prebuilt", "--prod", "--skip-domain", "--archive=tgz", "--yes", "--non-interactive"]
+    for key, value in dict(receipt(sha, digest, policy), githubCommitSha=sha).items():
+        args += ["--meta", key + "=" + value]
+    env = dict(PATH=os.environ["PATH"], CI="true", VERCEL_TELEMETRY_DISABLED="1", VERCEL_TOKEN=api.required("VERCEL_TOKEN"))
+    if policy["root"] == ".":
+        env.update(VERCEL_ORG_ID=fleet.TEAM, VERCEL_PROJECT_ID=cfg["vercelProjectId"])
+    with tempfile.TemporaryDirectory() as home:
+        require(not Path(home).resolve().is_relative_to(root.resolve()))
+        result = subprocess.run(args, cwd=root, env=dict(env, HOME=home), capture_output=True, timeout=600)
+    if result.returncode:
+        raise ClientFailure(classify(result))
+    response = json.loads(result.stdout)
+    require(response["status"] == "ok")
+    return api.deployment_id(response["deployment"]["id"])
+
+
+def verify_stage(cfg, policy, deployment, sha, digest):
+    require(re.fullmatch("[a-f0-9]{64}", digest))
+    row = api.vercel_request(cfg, "GET", "/v13/deployments/" + api.deployment_id(deployment))
+    require(row["id"] == deployment and row["projectId"] == cfg["vercelProjectId"] and row["prebuilt"] is True
+            and row["target"] == "production" and row["readyState"] == "READY" and row["alias"] == []
+            and all(row["meta"].get(k) == v for k, v in receipt(sha, digest, policy).items()))
+
+
+def main():
+    step = "caller and exact CI"
+    try:
+        operation = api.required("OPERATION")
+        cfg, policy, sha, pin = authorize(operation)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            if operation == "stage":
+                step = "artifact integrity"
+                digest = assemble(cfg, policy, sha, root)
+            step = "OIDC login"
+            access = fleet.login(cfg, sha, pin, WORKFLOW, CALLER)
+            step = "registered binding"
+            os.environ["VERCEL_TOKEN"] = fleet.read(cfg, access)
+            step = "live project"
+            previous = fleet.destination(cfg)
+            if operation == "sync":
+                step = "runtime synchronization"
+                synchronize(cfg, policy)
+            elif operation == "settings":
+                step = "public build settings"
+                output("settings", public_settings(cfg, policy))
+                output("previous", previous)
+            elif operation == "stage":
+                require(previous == api.required("PREVIOUS"))
+                step = "staging"
+                api.context(cfg)
+                deployment = stage(cfg, policy, root, sha, digest)
+                step = "staging receipt"
+                verify_stage(cfg, policy, deployment, sha, digest)
+                require(fleet.destination(cfg) == previous)
+                output("deployment", deployment)
+                output("digest", digest)
+                print(f"Verified staged prebuilt deployment {deployment} for {sha}.")
+            elif operation == "promote":
+                require(previous == api.required("PREVIOUS"))
+                step = "promotion receipt"
+                deployment = api.required("SENTRY_STAGED_DEPLOYMENT")
+                verify_stage(cfg, policy, deployment, sha, api.required("PACKAGE_DIGEST"))
+                if manifest(policy):
+                    os.environ["NEXT_MANIFEST"] = manifest(policy)
+                step = "promotion and alias check"
+                sentry_promote.promote()
+                require(fleet.destination(cfg) == deployment)
+            else:
+                raise ValueError()
+    except ClientFailure as failure:
+        sys.exit("Broker stopped at " + str(failure) + ".")
+    except Exception:
+        sys.exit("Broker stopped at " + step + ".")
+    finally:
+        os.environ.pop("VERCEL_TOKEN", None)
+
+
+if __name__ == "__main__":
+    main()

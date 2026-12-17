@@ -1,0 +1,41 @@
+name: Brokered CV prebuilt delivery
+on:
+  workflow_call:
+    inputs:
+      cache-contract:
+        type: boolean
+        default: false
+      full-handoff:
+        type: boolean
+        default: true
+      promote:
+        type: boolean
+        default: false
+permissions: {}
+jobs:
+  deliver:
+    if: github.repository_id == '751968666' && github.repository == 'tsilva/curriculum-vitae'
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: sync
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+  publish:
+    needs: deliver
+    if: github.repository_id == '751968666' && github.repository == 'tsilva/curriculum-vitae'
+    uses: ./.github/workflows/broker-next.yml
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    with:
+      parallel-preparation: true
+      full-handoff: ${{ inputs.full-handoff }}
+      cache-contract: ${{ inputs.cache-contract }}
+      project_id: prj_r3jpAdDLcGZ4u6N7kvmjwXLZh2kN
+      project_name: curriculum-vitae
+      production_domains: '["www.tsilva.eu","tsilva.eu","cv.tsilva.eu"]'
+      public_environment: '["NEXT_PUBLIC_GA_MEASUREMENT_ID","NEXT_PUBLIC_SENTRY_DSN","SENTRY_BASE_URL","SENTRY_ORG","SENTRY_PROJECT"]'
+      promote: ${{ inputs.promote }}

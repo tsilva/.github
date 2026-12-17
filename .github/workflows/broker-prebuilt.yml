@@ -1,0 +1,456 @@
+name: Credential-free Production prebuilt
+
+on:
+  workflow_call:
+    inputs:
+      parallel-preparation:
+        type: boolean
+        default: false
+      full-handoff:
+        type: boolean
+        default: false
+      project_id:
+        type: string
+        required: true
+      project_name:
+        type: string
+        required: true
+      node_version:
+        description: Node.js major matching the Vercel project (24 or 26)
+        type: string
+        default: '24'
+      root_directory:
+        type: string
+        default: ''
+      production_domains:
+        description: JSON array of production domains to verify
+        type: string
+        required: true
+      public_environment:
+        description: JSON array of public variables required at build time
+        type: string
+        default: '[]'
+      source_maps:
+        type: boolean
+        default: false
+      sentry_handoff:
+        description: Seal the build's source maps before staging for the separate trusted uploader
+        type: boolean
+        default: false
+      sentry_inject_browser_maps:
+        description: Add Debug IDs to framework-generated browser maps before sealing them
+        type: boolean
+        default: false
+      sentry_next_server_maps:
+        description: Receive compiled Next.js server maps in the encrypted handoff
+        type: boolean
+        default: false
+      sentry_svelte_server_maps:
+        description: Include compiled SvelteKit server maps in the encrypted handoff
+        type: boolean
+        default: false
+      sentry_browser_sources:
+        description: JSON list of plain browser JavaScript sources, with the main entry first.
+        type: string
+        default: ''
+      verify_clerk_runtime:
+        description: Require a native Production Clerk runtime binding for Reshoot
+        type: boolean
+        default: false
+      tubescribe_runvault:
+        description: Include the reviewed hosted Runvault runtime for TubeScribe.
+        type: boolean
+        default: false
+      static-gallery:
+        description: Require the registered static gallery and a matching public manifest
+        type: boolean
+        default: false
+      next_r2:
+        type: boolean
+        default: false
+      promote:
+        type: boolean
+        default: false
+    outputs:
+      digest:
+        value: ${{ jobs.stage.outputs.digest }}
+      previous:
+        value: ${{ jobs.settings.outputs.previous }}
+      protected_paths:
+        value: ${{ jobs.deliver.outputs.protected_paths }}
+      manifest:
+        value: ${{ jobs.deliver.outputs.manifest }}
+      public_artifact:
+        value: ${{ jobs.deliver.outputs.public_artifact }}
+      incremental:
+        value: ${{ jobs.deliver.outputs.incremental }}
+      staged_deployment:
+        value: ${{ jobs.stage.outputs.deployment }}
+      sentry_artifact:
+        value: ${{ jobs.deliver.outputs.sentry_artifact }}
+
+permissions: {}
+
+env:
+  VERCEL_ORG_ID: team_eE2Iv7IMqPOx8ZVN2xNfR2f0
+  VERCEL_PROJECT_ID: ${{ inputs.project_id }}
+  VERCEL_PROJECT_NAME: ${{ inputs.project_name }}
+  APP_ROOT: ${{ inputs.root_directory || '.' }}
+  NODE_MAJOR: ${{ inputs.node_version }}
+  PRODUCTION_DOMAINS: ${{ inputs.production_domains }}
+
+jobs:
+  settings:
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: settings
+
+  deliver:
+    needs: settings
+    permissions:
+      contents: read
+      actions: read
+    if: github.ref == 'refs/heads/main' && startsWith(github.repository, 'tsilva/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      protected_paths: ${{ steps.package.outputs.protected_paths }}
+      manifest: ${{ steps.gallery.outputs.manifest || steps.package.outputs.manifest }}
+      public_artifact: ${{ steps.assets.outputs.artifact-id }}
+      incremental: ${{ steps.package.outputs.incremental }}
+      package: ${{ steps.archive.outputs.artifact-id }}
+      sentry_artifact: ${{ steps.handoff.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require authorized static delivery before staging
+        if: inputs.static-gallery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTHER_PROFILE: ${{ inputs.next_r2 || inputs.parallel-preparation || inputs.sentry_handoff || inputs.source_maps || inputs.promote }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == "tsilva/demolab" && "$GITHUB_REPOSITORY_ID" == 1497743468 ]]
+          [[ "$OTHER_PROFILE" == false && "$NODE_MAJOR" == 26 && "$APP_ROOT" == "." ]]
+          python3 -B .github/scripts/production_delivery.py check
+      - name: Validate the requested Node.js major
+        env:
+          SENTRY_HANDOFF: ${{ inputs.sentry_handoff }}
+          LEGACY_SENTRY_UPLOAD: ${{ inputs.source_maps }}
+          PACKAGE_GENERATED_MAPS: ${{ inputs.sentry_inject_browser_maps }}
+          STATIC_BROWSER_SOURCES: ${{ inputs.sentry_browser_sources != '' }}
+          PACKAGE_NEXT_SERVER_MAPS: ${{ inputs.sentry_next_server_maps }}
+          PACKAGE_SVELTE_SERVER_MAPS: ${{ inputs.sentry_svelte_server_maps }}
+          INLINE_PROMOTION: ${{ inputs.promote }}
+        run: |
+          case "$NODE_MAJOR" in
+            24|26) ;;
+            *) echo 'The prebuilt workflow supports Node.js 24 and 26' >&2; exit 1 ;;
+          esac
+          if [[ "$SENTRY_HANDOFF" == true && ( "$LEGACY_SENTRY_UPLOAD" == true || "$INLINE_PROMOTION" == true ) ]]; then
+            echo 'Encrypted Sentry handoff requires the separate upload and promotion jobs' >&2
+            exit 1
+          fi
+          if [[ "$PACKAGE_NEXT_SERVER_MAPS" == true && "$PACKAGE_SVELTE_SERVER_MAPS" == true ]]; then
+            echo 'Select one source for compiled server maps' >&2
+            exit 1
+          fi
+          if [[ ( "$PACKAGE_NEXT_SERVER_MAPS" == true || "$PACKAGE_SVELTE_SERVER_MAPS" == true ) && ( "$SENTRY_HANDOFF" != true || "$STATIC_BROWSER_SOURCES" == true ) ]]; then
+            echo 'Server maps require the encrypted framework handoff' >&2
+            exit 1
+          fi
+          if [[ "$PACKAGE_GENERATED_MAPS" == true && ( "$SENTRY_HANDOFF" != true || "$STATIC_BROWSER_SOURCES" == true ) ]]; then
+            echo 'Debug ID injection requires framework-generated browser maps in the encrypted handoff' >&2
+            exit 1
+          fi
+
+      - uses: tsilva/.github/.github/actions/hosted-node@6b2ce136d7dc7900294a11ddc166405a634c561b
+        if: inputs.parallel-preparation || inputs.static-gallery
+        with:
+          node-version: ${{ inputs.static-gallery && '26' || '24' }}
+      - if: ${{ !inputs.parallel-preparation && !inputs.static-gallery }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6.3.0
+        with:
+          node-version: ${{ env.NODE_MAJOR }}
+          package-manager-cache: false
+
+      - uses: tsilva/.github/.github/actions/r2-prebuilt@6b2ce136d7dc7900294a11ddc166405a634c561b
+        if: inputs.next_r2 || inputs.parallel-preparation || inputs.static-gallery
+        id: policy
+        with:
+          promote: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: inputs.next_r2 || inputs.parallel-preparation || inputs.static-gallery
+        id: cli-cache
+        with:
+          path: ${{ runner.temp }}/verified-vercel-cli/node_modules
+          key: verified-vercel-cli-linux-x64-node24-${{ steps.policy.outputs.cli-key }}
+      - name: Require registered delivery and verified CLI
+        id: install
+        if: inputs.next_r2 || inputs.parallel-preparation || inputs.static-gallery
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+          REGISTERED: ${{ steps.policy.outputs.project }}
+          REQUESTED: ${{ inputs.project_id }}
+          HANDOFF: ${{ inputs.sentry_handoff }}
+          R2: ${{ inputs.next_r2 }}
+          GALLERY: ${{ inputs.static-gallery }}
+        run: |
+          set -euo pipefail
+          [[ "$REQUESTED" == "$VERCEL_PROJECT_ID" ]] || exit 1
+          if [[ "$GALLERY" == true ]]; then
+            [[ "$REGISTERED" == demolab && "$VERCEL_PROJECT_NAME" == demolab ]] || exit 1
+            bash "$TOOLS/install-cli.sh"
+            exit 0
+          fi
+          [[ "$HANDOFF" == true && "$NODE_MAJOR" == 24 ]] || exit 1
+          [[ "$REGISTERED" == "$VERCEL_PROJECT_NAME" ]] || exit 1
+          if [[ "$REGISTERED" == curriculum-vitae ]]; then
+            [[ "$APP_ROOT" == web && "$R2" == true ]] || exit 1
+          else
+            [[ "$REGISTERED" =~ ^(modelarchviz|reshoot|aigrounds|llame)$ && "$APP_ROOT" == "." && "$R2" == true ]] || exit 1
+          fi
+          bash "$TOOLS/install-cli.sh"
+      - name: Install the pinned Vercel CLI
+        if: ${{ !inputs.next_r2 && !inputs.parallel-preparation && !inputs.static-gallery }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/vercel-cli" --no-save --ignore-scripts --min-release-age=1 vercel@65.4.0
+          echo "$RUNNER_TEMP/vercel-cli/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Install locked application dependencies during synchronization
+        if: inputs.parallel-preparation
+        run: |
+          set -euo pipefail
+          cd "$APP_ROOT"
+          test -f pnpm-lock.yaml
+          manager=$(jq -er '.packageManager | select(test("^pnpm@[0-9]+[.][0-9]+[.][0-9]+$"))' package.json)
+          corepack enable
+          corepack prepare "$manager" --activate
+          pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Load only the broker's public build configuration
+        env:
+          PUBLIC_SETTINGS: ${{ needs.settings.outputs.settings }}
+        shell: python3 {0}
+        run: |
+          import base64, json, os, pathlib
+          data = json.loads(base64.b64decode(os.environ["PUBLIC_SETTINGS"], validate=True))
+          root = os.environ["APP_ROOT"]
+          link = pathlib.Path(root) / ".vercel"
+          link.mkdir(exist_ok=True)
+          project = os.environ["VERCEL_PROJECT_ID"]
+          org = os.environ["VERCEL_ORG_ID"]
+          name = os.environ["VERCEL_PROJECT_NAME"]
+          (link / "project.json").write_text(json.dumps(dict(projectId=project, orgId=org, projectName=name, settings=data["settings"])))
+          if root != ".":
+              path = pathlib.Path(".vercel")
+              path.mkdir(exist_ok=True)
+              app = dict(orgId=org, id=project, name=name, directory=root)
+              (path / "repo.json").write_text(json.dumps(dict(remoteName="origin", projects=[app])))
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              for key, value in data["public"].items():
+                  print(f"{key}={value}", file=out)
+
+      - name: Install pinned uv for the locked Python build
+        if: hashFiles(format('{0}/uv.lock', env.APP_ROOT)) != ''
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/vercel-uv"
+          echo "uv==0.11.13" > "$RUNNER_TEMP/constraints.txt"
+          "$RUNNER_TEMP/vercel-uv/bin/python" -m pip install -c "$RUNNER_TEMP/constraints.txt" --no-deps 'uv==0.11.13'
+          echo "$RUNNER_TEMP/vercel-uv/bin" >> "$GITHUB_PATH"
+
+      - name: Install locked application dependencies
+        if: ${{ !inputs.parallel-preparation }}
+        run: |
+          set -euo pipefail
+          cd "$APP_ROOT"
+          if [[ -f pnpm-lock.yaml ]]; then
+            package_manager=$(jq -er '.packageManager | select(test("^pnpm@[0-9]+\\.[0-9]+\\.[0-9]+$"))' package.json)
+            if [[ "$NODE_MAJOR" == 26 ]]; then
+              # Node.js 26 no longer bundles Corepack.
+              pnpm_dir="$RUNNER_TEMP/pnpm"
+              npm install --prefix "$pnpm_dir" --no-save --ignore-scripts --min-release-age=1 "$package_manager"
+              export PATH="$pnpm_dir/node_modules/.bin:$PATH"
+              echo "$pnpm_dir/node_modules/.bin" >> "$GITHUB_PATH"
+            else
+              corepack enable
+              corepack prepare "$package_manager" --activate
+            fi
+            pnpm install --frozen-lockfile --ignore-scripts
+          elif [[ -f package-lock.json ]]; then
+            npm ci --ignore-scripts --min-release-age=1
+          elif [[ -f package.json ]]; then
+            echo 'A supported lockfile is required' >&2
+            exit 1
+          fi
+
+      - name: Instrument browser JavaScript and prepare release source maps
+        if: (inputs.source_maps || inputs.sentry_handoff) && inputs.sentry_browser_sources != ''
+        uses: tsilva/.github/.github/actions/sentry-browser-assets@6b2ce136d7dc7900294a11ddc166405a634c561b
+        with:
+          browser-sources: ${{ inputs.sentry_browser_sources }}
+          auth-token: ${{ '' }}
+          handoff: ${{ inputs.sentry_handoff }}
+
+      - name: Prepare the server source-map build hook
+        if: inputs.sentry_next_server_maps || inputs.sentry_svelte_server_maps
+        uses: tsilva/.github/.github/actions/production-delivery/prepare-next-sentry@6b2ce136d7dc7900294a11ddc166405a634c561b
+
+      - name: Build the scoped TubeScribe Runvault executable
+        if: inputs.tubescribe_runvault
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = tsilva/tubescribe
+          test "$VERCEL_PROJECT_ID" = prj_2O9aw5ukOM9mfDR1wSRM90sewBih
+          test "$APP_ROOT" = .
+          bash scripts/build-runvault-for-vercel
+
+      - name: Build the deployment artifact
+        env:
+          VERCEL: '1'
+          VERCEL_ENV: production
+          VERCEL_TARGET_ENV: production
+          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+          VERCEL_GIT_COMMIT_REF: ${{ github.ref_name }}
+          VERCEL_DEPLOYMENT_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
+          NEXT_R2: ${{ inputs.next_r2 }}
+          VERCEL_SKEW_PROTECTION_ENABLED: '1'
+          REQUIRE_SOURCE_MAPS: ${{ inputs.source_maps && inputs.sentry_browser_sources == '' }}
+          SENTRY_MAP_HANDOFF: ${{ inputs.sentry_handoff }}
+          RESHOOT_BUILD_FIXTURES: ${{ inputs.verify_clerk_runtime }}
+          TUBESCRIBE_RUNVAULT: ${{ inputs.tubescribe_runvault }}
+          SENTRY_AUTH_TOKEN: ${{ '' }}
+        run: |
+          set -euo pipefail
+          # The repository link gives build and upload the same trace root.
+          artifact_dir="$GITHUB_WORKSPACE/$APP_ROOT/.vercel/output"
+          build_args=(--standalone)
+          if [[ "$RESHOOT_BUILD_FIXTURES" == true ]]; then
+            # Match Reshoot CI's inert import-time fixtures. Vercel provides real
+            # database and storage credentials only to the deployed functions.
+            export DATABASE_URL=postgresql://ci:ci@127.0.0.1:5432/reshoot
+            export R2_BUCKET_NAME=reshoot-ci R2_ACCESS_KEY_ID=ci R2_SECRET_ACCESS_KEY=ci
+          fi
+          if [[ "$REQUIRE_SOURCE_MAPS" == true ]]; then
+            test -n "$SENTRY_AUTH_TOKEN" || { echo 'Missing Production SENTRY_AUTH_TOKEN' >&2; exit 1; }
+            vercel build --prod --non-interactive --output "$artifact_dir" "${build_args[@]}" 2>&1 | awk '
+              { print }
+              /Successfully uploaded source maps to Sentry/ { uploaded=1 }
+              END { if (!uploaded) { print "Sentry source-map upload was not confirmed" > "/dev/stderr"; exit 1 } }
+            '
+          else
+            vercel build --prod --non-interactive --output "$artifact_dir" "${build_args[@]}"
+          fi
+          jq -e '.version == 3' "$artifact_dir/config.json"
+          test -n "$(find "$artifact_dir/static" "$artifact_dir/functions" -type f -print -quit 2>/dev/null || true)"
+
+      - name: Verify the TubeScribe functions include executable Runvault
+        if: inputs.tubescribe_runvault
+        run: |
+          set -euo pipefail
+          python3 scripts/package-runvault.py --app-root . verify --output .vercel/output --restore-execute
+
+      - name: Seal source maps and remove them from the prebuilt deployment
+        if: inputs.sentry_handoff
+        uses: tsilva/.github/.github/actions/production-delivery@6b2ce136d7dc7900294a11ddc166405a634c561b
+        with:
+          output-directory: ${{ github.workspace }}/${{ env.APP_ROOT }}/.vercel/output
+          prepared-browser-maps: ${{ inputs.sentry_browser_sources != '' }}
+          inject-debug-ids: ${{ inputs.sentry_inject_browser_maps }}
+          server-build: >-
+            ${{ inputs.sentry_next_server_maps && format('{0}/{1}/.next/server', github.workspace, env.APP_ROOT)
+                || inputs.sentry_svelte_server_maps && format('{0}/{1}/.svelte-kit/output/server', github.workspace, env.APP_ROOT) || '' }}
+
+      - name: Publish only the encrypted source-map file
+        if: inputs.sentry_handoff
+        id: handoff
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/sentry-maps-${{ github.run_id }}-${{ github.run_attempt }}.age
+          if-no-files-found: error
+          archive: false
+          retention-days: 1
+
+      - name: Restore a public index as an untrusted deduplication hint
+        if: inputs.next_r2 && !inputs.full-handoff && github.event_name == 'workflow_run' && github.run_attempt == 1
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/next-index/publication.json
+          key: next-index-v1-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: next-index-v1-${{ github.repository_id }}-
+      - name: Package immutable public assets after sealing source maps
+        id: package
+        if: inputs.next_r2
+        env:
+          TOOLS: ${{ steps.policy.outputs.tools }}
+        run: |
+          set -euo pipefail
+          index="$RUNNER_TEMP/next-index/publication.json"
+          full="$RUNNER_TEMP/public-files"
+          (cd "$APP_ROOT" && node "$TOOLS/package.mjs" "$full")
+          incremental=false
+          if [[ "${{ inputs.full-handoff }}" == false && "$GITHUB_EVENT_NAME" == workflow_run && "$GITHUB_RUN_ATTEMPT" == 1 ]]; then
+            incremental=true
+          fi
+          INCREMENTAL=$incremental node "$TOOLS/asset-handoff.mjs" "$full" "$RUNNER_TEMP/handoff" "$index"
+          echo "incremental=$incremental" >> "$GITHUB_OUTPUT"
+          echo "manifest=$(sha256sum "$full/publication.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.next_r2
+        id: assets
+        with:
+          path: ${{ runner.temp }}/handoff/
+          name: public-assets-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.package.outputs.manifest }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Extract the static gallery from the actual deployment
+        id: gallery
+        if: inputs.static-gallery
+        run: |
+          set -euo pipefail
+          digest=$(python3 -B tools/package_gallery.py .vercel/output "$RUNNER_TEMP/gallery-public" "gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "manifest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Hand off only the sealed Build Output API directory
+        run: |
+          set -euo pipefail
+          output="$APP_ROOT/.vercel/output"
+          test -f "$output/config.json"
+          if [[ "$GITHUB_REPOSITORY" == tsilva/biginjapan ]]; then
+            test -f "$output/static/index.html"
+            test -f "$output/static/data/itinerary.json"
+            test -f "$output/static/trips/japan-2027/plans/N/costs"
+            test ! -e "$output/static/prices"
+          fi
+          tar --hard-dereference -C "$output" -czf "$RUNNER_TEMP/prebuilt-$GITHUB_RUN_ID-1.tgz" .
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: archive
+        with:
+          path: ${{ runner.temp }}/prebuilt-${{ github.run_id }}-1.tgz
+          archive: false
+          retention-days: 1
+          if-no-files-found: error
+
+  stage:
+    needs: [settings, deliver]
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: stage
+      package: ${{ needs.deliver.outputs.package }}
+      previous: ${{ needs.settings.outputs.previous }}
+      manifest: ${{ needs.deliver.outputs.manifest }}
