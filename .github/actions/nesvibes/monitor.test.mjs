@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {site,origin,sha} from "./assets.mjs";
 import {audience,destination,observe,serve} from "./monitor.mjs";
 const allowed=url=>destination(url,"public");
+import {PublicAssetChallenge} from "../publish-r2-assets/assets.mjs";
 import {checkManifest,checkLiveAsset} from "./verify.mjs";
 
 const data=Buffer.from([0,255,1,128]);
@@ -74,7 +75,9 @@ test("only exact monitored workflows can request isolated public observations",a
       }
       assert.equal(target,url);
       assert.equal(options.redirect,"manual");
-      assert.deepEqual(options.headers,{Origin:site});
+      assert.equal(options.headers.Origin,site);
+      assert.match(options.headers["User-Agent"],/^NESVibes-Release-Verification\//);
+      assert.deepEqual(Object.keys(options.headers).sort(),["Origin","User-Agent"]);
       reads++;
       return response();
     });
@@ -114,17 +117,26 @@ test("the client preserves the independent edge metadata and uses fixed probes",
   process.env.ACTIONS_ID_TOKEN_REQUEST_URL="https://identity.invalid/token";
   process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN="synthetic";
   const variants=[];
+  const challenge=()=>new Response("blocked",{status:403,headers:{"cf-mitigated":"challenge"}});
+  let upstream=response, direct=response, publicReads=0;
   t.mock.method(globalThis,"fetch",async (address,options)=>{
     if(new URL(address).origin==="https://identity.invalid"){
       assert.equal(new URL(address).searchParams.get("audience"),audience);
       return Response.json({value:"fixture"});
     }
+    if(address===url){
+      publicReads++;
+      assert.equal(options.redirect,"manual");
+      assert.deepEqual(Object.keys(options.headers).sort(),["Origin","User-Agent"]);
+      assert.equal(options.headers.Origin,site);
+      return direct();
+    }
     assert.equal(address,audience+"/observe");
     assert.equal(options.headers.Authorization,"Bearer fixture");
     assert.equal(options.redirect,"error");
-    const {url,variant}=JSON.parse(options.body);
+    const {url:addressed,variant}=JSON.parse(options.body);
     variants.push(variant);
-    return observe(destination(url,variant),response);
+    return observe(destination(addressed,variant),upstream);
   });
   await checkLiveAsset(url,assert.fail,addr=>readPublic(addr));
   for(const [suffix,extra] of [["?cache_probe=1",{}],["",{authorization:"Bearer cache-probe"}],["",{cookie:"cache_probe=1"}],
@@ -135,4 +147,19 @@ test("the client preserves the independent edge metadata and uses fixed probes",
   }
   await assert.rejects(readCache(site+"/",{cookie:"other"}));
   assert.deepEqual(variants,["public","query","authorization","cookie","range","prefetch"]);
+  for(const status of [302,401,403,502]){
+    upstream=()=>new Response(null,{status});
+    await assert.rejects(readPublic(url),/Observation failed/);
+  }
+  assert.equal(publicReads,0);
+  upstream=challenge;
+  const verify=()=>checkLiveAsset(url,assert.fail,addr=>readPublic(addr));
+  await verify();
+  assert.equal(publicReads,1);
+  direct=()=>new Response("wrong bytes",{headers});
+  await assert.rejects(verify());
+  direct=()=>new Response(data,{headers:{...headers,"set-cookie":"sample=x"}});
+  await assert.rejects(verify(),/Observation failed/);
+  direct=challenge;
+  await assert.rejects(verify(),PublicAssetChallenge);
 });

@@ -79,7 +79,10 @@ on its workers.dev hostname with no bindings or site routes. It accepts
 only the reviewed GitHub identities and requests fixed public paths without
 forwarding credentials. Verify cache hits and synthetic bypasses in preview.
 The shared R2 verifier checks every observed object against the sealed
-manifest. Challenges, redirects, cookies and integrity failures block delivery.
+manifest. Both the monitor and the runner identify public reads as
+`NESVibes-Release-Verification`. Only a confirmed Cloudflare challenge
+triggers an independent read of the same allowlisted target from the runner.
+Challenge pages, redirects, cookies and integrity failures never count as evidence.
 Verify immutable bytes before promotion and check all published pages
 against the release marker after the hostname purge. A stage-only run
 uploads and verifies assets without promoting or invalidating the site.
