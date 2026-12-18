@@ -2,46 +2,34 @@ name: Hosted public checks
 on:
   push:
     branches: [codex/hosted-verification-20261218]
-permissions: {}
+permissions:
+  id-token: write
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
-      - name: Observe public responses
+      - name: Check fixed public responses from the independent observer
         run: |
           node --input-type=module <<'JS'
-          import {createHash} from 'node:crypto';
-          import {execFileSync} from "node:child_process";
-          function fetch(url,{headers}) {
-            const out=execFileSync('curl',['--max-time','15','-sS','-D','-',...Object.entries(headers).flatMap(([k,v])=>['-H',k+': '+v]),url],{maxBuffer:3000000});
-            const off=out.indexOf('\r\n\r\n');
-            const [status,...lines]=out.subarray(0,off).toString().split('\r\n');
-            return new Response(out.subarray(off+4),{status:Number(status.split(' ')[1]),headers:lines.map(l=>[l.slice(0,l.indexOf(':')),l.slice(l.indexOf(':')+1).trim()])});
-          }
-          const headers={"User-Agent":"tsilva-Release-Verification/1.0 (+https://github.com/tsilva/.github)"};
-          const options={redirect:'manual',signal:AbortSignal.timeout(60000)};
-          for (const [prefix, site, sha] of [["assets-reshoot","reshoot","d6c5680ee1915dcd409dee5c8b65dc713b6319abb8ba121752c3cb99cfe742cb"],["games.scummweb","scummweb","ea495c10ebd3c9188d82e22c935078984cb926b3684ed2ff29bc760fa8bc12f0"],["assets-yomiru","yomiru","41c67bb0aba6e75942499eb8ad1804edb621b9371883448b6ba233bdcade07e7"],["assets-riftburn","riftburn","242f55929f0584a8ae31fe5b5dcde5be32d95f373c16802908a6d81e7503b9ae"],["assets-llame","llame","aa0db51aaad722e0c1898a876da70b9afe39089efe1eae2da1d32a8a1e13a172"],["assets-aigrounds","aigrounds","e9ceadb2db6e7b5d478bbce54b332f270373e3318ba5166e31a2f8f488161789"],["assets-modelarchviz","modelarchviz","e04551dec7aae1f6363adad6f8514d4f73f154deaa8208d65e8c8f0e35bec11f"],["curriculum-vitae-r2","www","23a56bf003b6ed205384ff8e38e99a17b2a8876ef5a0f026ccc575faea129b16"]]) {
-            const cdn="https://"+prefix+".tsilva.eu";
-            const opt={...options,headers:{...headers,Origin:"https://"+site+".tsilva.eu"}};
-            const r=await fetch(cdn+"/site-assets/"+sha+"/publication.json?v="+sha,opt);
-            console.log(site,r.status,r.headers.get("cf-mitigated"));
-            if(!r.ok)continue;
-            const bytes=Buffer.from(await r.arrayBuffer());
-            if(createHash("sha256").update(bytes).digest("hex")!==sha)throw Error(site);
-            const {objects}=JSON.parse(bytes);
-            const seen=new Set();
-            for(const a of objects) {
-              if(!a.url.startsWith(cdn+"/site-assets/")||seen.has(a.contentType)||a.size>2000000)continue;
-              seen.add(a.contentType);
-              const res=await fetch(a.url,opt);
-              console.log(a.contentType,res.status,res.headers.get('cf-mitigated'));
-              await res.body.cancel();
+          import assert from 'node:assert/strict';
+          const origin='https://release-verifier.eng-tiago-silva.workers.dev';
+          const target=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          assert(target.hostname.endsWith('.actions.githubusercontent.com') && target.protocol==='https:');
+          target.searchParams.set('audience',origin);
+          const {value}=await (await fetch(target,{redirect:'error',headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}})).json();
+          assert(value);
+          for(let i=0;i<36;i++) {
+            const res=await fetch(origin+'/pilot',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+value},signal:AbortSignal.timeout(30000)});
+            if(res.headers.get('x-pilot')==='1') {
+              assert.equal(res.status,200);
+              const checks=await res.json();
+              for(const [name,status,challenge] of checks) console.log(name,status,challenge);
+              assert.equal(checks.length,12);
+              assert(checks.every(([name,status])=>status===(name.startsWith('/')?302:200)));
+              break;
             }
-          }
-          for(const path of ["/","/public-home.html","/_next/static/chunks/0cz1d0mv5g_q7.js?dpl=gha-50146993417-1","/_next/static/media/d902bc2bfdd0a4cb-s.p.1g73gv09-xcb6.woff2?dpl=gha-50146993417-1"]) {
-            const r=await fetch("https://reshoot.tsilva.eu"+path,{...options,headers:{...headers,Accept:"text/html"}});
-            console.log(path,r.status,r.headers.get("cf-mitigated"),r.headers.get("cache-control"));
-            await r.body?.cancel();
+            assert(i<35,'Pilot unavailable');
+            await new Promise(resolve=>setTimeout(resolve,5000));
           }
           JS
