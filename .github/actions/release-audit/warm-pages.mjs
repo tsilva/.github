@@ -103,7 +103,8 @@ export async function warmPages(site,expected,read=request) {
   }else{
     assert(!site.pageSources && !site.samples,"Register public page inventory");
   }
-  const queue=[...new Set([...site.routes,...selected])].filter(path=>path!=="/");
+  const excluded=new Set(["/","/sitemap.xml","/robots.txt"]);
+  const queue=[...new Set([...site.routes,...selected])].filter(path=>!excluded.has(path));
   const total=1+queue.length;
   const failures=[];
   async function worker(){
