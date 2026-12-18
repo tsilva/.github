@@ -91,7 +91,7 @@ export async function browserCheck(fn) {
         return read(url,{},ctx.id);
       };
     };
-    try {return await fn(read,session,browser)} finally {browser.disconnect()}
+    try {return await fn(read,session)} finally {browser.disconnect()}
   } finally { await chrome.kill(); }
 }
 
