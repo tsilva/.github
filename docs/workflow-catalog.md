@@ -55,6 +55,8 @@ to preserve the exact configuration identity. Keep the approved reader
 pin independent of nonprivileged caller changes. Reuse an existing zone
 rule when the request filters and TTL agree. Review the Free rule budget
 before adding a rule and test all hostnames affected by shared changes.
+Keep each expression within the dashboard editor's 4,000-character limit.
+Compare the saved expression with its reviewed digest after each edit.
 
 Registered sites call `cache-contract.yml` as `cache` from the exact main
 `production-delivery.yml` workflow. Run it alongside staging on publishing

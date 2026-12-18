@@ -28,7 +28,7 @@ jobs:
   publish:
     if: github.repository_id == '751968666' && github.repository == 'tsilva/curriculum-vitae'
     # The CV asset publisher checks this exact job_workflow_ref and SHA.
-    uses: ./.github/workflows/next-release.yml
+    uses: tsilva/.github/.github/workflows/next-release.yml@f1e8a12df2d794978cba945da202128d858d5f94
     permissions:
       contents: read
       actions: read
