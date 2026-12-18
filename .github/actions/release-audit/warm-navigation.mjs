@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {navigationConfig} from "./verify/pages.mjs";
+
+const local=createRequire(new URL("browser/package.json",import.meta.url));
 
 // The caller validates the registered HTTPS origin and public path. A fresh
 // context and a single request-stage gate isolate each anonymous document.
@@ -9,6 +13,8 @@ export async function navigate(browser,url,signal,limit) {
   signal.addEventListener("abort",close,{once:true});
   try {
     signal.throwIfAborted();
+    const {navigationGather}=await import(local.resolve("lighthouse/core/gather/navigation-runner.js"));
+    const {default:desktop}=await import(local.resolve("lighthouse/core/config/desktop-config.js"));
     const page=await context.newPage();
     await page.setJavaScriptEnabled(false);
     await page.setBypassServiceWorker(true);
@@ -23,9 +29,8 @@ export async function navigate(browser,url,signal,limit) {
       const r=event.redirectResponse;
       if(!r)return;
       const internal=r.status===307 && r.statusText==="Internal Redirect" && !r.remoteIPAddress;
-      console.log("Restart classification",JSON.stringify({internal,status:r.status,
-        local:!r.remoteIPAddress,exact:r.url===url && event.request.url===url,
-        internalText:r.statusText==="Internal Redirect",zero:r.encodedDataLength===0}));
+      // Chromium can restart the exact same navigation for client hints.
+      // No response from a remote server may reopen the request gate.
       if(internal && r.url===url && event.request.url===url && sent && !restarted &&
         event.frameId===frameTree.frame.id && event.type==="Document"){
         restarted=true;
@@ -36,10 +41,6 @@ export async function navigate(browser,url,signal,limit) {
       const {requestId,request,resourceType,frameId,redirectedRequestId}=event;
       const allow=!sent && resourceType==="Document" && frameId===frameTree.frame.id &&
         request.method==="GET" && request.url===url && !redirectedRequestId;
-      if(!allow && resourceType==="Document")console.log("Denied document",JSON.stringify({
-        sent,main:frameId===frameTree.frame.id,method:request.method,same:url===request.url,
-        redirected:!!redirectedRequestId
-      }));
       if(allow)sent=true;
       const action=allow ? network.send("Fetch.continueRequest",{requestId})
         : network.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
@@ -50,11 +51,13 @@ export async function navigate(browser,url,signal,limit) {
       size+=dataLength;
       if(size>limit)void close();
     });
-    const res=await page.goto(url,{waitUntil:"domcontentloaded",timeout:9500}).catch(error=>{
-      if(!sent)throw Error("Initial document request was not observed",{cause:error});
-      throw error;
-    });
+    const received=page.waitForResponse(res=>res.url()===url &&
+      res.request().resourceType()==="document" && res.frame()===page.mainFrame(),{timeout:9500});
+    const config=navigationConfig(desktop,true);
+    const navigation=navigationGather(page,url,{config,flags:{logLevel:"error",channel:"cli"}});
+    const res=await Promise.race([received,navigation.then(()=>null)]);
     assert(sent && res && res.url()===url && !res.fromCache() && !res.fromServiceWorker());
+    assert.equal(res.status(),200,"Unexpected public document status "+res.status());
     const headers=res.headers();
     assert(size<=limit && Number(headers["content-length"]??0)<=limit,"Oversized public document");
     const bytes=await res.content();
