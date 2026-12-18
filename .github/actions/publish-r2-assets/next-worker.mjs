@@ -5,7 +5,8 @@ import { readFile } from "node:fs/promises";
 import { sampleType } from "./reshoot.mjs";
 import { assetLimit, nextType } from "./assets.mjs";
 
-export async function renderWorker(project, pin) {
+export async function renderWorker(project, pin, mode = "legacy") {
+  assert.ok(["legacy", "transition", "broker"].includes(mode));
   const id = new Map([["curriculum-vitae","751968666"], ["llame","1174573273"], ["reshoot","1317499522"], ["aigrounds","1176162073"], ["modelarchviz","1253290016"]]).get(project);
   assert.ok(id && /^[a-f0-9]{40}$/.test(pin));
   const source = await readFile(new URL("yomiru-worker.mjs", import.meta.url), "utf8");
@@ -42,6 +43,16 @@ export async function renderWorker(project, pin) {
   assert.ok(worker.includes('job_workflow_sha === "' + pin + '"') &&
     worker.includes("next-release.yml@" + pin) && !worker.includes("viteType") &&
     worker.includes('onlyIf: new Headers({ "If-None-Match": "*" })') && worker.includes("pdf|gzip"));
-  return worker;
+  if (mode === "legacy") return worker;
+  const legacy = "f1e8a12df2d794978cba945da202128d858d5f94";
+  const pair = (workflow, sha) =>
+    `(claims.job_workflow_sha === "${sha}" && claims.job_workflow_ref === "tsilva/.github/.github/workflows/${workflow}.yml@${sha}")`;
+  const allowed = [pair("broker-next", pin)];
+  if (mode === "transition") allowed.push(pair("next-release", legacy));
+  const result = worker.replace(' && claims.job_workflow_sha === "' + pin + '"', "")
+    .replace(/claims\.job_workflow_ref === "[^"]+"/, () => allowed.join(" || "));
+  assert.ok(result.includes("workflow: " + allowed.join(" || ") + ","));
+  assert.equal(result.match(/claims\.job_workflow_sha ===/g).length, allowed.length);
+  return result;
 }
 if (import.meta.main) process.stdout.write(await renderWorker(...process.argv.slice(2)));

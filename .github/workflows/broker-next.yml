@@ -157,7 +157,7 @@ jobs:
     steps:
       - name: Require this attempt's registered cache preflight
         if: inputs.cache-contract
-        uses: tsilva/.github/.github/actions/release-audit@6b2ce136d7dc7900294a11ddc166405a634c561b
+        uses: tsilva/.github/.github/actions/release-audit@b3c0395ce6f4641d3199f2e4fc09a3d5e19d11a3
         with:
           mode: cache-gate
       - name: Match the early handoff with the verified staged deployment
@@ -260,7 +260,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: tsilva/.github/.github/actions/release-audit/verify@6b2ce136d7dc7900294a11ddc166405a634c561b
+      - uses: tsilva/.github/.github/actions/release-audit/verify@b3c0395ce6f4641d3199f2e4fc09a3d5e19d11a3
         env:
           NEXT_ORIGIN_ONLY: ${{ !inputs.purge-homepage }}
         with:

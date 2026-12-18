@@ -171,6 +171,15 @@ can overlap promotion. Public navigation waits for alias verification and
 any required purge. Retry an incomplete handoff with a full release.
 
 Render each isolated publisher with `node .github/actions/publish-r2-assets/next-worker.mjs PROJECT REVIEWED_SHA`.
+For an existing publisher, verify the live Worker, its bucket and the current
+release workflow before changing trust. With the new reviewed broker SHA as
+`REVIEWED_SHA`, append `transition` to the render command to allow the exact
+previous `next-release.yml` revision alongside `broker-next.yml`. The two
+workflow names and their revisions must stay paired. After a successful
+broker promotion and live verification, render with `broker` instead and
+verify the deployed source again. Omitting the mode renders only the legacy
+publisher for the supplied revision.
+
 Bind only the matching Standard bucket as `SITE_ASSETS`. Keep the Worker
 pin aligned with the caller. Use the site-specific HTTPS asset host, allow
 GET, HEAD and Range from its site, and expose Content-Range and ETag.
