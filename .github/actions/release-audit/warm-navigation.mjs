@@ -16,10 +16,21 @@ export async function navigate(browser,url,signal,limit) {
     const network=await page.createCDPSession();
     const {frameTree}=await network.send("Page.getFrameTree");
     let sent=false;
+    let restarted=false;
     let size=0;
     await network.send("Network.enable");
     network.on("Network.requestWillBeSent",event=>{
-      if(event.redirectResponse)console.log("Redirect status",event.redirectResponse.status);
+      const r=event.redirectResponse;
+      if(!r)return;
+      const internal=r.status===307 && r.statusText==="Internal Redirect" && !r.remoteIPAddress;
+      console.log("Restart classification",JSON.stringify({internal,status:r.status,
+        local:!r.remoteIPAddress,exact:r.url===url && event.request.url===url,
+        internalText:r.statusText==="Internal Redirect",zero:r.encodedDataLength===0}));
+      if(internal && r.url===url && event.request.url===url && sent && !restarted &&
+        event.frameId===frameTree.frame.id && event.type==="Document"){
+        restarted=true;
+        sent=false;
+      }
     });
     network.on("Fetch.requestPaused",event=>{
       const {requestId,request,resourceType,frameId,redirectedRequestId}=event;
