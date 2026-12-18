@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          sparse-checkout: .github/actions/release-audit/browser
+          sparse-checkout: .github/actions/release-audit
       - name: Test release browser on fixed HTTPS destinations
         working-directory: .github/actions/release-audit/browser
         run: |
@@ -28,6 +28,9 @@ jobs:
           import assert from 'node:assert/strict';
           import {createRequire} from 'node:module';
           import {createHash} from 'node:crypto';
+          const {navigationConfig}=await import('../verify/pages.mjs');
+          const {navigationGather}=await import('lighthouse/core/gather/navigation-runner.js');
+          const {default:desktop}=await import('lighthouse/core/config/desktop-config.js');
           const deps=createRequire(createRequire(import.meta.url).resolve("lighthouse"));
           const {launch}=await import(deps.resolve("chrome-launcher"));
           const {connect}=await import(deps.resolve("puppeteer-core"));
@@ -39,28 +42,29 @@ jobs:
               const context=await browser.createBrowserContext();
               try {
                 const page=await context.newPage();
-                await page.setCacheEnabled(false);
-                await page.setJavaScriptEnabled(false);
-                if(site)await page.setExtraHTTPHeaders({Origin:site});
+                const config=navigationConfig(desktop,true);
+                if(site)config.settings.extraHeaders={Origin:site};
+                let r;
+                page.on("response",response=>{
+                  if(response.url()===url && response.statusText()!=="Internal Redirect" && !r) r=response;
+                });
                 await page.setRequestInterception(true);
-                page.on("request",r=>void (r.url()===url && r.redirectChain().length<2 && r.redirectChain().every(p=>p.url()===url && p.response()?.status()===307) ? r.continue() : r.abort()));
-                const reply=page.waitForResponse(r=>{
-                  if(r.url()!==url)return false;
-                  if(r.status()===307) {
-                    const h=r.headers();
-                    console.log(name,307,r.statusText(),Object.keys(h).join(","),h["non-authoritative-reason"],h.location===url);
-                    return h.location!==url;
-                  }
-                  return true;
-                },{timeout:15000});
-                const nav=page.goto(url,{waitUntil:"domcontentloaded",timeout:15000}).catch(()=>null);
-                const r=await reply.catch(()=>null);if(!r){results.push(false);console.log(name,"missing");return}
+                page.on("request",req=>void (req.url()===url || req.url().startsWith("about:") ?
+                  req.continue() : req.abort()));
+                try {
+                  await navigationGather(page,url,{config,flags:{logLevel:"error",channel:"cli"}});
+                } catch(error) {
+                  if(!r)console.log(name,"navigation failed",error.name);
+                }
+                if (!r) {results.push(false);return}
                 const status=r.status(), h=r.headers();
-                console.log(name,status,h["cf-mitigated"]||"clear",h["cf-ray"]?.split("-").at(-1));
-                await nav;
-                if(site)results.push(!h["cf-mitigated"] && status===200 && h['access-control-allow-origin']===site && createHash('sha256').update(await r.buffer()).digest("hex")===sha);
-                else results.push(!h["cf-mitigated"] && status===302 && h.location?.startsWith("https://vercel.com/sso-api?") && h["cache-control"].includes("no-store"));
-              } finally {await context.close()}
+                const cors=!site||h['access-control-allow-origin']===site;
+                const correct=site ? status===200 && createHash('sha256').update(await r.buffer()).digest("hex")===sha :
+                  status===302 && h.location?.startsWith("https://vercel.com/sso-api?") && h["cache-control"].includes("no-store");
+                console.log(name,status,h["cf-mitigated"]||"clear",h["cf-ray"]?.split("-").at(-1),{cors,correct});
+                results.push(cors && correct && !h["cf-mitigated"]);
+              } catch(error) {console.log(name,"probe failed",error.name);results.push(false)}
+              finally {await context.close()}
             }
             for(const [prefix,name,digest] of [["assets-reshoot","reshoot","d6c5680ee1915dcd409dee5c8b65dc713b6319abb8ba121752c3cb99cfe742cb"],["games.scummweb","scummweb","ea495c10ebd3c9188d82e22c935078984cb926b3684ed2ff29bc760fa8bc12f0"],["assets-yomiru","yomiru","41c67bb0aba6e75942499eb8ad1804edb621b9371883448b6ba233bdcade07e7"],["assets-riftburn","riftburn","242f55929f0584a8ae31fe5b5dcde5be32d95f373c16802908a6d81e7503b9ae"],["assets-llame","llame","aa0db51aaad722e0c1898a876da70b9afe39089efe1eae2da1d32a8a1e13a172"],["assets-aigrounds","aigrounds","e9ceadb2db6e7b5d478bbce54b332f270373e3318ba5166e31a2f8f488161789"],["assets-modelarchviz","modelarchviz","e04551dec7aae1f6363adad6f8514d4f73f154deaa8208d65e8c8f0e35bec11f"],["curriculum-vitae-r2","www","23a56bf003b6ed205384ff8e38e99a17b2a8876ef5a0f026ccc575faea129b16"]]) {
               await probe(name,"https://"+prefix+".tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest,"https://"+name+".tsilva.eu",digest);
