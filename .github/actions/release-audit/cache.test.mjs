@@ -345,10 +345,10 @@ test("LLAME persistent requests are restricted to its own registered homepage",a
   }finally{client.close()}
 });
 
-test("CV keeps the publisher identity pinned independently of the cache contract",()=>{
+test("CV inherits the reviewed workflow revision for its publisher",()=>{
   const workflow=readFileSync(new URL("../../workflows/cv-next.yml",import.meta.url),"utf8");
   const calls=workflow.match(/^ +uses: .*next-release[.]yml.*$/gm);
-  assert.deepEqual(calls,["    uses: tsilva/.github/.github/workflows/next-release.yml@80d3ba6db89ed975a3c9abe44798f1b35bcf8113"]);
+  assert.deepEqual(calls,["    uses: ./.github/workflows/next-release.yml"]);
 });
 
 test("CV rejects unapproved contract, release and purge combinations",()=>{

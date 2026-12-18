@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { publicReleaseAsset, immutableCacheControl, sha256Of } from "./assets.mjs";
 import { published, uploadComplete, releaseIdentity, verifyManifest } from "./confirm-vite.mjs";
-import { finishVite, waitForReceipt } from "./publish.mjs";
+import { finishVite } from "./publish.mjs";
 
 const sha = "a".repeat(40);
 const repo = {id:1462854175,full_name:"tsilva/yomiru"};
@@ -17,20 +17,6 @@ test("only an active owner release can receive CDN confirmation", () => {
     {head_sha:"b".repeat(40)},{id:13},{status:"completed"},{event:"push"},{head_branch:"dev"}]) {
     assert.throws(()=>releaseIdentity({...run,...change},"12",sha));
   }
-});
-
-test("receipt polling rejects different commits and other actors for Yomiru", async () => {
-  const digest = sha256Of("fixture");
-  const valid = {...run,path:".github/workflows/public-asset-receipt.yml",display_title:"R2 12 "+digest,
-    status:"completed", conclusion:"success"};
-  let polls = 0;
-  const delays = [];
-  await waitForReceipt(digest,{repository:repo.full_name,receiptWorkflow:"public-asset-receipt.yml",allowVite:true},
-    releaseIdentity(run,"12",sha), async()=>Response.json({workflow_runs:++polls===2?[valid]:[
-      {...valid,triggering_actor:{id:1}},{...valid,actor:{id:1}},{...valid,head_sha:"c".repeat(40)}
-    ]}),async ms=>delays.push(ms));
-  assert.deepEqual(delays,[2000]);
-  assert.equal(polls,2);
 });
 
 test("manifest and every public byte must agree before attestation", async () => {
@@ -99,7 +85,7 @@ test("require positive storage evidence for this exact attempt before CDN reads"
   assert.throws(()=>check([job,job]));
 });
 
-test("split publication binds every public check and a late challenge receipt to storage", async () => {
+test("split publication binds every public check and its second observer to storage", async () => {
   const cdn="https://assets-yomiru.tsilva.eu", site="https://yomiru.tsilva.eu";
   const objects=[1,2,3,4].map(n=>({...publicReleaseAsset("/"+n+".png",sha256Of("a"),cdn),
     size:1,sha256:sha256Of("a"),contentType:"image/png",cacheControl:immutableCacheControl}));
@@ -107,10 +93,10 @@ test("split publication binds every public check and a late challenge receipt to
   const stored={mode:"storage",manifestSha256:digest,storageMs:100,assets:4,uploaded:3,reused:1};
   const project={site,cdn,allowVite:true,minObjects:4};
   let reads=0, confirmations=0;
-  const finish=(change={},status=403)=>finishVite(bytes,{...stored,...change},digest,project,async hash=>{
-    assert.equal(hash,digest);
-    assert.equal(reads,4);
+  const finish=(change={},status=403)=>finishVite(bytes,{...stored,...change},digest,project,async ()=>{
     confirmations++;
+    return new Response("a",{headers:{"access-control-allow-origin":site,
+      "content-type":"image/png","cache-control":immutableCacheControl}});
   },async()=>{reads++;return new Response(null,{status,headers:{"cf-mitigated":"challenge"}});});
   for (const change of [{mode:"full"},{manifestSha256:sha},{assets:3},{uploaded:1}]) {
     await assert.rejects(finish(change));
@@ -119,7 +105,7 @@ test("split publication binds every public check and a late challenge receipt to
   const receipt=await finish();
   assert.equal(receipt.mode,"full");
   assert.equal(receipt.publicChecks,4);
-  assert.equal(confirmations,1);
+  assert.equal(confirmations,4);
   await assert.rejects(finish({},404), /404/);
-  assert.equal(confirmations,1);
+  assert.equal(confirmations,4);
 });

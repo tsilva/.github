@@ -132,20 +132,25 @@ test("Vercel can consume only the validated deployment parameter on the SSO retu
   await assert.rejects(check("", "", "public"), /uncached Vercel SSO/);
 });
 
-test("only an identified Cloudflare challenge can request a separate owner check", async () => {
+test("only an identified Cloudflare challenge can request another hosted check", async () => {
   const {checkProtection} = await import("./protected/check.mjs");
   const paths = Object.fromEntries(["js","css","woff2"].map(t=>[t,"/_next/static/chunks/12345678."+t+"?dpl=gha-42-1"]));
   const canonical = "https://reshoot.tsilva.eu";
   const alias = "https://reshoot-tsilvas-projects.vercel.app";
   const challenge = {"cf-ray":"example","cf-mitigated":"challenge"};
   const seen = new Set();
-  const check = (origin, status, headers, hosted = true) => checkProtection(paths, "gha-42-1", async url => {
+  const check = (origin, status, headers, hosted = async url => new Response(null, {status:302, headers:{"cache-control":"no-store",
+    location:"https://vercel.com/sso-api?url=" + encodeURIComponent(url)}})) => checkProtection(paths, "gha-42-1", async url => {
     seen.add(url);
     if (url === origin + paths.js) return new Response(null, {status, headers});
     return new Response(null, {status:302, headers:{"cache-control":"no-store",
       location:"https://vercel.com/sso-api?url=" + encodeURIComponent(url)}});
   }, hosted);
-  assert.equal(await check(canonical, 403, challenge), false);
+  assert.equal(await check(canonical, 403, challenge), true);
+  await assert.rejects(check(canonical, 403, challenge, async()=>new Response(null,{status:403,headers:challenge})));
+  await assert.rejects(check(canonical, 403, challenge, async()=>new Response("public")));
+  await assert.rejects(check(canonical, 403, challenge, async()=>new Response(null,{status:302,
+    headers:{"cache-control":"no-store",location:"https://vercel.com/sso-api?url=wrong"}})));
   assert.equal(seen.size, 10);
   await assert.rejects(check(alias, 403, challenge));
   await assert.rejects(check(canonical, 403, challenge, false));
@@ -153,19 +158,4 @@ test("only an identified Cloudflare challenge can request a separate owner check
   await assert.rejects(check(canonical, 403, {...challenge, "cf-cache-status":"HIT"}));
   await assert.rejects(check(canonical, 200, challenge));
   await assert.rejects(check(canonical, 200, {"cf-cache-status":"MISS"}));
-});
-
-test("SSO evidence is unique and bound to the exact repo, run, attempt and SHA", async () => {
-  const {challenge} = await import("./protected/confirm.mjs");
-  const run = {id:42,run_attempt:3,head_sha:"a".repeat(40),repository:{id:1317499522}};
-  const ref = {id:42,head_sha:run.head_sha,head_branch:"main",repository_id:1317499522,head_repository_id:1317499522};
-  const digest = "d".repeat(64);
-  const a = {id:6,expired:false,size_in_bytes:100,digest:"sha256:"+digest,name:"sso-v1-42-3-"+digest,workflow_run:ref};
-  const read = (...artifacts) => challenge({artifacts,total_count:artifacts.length},run);
-  assert.equal(read(a).digest, digest);
-  assert.equal(read({...a,name:"sso-v1-42-2-"+digest}), undefined);
-  assert.throws(()=>read(a,a));
-  assert.throws(()=>read({...a,expired:true}));
-  assert.throws(()=>read({...a,workflow_run:{...ref,head_sha:"b".repeat(40)}}));
-  assert.throws(()=>read({...a,workflow_run:{...ref,head_repository_id:8}}));
 });

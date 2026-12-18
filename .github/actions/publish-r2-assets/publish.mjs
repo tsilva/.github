@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { setTimeout as sleep } from "node:timers/promises";
 import { appendFile, lstat, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { assetLimit, isRecording, immutableCacheControl, publicReleaseAsset, nextAddress, viteAddress, sha256Of } from "./assets.mjs";
@@ -8,7 +7,7 @@ import { findMissing, pool, retryRequest, verifyDelivery } from "./delivery.mjs"
 import { sampleType } from "./reshoot.mjs";
 import { projectFor } from "./projects.mjs";
 
-async function getIdentity(request, tokenAudience, env = process.env) {
+export async function getIdentity(request, tokenAudience, env = process.env) {
   const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
   assert.ok(url.protocol === "https:" && url.hostname.endsWith(".actions.githubusercontent.com") &&
     !url.username && !url.password && !url.port, "Unexpected GitHub OIDC endpoint");
@@ -38,7 +37,7 @@ export function validateAddress(asset, project) {
 }
 
 export async function publishSiteAssets(directory, project, expectedDigest, request = fetch, identity = getIdentity,
-  { mode = "full", verifiedManifest, confirmChallenges, scoped = false, incremental = false } = {}) {
+  { mode = "full", scoped = false, incremental = false } = {}) {
   assert.ok(mode === "full" || mode === "storage", "Unknown asset verification mode");
   const { publisher, cdn, minObjects = 1 } = project;
   const started = Date.now();
@@ -134,13 +133,12 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
     storageMs: Date.now() - started,
   };
   return checkPublication(publication, objects, project, fetchWithRetry, started,
-    {mode, verifiedManifest, confirmChallenges});
+    {mode});
 }
 
 async function checkPublication(publication, objects, project, request, started,
-  {mode, verifiedManifest, confirmChallenges}) {
+  {mode, independent}) {
   const {manifestSha256} = publication;
-  const exact = verifiedManifest === manifestSha256;
   const {mask, writes} = publication;
   if (mask !== undefined) {
     assert.equal(mode, "full");
@@ -155,9 +153,8 @@ async function checkPublication(publication, objects, project, request, started,
     {...publicReleaseAsset("/publication.json",manifestSha256,project.cdn),sha256:manifestSha256,
       contentType:"application/json",size:publication.manifestBytes},
   ] : checks;
-  const challenged = await verifyDelivery(probes, request, exact || Boolean(confirmChallenges), project.site);
+  const challenged = await verifyDelivery(probes, request, independent, project.site);
   const checkedAt = Date.now();
-  if (challenged && !exact) await confirmChallenges(manifestSha256);
   return {
     ...publication,
     publicMs: checkedAt - uploadedAt, receiptMs: Date.now() - checkedAt,
@@ -166,10 +163,9 @@ async function checkPublication(publication, objects, project, request, started,
   };
 }
 
-// A successful storage step is visible to the independent verifier before
-// any CDN requests. Only this second step emits the full public receipt.
-export async function finishPublication(bytes, stored, digest, project, confirmChallenges, request = fetch, verifiedManifest) {
-  assert((project.allowVite || project.allowNext) && typeof confirmChallenges === "function");
+// Only this second step, after validated storage, can issue the public receipt.
+export async function finishPublication(bytes, stored, digest, project, independent, request = fetch) {
+  assert((project.allowVite || project.allowNext));
   assert.equal(sha256Of(bytes), digest, "Changed publication manifest");
   assert.equal(stored.manifestSha256, digest);
   assert.equal(stored.mode, "storage");
@@ -184,8 +180,7 @@ export async function finishPublication(bytes, stored, digest, project, confirmC
     validateAddress(asset, project);
   }
   return checkPublication(stored.writes ? {...stored,manifestBytes:bytes.length} : stored, objects, project, (url, opts) => retryRequest(request, url, opts),
-    Date.now() - stored.storageMs, {mode:"full", confirmChallenges,
-      verifiedManifest: project.allowNext ? verifiedManifest : undefined});
+    Date.now() - stored.storageMs, {mode:"full", independent});
 }
 
 export function finishVite(bytes, stored, digest, project, ...args) {
@@ -193,58 +188,14 @@ export function finishVite(bytes, stored, digest, project, ...args) {
   return finishPublication(bytes, stored, digest, project, ...args);
 }
 
-// An independent verifier can attest to this exact build while the original
-// job is still running. A rebuild would change the deployment ID and digest.
-export async function waitForReceipt(digest, project, env = process.env, request = fetch, pause = sleep) {
-  const { repository: repo, receiptWorkflow: workflow } = project;
-  const attempt = project.ownerReceipt ? "-" + env.GITHUB_RUN_ATTEMPT : "";
-  const title = "R2 " + env.GITHUB_RUN_ID + attempt + " " + digest;
-  console.log("Cloudflare challenged verification. Waiting for " + title);
-  // GitHub's success filter can lag behind completed dispatches. Check both
-  // status and conclusion locally, alongside the release identity.
-  const api = "https://api.github.com/repos/" + repo + "/actions/workflows/" + workflow +
-    "/runs?branch=main&event=workflow_dispatch&per_page=10";
-  const start = Date.now();
-  const deadline = start + 480_000;
-  let polls = 0;
-  do {
-    polls++;
-    const response = await retryRequest(request, api, {
-      headers: { Authorization: "Bearer " + env.GH_TOKEN },
-      redirect: "error", signal: AbortSignal.timeout(15_000),
-    });
-    assert.equal(response.status, 200, "Could not read independent verification receipts");
-    const { workflow_runs: runs } = await response.json();
-    if (runs.some((run) => run.head_repository?.full_name === repo && run.repository?.full_name === repo &&
-      (!(project.allowVite || project.ownerReceipt) || (run.actor?.id === 26742 && run.triggering_actor?.id === 26742)) &&
-      run.head_sha === env.GITHUB_SHA && run.head_branch === "main" &&
-      run.status === "completed" && run.conclusion === "success" &&
-      run.event === "workflow_dispatch" && run.path === ".github/workflows/" + workflow &&
-      run.display_title === title)) {
-      console.log("Matched independent receipt", polls, "polls in", Date.now() - start, "ms");
-      return;
-    }
-    // Check early receipts promptly, then spread the remaining requests over
-    // the original eight-minute window. Keep the 40-poll budget.
-    const delay = project.allowNext ? (polls <= 16 ? 2000 : 18_667) :
-      project.allowVite ? (polls <= 12 ? 2000 : 16_500) : 12_000;
-    await pause(Math.min(delay, Math.max(0, deadline - Date.now())));
-  } while (polls < 40 && Date.now() < deadline);
-  throw new Error("Missing independent CDN receipt for " + digest);
-}
-
 if (import.meta.main) {
   try {
     const project = projectFor(process.env);
-    const confirm = project.receiptWorkflow && process.env.GH_TOKEN
-      ? (digest) => waitForReceipt(digest, project) : undefined;
     const receipt = await publishSiteAssets(process.env.RELEASE_DIRECTORY, project,
       process.env.EXPECTED_MANIFEST, fetch, getIdentity, {
         mode: process.env.ASSET_VERIFICATION,
         scoped: ["routine","full"].includes(process.env.PUBLIC_SCOPE),
         incremental: process.env.INCREMENTAL === "true",
-        verifiedManifest: process.env.VERIFIED_MANIFEST,
-        confirmChallenges: confirm,
       });
     console.log(JSON.stringify(receipt));
     if (process.env.GITHUB_OUTPUT) {

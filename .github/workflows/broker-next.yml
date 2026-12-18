@@ -108,7 +108,7 @@ jobs:
       index: ${{ steps.index.outputs.data }}
     steps:
       - name: Publish and verify immutable storage
-        uses: tsilva/.github/.github/actions/publish-r2-assets@6b2ce136d7dc7900294a11ddc166405a634c561b
+        uses: $/.github/actions/publish-r2-assets
         id: store
         with:
           artifact-id: ${{ needs.handoff.outputs.files }}
@@ -117,7 +117,7 @@ jobs:
           verification: storage
           public-scope: ${{ !inputs.full-handoff && 'routine' || 'full' }}
       - name: Verify the exact public manifest and files
-        uses: tsilva/.github/.github/actions/publish-r2-assets/verify-public@6b2ce136d7dc7900294a11ddc166405a634c561b
+        uses: $/.github/actions/publish-r2-assets/verify-public
         id: verify
         with:
           manifest: ${{ needs.handoff.outputs.digest }}
@@ -209,7 +209,7 @@ jobs:
     steps:
       - name: Require anonymous SSO denial on the promoted Reshoot deployment
         if: github.repository_id == '1317499522'
-        uses: tsilva/.github/.github/actions/r2-prebuilt/protected@f8c5c518662c083d9cc7853760bf36fbcf8b19e2
+        uses: $/.github/actions/r2-prebuilt/protected
         env:
           PROTECTED_PATHS: ${{ needs.stage.outputs.protected_paths }}
       - id: version

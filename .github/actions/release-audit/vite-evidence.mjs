@@ -24,26 +24,33 @@ export function evidence(version,get) {
   assert(ownerRun(run) && String(run.id)===id && String(run.run_attempt)===attempt &&
     /^[a-f0-9]{40}$/.test(sha) && run.display_title==="Release Yomiru "+sha &&
     run.path===".github/workflows/production-delivery.yml","Unexpected promoted Vite run");
-  const path="public-asset-receipt.yml";
-  const {workflow_runs:runs}=get("workflows/"+path+"/runs?event=workflow_dispatch&status=success&head_sha="+sha+"&per_page=100");
-  const prefixes=["R2 "+id+"-"+attempt+" ","R2 "+id+" "];
-  const receipts=runs.filter(r=>ownerRun(r) && r.head_sha===sha && r.conclusion==="success" &&
-    r.path===".github/workflows/"+path && prefixes.some(p=>r.display_title.startsWith(p)));
-  const digests=new Set(receipts.map(r=>r.display_title.split(" ").at(-1)));
-  // A run can have multiple attempts. The artifact and browser must match
-  // the exact promoted attempt, even if a different attempt has a receipt.
-  const artifacts=get("runs/"+id+"/artifacts?per_page=100").artifacts;
-  const key="yomiru-public-assets-"+sha+"-"+attempt+"-";
-  const matching=artifacts.filter(a=>a.name.startsWith(key)).map(a=>a.name.slice(key.length))
-    .filter(s=>/^[0-9a-f]{64}-(true|false)$/.test(s)).map(s=>s.slice(0,64));
-  if (matching.length) {
-    assert.equal(matching.length,1,"Ambiguous promoted manifest");
-    return {sha,version,digest:digests.has(matching[0])?matching[0]:""};
+  // Use the successful job in the promoted attempt, never another dispatch,
+  // a pre-verification artifact, or a cache hit on its own.
+  const {jobs,total_count}=get("runs/"+id+"/attempts/"+attempt+"/jobs?per_page=100");
+  assert(jobs.length===total_count,"Incomplete release job list");
+  const publishers=jobs.filter(j=>j.name==="publish / publish-assets / publish");
+  const job=publishers[0];
+  const proof=publishers.length===1 && job.run_id===run.id && job.run_attempt===run.run_attempt &&
+    job.head_sha===sha && job.status==="completed" && job.conclusion==="success" ?
+    job.steps.filter(s=>s.name.startsWith("Verify public CDN ")) : [];
+  const step=proof[0];
+  const digest=proof.length===1 && step.status==="completed" && step.conclusion==="success" ?
+    /^Verify public CDN ([a-f0-9]{64})$/.exec(step.name)?.[1] : "";
+  return {sha,version,digest:digest || ""};
+}
+
+export async function requireVerifiedManifest(version,sha,digest,get,pause=ms=>new Promise(r=>setTimeout(r,ms))) {
+  assert.match(digest,/^[0-9a-f]{64}$/);
+  for(let i=0;i<4;i++) {
+    const found=evidence(version,get);
+    assert.equal(found.sha,sha,"Wrong release commit");
+    if(found.digest) {
+      assert.equal(found.digest,digest,"Wrong hosted verification digest");
+      return;
+    }
+    if(i<3) await pause(1000*(i+1));
   }
-  // Old artifacts expire. A single receipt for a first-attempt promotion
-  // can still authorize its exact bytes while the public index is retained.
-  const digest=attempt==="1" && digests.size===1?[...digests][0]:"";
-  return {sha,version,digest:/^[0-9a-f]{64}$/.test(digest)?digest:""};
+  throw Error("Missing successful hosted CDN verification");
 }
 
 export async function readDailyManifest(url,version,env=process.env,request=fetch,load=()=>{
@@ -61,7 +68,7 @@ export async function readDailyManifest(url,version,env=process.env,request=fetc
     assert(env.GITHUB_REPOSITORY===repo && env.CACHE_VERSION===version &&
       env.CACHE_DIGEST===digest && env.CACHE_HIT==="true","Missing promoted manifest receipt");
     bytes=load();
-    console.log("Matched independent owner verification for challenged manifest",version);
+    console.log("Matched hosted release verification for challenged manifest",version);
   } else {
     assert.equal(response.status,200,"Unexpected manifest status");
     assert.equal(response.headers.get("access-control-allow-origin"),origin);

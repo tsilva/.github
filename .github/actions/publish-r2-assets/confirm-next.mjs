@@ -1,7 +1,5 @@
-// One bounded owner-side verification. Only gh handles GitHub authentication.
+// Read-only diagnostics. These checks cannot issue verification receipts.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { setTimeout as sleep } from "node:timers/promises";
 import { assetLimit, immutableCacheControl, publicReleaseAsset, sha256Of, verifyPublicReleaseAsset } from "./assets.mjs";
 import { pool, retryRequest } from "./delivery.mjs";
 import { projectFor } from "./projects.mjs";
@@ -23,7 +21,7 @@ export function identity(run, name, id, sha, waiting = false) {
     GITHUB_EVENT_NAME: run.event, GITHUB_REF: "refs/heads/main",
     GITHUB_WORKFLOW_REF: repo + "/" + run.path + "@refs/heads/main",
   });
-  assert(project.ownerReceipt);
+  assert(project.allowNext);
   return project;
 }
 
@@ -100,48 +98,4 @@ export async function verifyIndex(project, digest, request = fetch, mask) {
     site: project.site, anonymous, range: asset.key.includes("/data/") || ["application/pdf","video/mp4"].includes(asset.contentType),
   }), 8);
   return { files: objects.length, checks: checks.length, ...(mask ? {carried:mask.split("0").length-1} : {}) };
-}
-
-if (import.meta.main) {
-  const [name, id, sha] = process.argv.slice(2);
-  assert(/^(reshoot|aigrounds|modelarchviz|llame|curriculum-vitae)$/.test(name) && /^[1-9]\d*$/.test(id));
-  const gh = (...args) => execFileSync("gh", args, {encoding:"utf8", timeout:20000}).trim();
-  assert.equal(gh("api", "user", "--jq", ".id"), "26742");
-  const api = (path = "") => JSON.parse(gh("api", "repos/tsilva/" + name + "/actions/runs/" + id + path));
-  const run = api();
-  const project = identity(run, name, id, sha, true);
-  const attempt = run.run_attempt;
-  const jobs = () => evidence(api("/attempts/" + attempt + "/jobs?per_page=100"), run, "jobs");
-  const start = Date.now();
-  let digest, readyToProbe = false;
-  for (let poll = 0; poll < 110 && Date.now() - start < 420000; poll++) {
-    if (poll && poll % 10 === 0) assert.deepEqual(identity(api(), name, id, sha, true), project);
-    digest ??= evidence(api("/artifacts?per_page=100"), run, "artifacts");
-    if (digest && jobs()) {
-      // The workflow can return to queued between jobs. Never treat a queue
-      // state as permission to probe, even with a complete artifact.
-      const current = api();
-      assert.deepEqual(identity(current, name, id, sha, true), project);
-      if (current.status === "in_progress") {
-        readyToProbe = true;
-        break;
-      }
-    }
-    await sleep(digest ? 1000 : 5000);
-  }
-  assert(readyToProbe && digest, "Missing upload evidence");
-  const ready = Date.now();
-  const result = await verifyIndex(project, digest);
-  console.log({ ...result, digest, waitMs: ready - start, checksMs: Date.now() - ready });
-  const active = jobs();
-  assert(active, "Incomplete final job inventory");
-  if (active.steps.some(s => s.name === "Verify the exact public manifest and files" && s.status === "in_progress")) {
-    assert.deepEqual(identity(api(), name, id, sha), project);
-    console.log(gh("workflow", "run", project.receiptWorkflow, "--repo", project.repository, "--ref", "main",
-      "-f", "run_id=" + id, "-f", "attempt=" + attempt, "-f", "manifest=" + digest));
-  } else {
-    assert(active.steps.some(s => s.name === "Verify the exact public manifest and files" && s.conclusion === "success"),
-      "Public verification is not active");
-    console.log("Hosted verification completed without an owner receipt");
-  }
 }

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { projectFor } from "./projects.mjs";
-import { finishPublication, publishSiteAssets, waitForReceipt } from "./publish.mjs";
+import { finishPublication, publishSiteAssets } from "./publish.mjs";
 import { immutableCacheControl, nextAddress, publicReleaseAsset, sha256Of } from "./assets.mjs";
 
 const env = {
@@ -79,7 +79,7 @@ test("store manifest first, reuse verified objects, repair missing keys and fail
     assert.equal(redirect, "error");
     if (origin === project.cdn) {
       assert.equal(headers.Authorization, undefined);
-      assert.equal(headers.Origin, project.site);
+      assert.ok(headers.Origin === project.site || (!headers.Origin && pathname.includes("/next/")));
       const entry = stored.get(pathname.slice(1));
       return new Response(entry.bytes, { headers: {
         "Access-Control-Allow-Origin": project.site, "Cache-Control": immutableCacheControl,
@@ -123,76 +123,22 @@ test("store manifest first, reuse verified objects, repair missing keys and fail
   }
   await assert.rejects(finishPublication(bytes, again, digest, {...project,deploymentId:"gha-23-2"}, assert.fail, request));
   await assert.rejects(finish(again, async()=>new Response(null,{status:404})),/404/);
-  let attested = "";
-  const completed = await finish(again, async()=>new Response(null,
-    {status:403,headers:{"cf-mitigated":"challenge"}}), async hash=>{attested=hash;});
-  assert.equal(attested, digest);
-  assert.equal(completed.challenged, objects.length);
+  const challenged = async () => new Response(null,{status:403,headers:{"cf-mitigated":"challenge"}});
+  const completed = await finish(again, challenged, request);
+  assert.equal(completed.challenged, 3); // catalog plus both Next.js request variants
+  await assert.rejects(finish(again, challenged, challenged), /challenged/);
+  await assert.rejects(finish(again, challenged, async()=>new Response(null,{status:404})), /404/);
+  await assert.rejects(finish(again, challenged, async()=>new Response("x")), /CORS/);
   stored.delete(objects[1].key);
   assert.equal((await run(request, storage)).uploaded, 1);
   await assert.rejects(run(() => new Response(null, { status: 409 }), storage), /409/);
   const cdn = (response) => (url, opts) => new URL(url).origin === project.cdn ? response() : request(url, opts);
   const challenge = cdn(() => new Response(null, { status: 403, headers: { "cf-mitigated": "challenge" } }));
   await assert.rejects(run(challenge, { verifiedManifest: "0".repeat(64) }), /challenged/);
-  assert.equal((await run(challenge, { verifiedManifest: digest })).challenged, 2);
-  let confirmed;
-  await run(challenge, { confirmChallenges: async hash => { confirmed = hash; } });
-  assert.equal(confirmed, digest);
+  await assert.rejects(run(challenge, { verifiedManifest: digest, confirmChallenges: () => true }), /challenged/);
   await assert.rejects(run(cdn(() => new Response(null, { status: 404 })), { verifiedManifest: digest }), /404/);
   stored.get(objects[0].key).bytes = Buffer.from("changed");
   await assert.rejects(run(request, { verifiedManifest: digest }), /Incorrect bytes/);
-});
-
-test("asset and SSO receipts are visible before GitHub indexes successful runs", async () => {
-  const repository = { full_name: "tsilva/reshoot" };
-  const owner = { id: 26742 };
-  const release = { ...env, GITHUB_REPOSITORY_ID: "1317499522", GITHUB_REPOSITORY: repository.full_name,
-    GITHUB_WORKFLOW_REF: repository.full_name + "/.github/workflows/production-delivery.yml@refs/heads/main" };
-  const registered = projectFor(release);
-  const receipts = ["gallery", "protected paths"].map(label => ({
-    repository, head_repository: repository, actor: owner, triggering_actor: owner,
-    status: "completed", conclusion: "success", head_sha: release.GITHUB_SHA, head_branch: "main",
-    event: "workflow_dispatch", path: ".github/workflows/public-asset-receipt.yml",
-    display_title: "R2 23-1 " + sha256Of(label),
-  }));
-  for (const [index, valid] of receipts.entries()) {
-    const other = receipts[1 - index];
-    const digest = valid.display_title.split(" ")[2];
-    let polls = 0;
-    const request = async url => {
-      polls++;
-      const query = new URL(url).searchParams;
-      assert.equal(query.get("branch"), "main");
-      assert.equal(query.get("event"), "workflow_dispatch");
-      // A filtered list can omit a receipt even after the job succeeded.
-      if (query.has("status")) return Response.json({ workflow_runs: [other] });
-      const unrelated = [
-        other, { ...valid, status: "in_progress" }, { ...valid, status: "queued", conclusion: null },
-        { ...valid, conclusion: "failure" }, { ...valid, conclusion: "cancelled" },
-        { ...valid, head_repository: { full_name: "other/reshoot" } },
-        { ...valid, head_branch: "other" }, { ...valid, event: "push" },
-        { ...valid, display_title: "R2 23-2 " + digest },
-      ];
-      return Response.json({ workflow_runs: polls === 1 ? unrelated : [...unrelated, valid] });
-    };
-    await waitForReceipt(digest, registered, release, request, async () => assert.equal(polls, 1));
-    assert.equal(polls, 2);
-  }
-});
-
-test("a challenged job only accepts an independent receipt for its own commit, run and digest", async () => {
-  const env = { GITHUB_RUN_ID: "23", GITHUB_SHA: "a".repeat(40), GH_TOKEN: "test" };
-  const digest = sha256Of("expected");
-  const repository = { full_name: "tsilva/scummweb" };
-  const valid = { head_repository: repository, repository, head_sha: env.GITHUB_SHA, head_branch: "main",
-    event: "workflow_dispatch", status: "completed", conclusion: "success", path: ".github/workflows/public-asset-receipt.yml",
-    display_title: "R2 23 " + digest };
-  let polls = 0;
-  await waitForReceipt(digest, project, env, async () => Response.json({ workflow_runs: ++polls === 2 ? [valid] :
-    [{ ...valid, head_sha: "other" }, { ...valid, conclusion: "failure" }, { ...valid, path: "other" },
-      { ...valid, display_title: "R2 23 other" }, { ...valid, display_title: "R2 24 " + digest }] }),
-  async delay => { assert.equal(polls, 1); assert.equal(delay, 2000); });
-  assert.equal(polls, 2);
 });
 
 test("incremental publication requires positive storage evidence before any write", async (t) => {
@@ -222,12 +168,4 @@ test("incremental publication requires positive storage evidence before any writ
   await writeFile(join(directory, fresh.key), "broken");
   await assert.rejects(publish(true), /Invalid release file|site-assets/);
   assert.equal(writes.length, 2);
-});
-
-
-test("ScummWEB bounds receipt polling even when no confirmation arrives", async () => {
-  const delays = [];
-  await assert.rejects(waitForReceipt(sha256Of("missing"), project, { GITHUB_RUN_ID: "23", GH_TOKEN: "test" },
-    async () => Response.json({ workflow_runs: [] }), async delay => delays.push(delay)), /Missing independent/);
-  assert.deepEqual(delays, [...Array(16).fill(2000), ...Array(24).fill(18667)]);
 });

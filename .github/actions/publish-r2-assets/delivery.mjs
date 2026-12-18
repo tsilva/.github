@@ -36,15 +36,26 @@ export async function findMissing(objects, check) {
   return missing;
 }
 
-export async function verifyDelivery(checks, request, exactReceipt, site) {
-  let challenged = 0;
-  await pool(checks, async (asset) => {
+export async function verifyDelivery(checks, request, independent, site) {
+  const challenged = [];
+  const variants = checks.flatMap(asset => asset.key.startsWith("site-assets/next/") ?
+    [[asset, false], [asset, true]] : [[asset, false]]);
+  await pool(variants, async ([asset, anonymous]) => {
+    const range = asset.key.includes("/data/") || ["application/pdf","video/mp4"].includes(asset.contentType);
+    const verify = send => verifyPublicReleaseAsset(asset, send, {site, anonymous, range});
     try {
-      await verifyPublicReleaseAsset(asset, request, { site, range: asset.contentType === "video/mp4" || asset.key.includes("/data/") || asset.contentType === "application/pdf" });
+      await verify(request);
     } catch (error) {
-      if (!(error instanceof PublicAssetChallenge) || !exactReceipt) throw error;
-      challenged++;
+      // Only a positively identified challenge can use a second observer.
+      // Both paths must verify the same bytes and response headers.
+      if (!(error instanceof PublicAssetChallenge) || !independent) throw error;
+      challenged.push({asset,anonymous,range:range && asset.size>1});
     }
-  });
-  return challenged;
+  }, 8);
+  if (challenged.length) {
+    if(independent.batch) await independent.batch(challenged);
+    else await pool(challenged, ({asset,anonymous,range})=>
+      verifyPublicReleaseAsset(asset,independent,{site,anonymous,range}));
+  }
+  return challenged.length;
 }

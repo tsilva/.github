@@ -71,7 +71,6 @@ runs:
         ASSET_VERIFICATION: ${{ inputs.verification }}
         PUBLIC_SCOPE: ${{ inputs.public-scope }}
         INCREMENTAL: ${{ inputs.incremental }}
-        GH_TOKEN: ${{ inputs.verification == 'full' && github.token || '' }}
       run: node "$GITHUB_ACTION_PATH/publish.mjs"
     - id: scope
       if: inputs.public-scope != 'disabled'

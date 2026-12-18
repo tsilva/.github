@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { identity, evidence, verifyIndex } from "./confirm-next.mjs";
-import { waitForReceipt } from "./publish.mjs";
 import { immutableCacheControl, nextAddress, sha256Of } from "./assets.mjs";
 
 const repository = {full_name:"tsilva/aigrounds",id:1176162073};
@@ -34,17 +33,6 @@ test("incomplete, failed, stale and cross-project uploads cannot initiate reques
   assert.equal(check([{...artifact,name:"public-assets-123-1-"+digest}]),null);
   assert.throws(() => check([artifact,artifact]));
   assert.throws(() => check([{...artifact,expired:true}]));
-});
-
-test("only owner confirmation for the current attempt satisfies the Next gate",async () => {
-  const valid = { ...run, event:"workflow_dispatch", actor:{id:26742}, triggering_actor:{id:26742},
-    display_title:"R2 123-2 "+digest, status:"completed", conclusion:"success", path:".github/workflows/public-asset-receipt.yml" };
-  let polls = 0;
-  await waitForReceipt(digest,project,{GITHUB_RUN_ID:"123",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:run.head_sha},
-    async () => Response.json({workflow_runs:++polls === 2 ? [valid] : [
-      {...valid,display_title:"R2 123-1 "+digest},{...valid,actor:{id:42}},{...valid,triggering_actor:{id:42}}]}),
-    async () => assert.equal(polls,1));
-  assert.equal(polls,2);
 });
 
 test("independent checks reject bad anonymous variants, wrong bytes and cross-origin URLs",async () => {
