@@ -87,3 +87,52 @@ test("no checkout, caller-controlled targets, or warming without a verified deli
   await assert.rejects(release(sites.demolab,{...event,action:"requested"},get));
   await assert.rejects(release(sites.llame,event,get));
 });
+
+import {readDocument} from "./warm-pages.mjs";
+import {EventEmitter} from "node:events";
+
+test("hosted reader permits one anonymous navigation and bounds the embedded lesson separately",async()=>{
+  const site=sites.aigrounds;
+  const base="https://"+site.host;
+  let closed=0,proceeded=0,blocked=0;
+  const page=Object.assign(new EventEmitter(),{
+    setJavaScriptEnabled:async v=>assert.equal(v,false),
+    setBypassServiceWorker:async v=>assert.equal(v,true),
+    setCacheEnabled:async v=>assert.equal(v,false),
+    setRequestInterception:async v=>assert.equal(v,true),
+    createCDPSession:async()=>Object.assign(new EventEmitter(),{send:async()=>{}}),
+    mainFrame:()=>1,
+    goto:async url=>{
+      const req={isNavigationRequest:()=>true,frame:()=>1,method:()=>"GET",url:()=>url,
+        redirectChain:()=>[],continue:async()=>{proceeded++},abort:async()=>{blocked++}};
+      page.emit("request",{...req,url:()=>"https://other.invalid"});
+      page.emit("request",req);
+      page.emit("request",{...req,redirectChain:()=>[req]});
+      page.emit("request",{...req,isNavigationRequest:()=>false});
+      return {url:()=>url,fromCache:()=>false,fromServiceWorker:()=>false,
+        headers:()=>({}),content:async()=>new Uint8Array(3156590),status:()=>200};
+    }
+  });
+  const browser={createBrowserContext:async()=>({newPage:async()=>page,close:async()=>{closed++}})};
+  const read=url=>readDocument(browser,site,url,AbortSignal.timeout(10000));
+  await assert.rejects(read(base+"/?variant=1"),/registered/);
+  await assert.rejects(read(base+"/"),/Oversized/);
+  page.removeAllListeners();
+  assert.equal((await read(base+"/experimental/transformer-forward-pass.html")).status,200);
+  assert.deepEqual([closed,proceeded,blocked],[2,2,6]);
+});
+
+test("superseded release skips all network access",async()=>{
+  const site=sites.demolab;
+  const event={action:"completed",workflow_run:{conclusion:"success",path:".github/workflows/production-delivery.yml",
+    head_branch:"main",head_repository:{full_name:process.env.GITHUB_REPOSITORY,id:Number(site.id)},
+    head_sha:"a".repeat(40),id:11,run_attempt:1,event:"workflow_run"}};
+  const old=process.env.GITHUB_SHA;
+  try {
+    process.env.GITHUB_SHA="b".repeat(40);
+    assert.equal(await release(site,event,()=>assert.fail("superseded")),undefined);
+  } finally {
+    if(old===undefined)delete process.env.GITHUB_SHA;
+    else process.env.GITHUB_SHA=old;
+  }
+});

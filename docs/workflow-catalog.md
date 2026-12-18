@@ -312,6 +312,12 @@ viewed public games over 28 complete days, combining detail and play views,
 breaking ties by slug and intersecting with the current sitemap. Never commit
 traffic counts. Retired entries are skipped and reported.
 
+Skip deliveries superseded by a newer main commit when warming begins.
+Use the locked release browser with a fresh context per document, no
+JavaScript, no redirects and no subresource requests. Limit responses to
+2 MiB except for the self-contained transformer lesson with embedded fonts
+(4 MiB). A challenge or an oversized response fails verification.
+
 The bounded queue uses at most three concurrent GETs. It checks release
 markers, browser cache policy, preconnect targets and warm HITs. The
 self-contained lesson has a content check instead of a release marker.

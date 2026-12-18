@@ -48,17 +48,49 @@ export function publicPaths(site,xml) {
   return [...paths];
 }
 
-async function request(url,signal) {
-  const response=await fetch(url,{signal,redirect:"error",credentials:"omit",
-    headers:{"User-Agent":"Public-Page-Warmer/1.0 (+https://github.com/tsilva/.github)"}});
-  const chunks=[];
-  let size=0;
-  for await(const chunk of response.body){
-    size+=chunk.length;
-    assert(size<=2*1024*1024,"Oversized public document");
-    chunks.push(chunk);
+// A fresh context prevents a response (or cookie) from one document
+// influencing any other. Never execute site code or follow a redirect.
+export async function readDocument(browser,site,url,signal) {
+  const target=new URL(url);
+  assert(Object.values(sites).includes(site) && target.origin==="https://"+site.host &&
+    url===target.origin+target.pathname,"Expected a registered public document");
+  const limit=site===sites.aigrounds && target.pathname===embed ? 4*1024*1024 : 2*1024*1024;
+  signal.throwIfAborted();
+  const context=await browser.createBrowserContext();
+  const close=()=>context.close().catch(()=>{});
+  signal.addEventListener("abort",close,{once:true});
+  try {
+    signal.throwIfAborted();
+    const page=await context.newPage();
+    await page.setJavaScriptEnabled(false);
+    await page.setBypassServiceWorker(true);
+    await page.setCacheEnabled(false);
+    await page.setRequestInterception(true);
+    let sent=false;
+    page.on("request",req=>{
+      const allow=!sent && req.isNavigationRequest() && req.frame()===page.mainFrame() &&
+        req.method()==="GET" && req.url()===url && !req.redirectChain().length;
+      if(allow)sent=true;
+      void (allow ? req.continue() : req.abort()).catch(()=>{});
+    });
+    const network=await page.createCDPSession();
+    let size=0;
+    await network.send("Network.enable");
+    network.on("Network.dataReceived",({dataLength})=>{
+      size+=dataLength;
+      if(size>limit)void close();
+    });
+    const res=await page.goto(url,{waitUntil:"domcontentloaded",timeout:9500});
+    assert(sent && res && res.url()===url && !res.fromCache() && !res.fromServiceWorker());
+    const headers=res.headers();
+    assert(size<=limit && Number(headers["content-length"]??0)<=limit,"Oversized public document");
+    const bytes=await res.content();
+    assert(bytes.length<=limit,"Oversized public document");
+    return {status:res.status(),headers,body:Buffer.from(bytes).toString()};
+  } finally {
+    signal.removeEventListener("abort",close);
+    await close();
   }
-  return {status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.concat(chunks).toString()};
 }
 
 async function warmPage(site,path,expected,read,signal) {
@@ -83,7 +115,7 @@ async function warmPage(site,path,expected,read,signal) {
 
 // The existing gate proves replacement. Check the current page before
 // issuing any follow-up traffic, since a newer deployment can overtake us.
-export async function warmPages(site,expected,read=request) {
+export async function warmPages(site,expected,read) {
   assert(Object.values(sites).includes(site) && /^gha-[1-9]\d*-[1-9]\d*$/.test(expected));
   const deadline=AbortSignal.timeout(90000);
   const get=url=>read(url,AbortSignal.any([deadline,AbortSignal.timeout(10000)]));

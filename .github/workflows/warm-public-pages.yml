@@ -29,6 +29,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TOOLS: ${{ steps.tools.outputs.tools }}
         run: node "$TOOLS/warm-release.mjs" evidence
+      - name: Install only locked shared browser dependencies
+        if: steps.release.outputs.version != ''
+        env:
+          TOOLS: ${{ steps.tools.outputs.tools }}
+        run: |
+          cd "$TOOLS/browser"
+          corepack enable
+          corepack prepare pnpm@10.27.0 --activate
+          pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
       - name: Verify preconnect headers and warm anonymous HTML
         if: steps.release.outputs.version != ''
         env:
