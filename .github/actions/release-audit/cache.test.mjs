@@ -239,7 +239,9 @@ test("public page families require an isolated same-revision hostname purge",()=
     const headers=sources.map(source=>({source,headers:[{key:"Cloudflare-CDN-Cache-Control",value:"public, max-age=86400"}]}));
     headerPolicy(entry,{headers});
     assert.throws(()=>headerPolicy(entry,{headers:headers.slice(0,-1)}));
-    const registeredCaller=entry===sites.nesvibes?caller.replace("  invalidate:",uses("nesvibes")+"\n  invalidate:"):caller;
+    const registeredCaller=entry===sites.nesvibes
+      ?caller.replace("cache-contract","nesvibes-cache").replace("  invalidate:",uses("nesvibes")+"\n  invalidate:")+
+        "\n  verify-pages:\n    needs: invalidate\n"+uses("nesvibes-cache"):caller;
     hostnameCoverage(entry,registeredCaller);
     assert.throws(()=>hostnameCoverage(entry,registeredCaller.replace(pin,"b".repeat(40))));
     assert.throws(()=>hostnameCoverage(entry,registeredCaller.replace("needs: publish","needs: build")));
