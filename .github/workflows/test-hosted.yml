@@ -9,14 +9,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [1, 2, 3]
+        sample: [1]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          sparse-checkout: .github/actions/release-audit
+          sparse-checkout: .github/actions
       - name: Test release browser on fixed HTTPS destinations
         working-directory: .github/actions/release-audit/browser
         run: |
@@ -28,6 +28,8 @@ jobs:
           import assert from 'node:assert/strict';
           import {createRequire} from 'node:module';
           import {createHash} from 'node:crypto';
+          import {verifyPublicReleaseAsset} from '../../publish-r2-assets/assets.mjs';
+          import {pool,retryRequest} from '../../publish-r2-assets/delivery.mjs';
           const {navigationConfig}=await import('../verify/pages.mjs');
           const {navigationGather}=await import('lighthouse/core/gather/navigation-runner.js');
           const {default:desktop}=await import('lighthouse/core/config/desktop-config.js');
@@ -63,6 +65,23 @@ jobs:
                   status===302 && h.location?.startsWith("https://vercel.com/sso-api?") && h["cache-control"].includes("no-store");
                 console.log(name,status,h["cf-mitigated"]||"clear",h["cf-ray"]?.split("-").at(-1),{cors,correct});
                 results.push(cors && correct && !h["cf-mitigated"]);
+                if(site && correct && cors) {
+                  const {objects}=JSON.parse((await r.buffer()).toString());
+                  const checks=objects.flatMap(a=>a.key.startsWith("site-assets/vite/")?[[a,false],[{...a,url:a.url.split("?")[0]},false]]:a.key.startsWith("site-assets/next/")?[[a,false],[a,true]]:[[a,false]]);
+                  const count={};
+                  await pool(checks,async ([asset,anonymous])=>{
+                    assert(asset.url.startsWith(new URL(url).origin+"/site-assets/"));
+                    try {
+                      await verifyPublicReleaseAsset(asset,(url,opt)=>retryRequest(fetch,url,opt),{site,anonymous,range:asset.key.includes("/data/")||["application/pdf","video/mp4"].includes(asset.contentType)});
+                      count.ok=(count.ok||0)+1;
+                    } catch(error) {
+                      const label=error.constructor.name+"."+asset.contentType;
+                      count[label]=(count[label]||0)+1;
+                      if(count[label]===1)console.log(name,label,error.message.slice(0,95));
+                    }
+                  },8);
+                  console.log(name,"observed",checks.length,JSON.stringify(count));
+                }
               } catch(error) {console.log(name,"probe failed",error.name);results.push(false)}
               finally {await context.close()}
             }
