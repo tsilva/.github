@@ -9,9 +9,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [1, 2]
+        sample: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -67,39 +67,30 @@ jobs:
                 console.log(name,status,h["cf-mitigated"]||"clear",h["cf-ray"]?.split("-").at(-1),{cors,correct});
                 results.push(cors && correct && !h["cf-mitigated"]);
                 if(site && correct && cors) {
-                  const {objects}=JSON.parse((await r.buffer()).toString());
-                  const checks=objects.flatMap(a=>a.key.startsWith("site-assets/vite/")?[[a,false],[{...a,url:a.url.split("?")[0]},false]]:a.key.startsWith("site-assets/next/")?[[a,false],[a,true]]:[[a,false]]);
-                  const subset=checks.filter(([a])=>/\.(avif|wasm|bin|mp4|gz|zip|json)$/.test(a.key)).slice(0,3);
-                  const harness=await context.newPage();
-                  const fixture=site+"/__release_check__";
-                  const batch=subset.map(([a])=>a.url);
-                  assert(batch.length && batch.every(href=>href.startsWith(new URL(url).origin+"/site-assets/")));
-                  const body='<html><title>Asset check</title><body>Release check<script>window.checks=Promise.all('+JSON.stringify(batch).replaceAll('<','\\u003c')+'.map(async href=>{try{const r=await fetch(href,{credentials:"omit",redirect:"error"});await r.arrayBuffer();return r.status}catch{return 0}}))</script></body></html>';
-                  const responses=new Map();
-                  harness.on('response',r=>{if(batch.includes(r.url()))responses.set(r.url(),r)});
-                  harness.on('requestfailed',r=>{if(batch.includes(r.url()))console.log(name,"missing",r.failure()?.errorText)});
-                  await harness.setRequestInterception(true);
-                  harness.on("request",r=>void (r.url()===fixture ? r.respond({status:200,contentType:"text/html",body}) :
-                    batch.includes(r.url()) || r.url().startsWith("about:") ? r.continue() : r.abort()));
-                  const {artifacts}=await navigationGather(harness,fixture,{config:navigationConfig(desktop,true),flags:{logLevel:"error",channel:"cli"}});
-                  const statuses=await harness.evaluate(()=>window.checks);
-                  console.log(name,"statuses",statuses,artifacts.DevtoolsLog.filter(m=>m.method==="Network.responseReceivedExtraInfo").map(m=>m.params.statusCode));
-                  const count={};
-                  for(const [a] of subset){
-                    const res=responses.get(a.url);
-                    if(!res||res.status()!==200){results.push(false);continue;}
-                    const bytes=await res.buffer();
-                    const ok=createHash('sha256').update(bytes).digest('hex')===a.sha256 && res.headers()['access-control-allow-origin']===site;
-                    console.log(name,a.contentType,"correct",ok);
-                    results.push(ok);
+                  const {withObserver}=await import('../../publish-r2-assets/observer.mjs');
+                  const {finishPublication}=await import('../../publish-r2-assets/publish.mjs');
+                  const bytes=await r.buffer();
+                  const {objects}=JSON.parse(bytes);
+                  const deploymentId=objects.map(a=>new URL(a.url).searchParams.get("dpl")).find(Boolean)||'gha-1-1';
+                  const project={repository:"tsilva/"+(name==="www"?"curriculum-vitae":name),allowNext:!["yomiru","riftburn"].includes(name),
+                    allowVite:["yomiru","riftburn"].includes(name),site,cdn:new URL(url).origin,deploymentId,minObjects:2};
+                  const n=objects.length;
+                  const stored={mode:"storage",manifestSha256:sha,storageMs:1,assets:n,uploaded:0,reused:n,writes:"0".repeat(n),mask:"1".repeat(n)};
+                  const checked=await withObserver(project,read=>finishPublication(bytes,stored,sha,project,read));
+                  console.log(name,"observed",n,checked.challenged,checked.publicMs);
+                  results.push(checked.fetched===n && checked.publicChecks===n);
+                  if(name==="reshoot") {
+                    const {checkProtection}=await import('../../r2-prebuilt/protected/check.mjs');
+                    const paths={js:"/_next/static/chunks/0cz1d0mv5g_q7.js?dpl=gha-50146993417-1",css:"/_next/static/chunks/3gm0n0e6ziosj.css?dpl=gha-50146993417-1",woff2:"/_next/static/media/d902bc2bfdd0a4cb-s.p.1g73gv09-xcb6.woff2?dpl=gha-50146993417-1"};
+                    const protectedOK=await withObserver({site},read=>checkProtection(paths,"gha-50146993417-1",fetch,read));
+                    results.push(protectedOK);
                   }
-                  console.log(name,"observed",subset.length);
                 }
-              } catch(error) {console.log(name,"probe failed",error.name);results.push(false)}
+              } catch(error) {console.log(name,"probe failed",error.name,error.message.split("\n")[0].slice(0,180));results.push(false)}
               finally {await context.close()}
             }
             for(const [prefix,name,digest] of [["assets-reshoot","reshoot","d6c5680ee1915dcd409dee5c8b65dc713b6319abb8ba121752c3cb99cfe742cb"],["games.scummweb","scummweb","ea495c10ebd3c9188d82e22c935078984cb926b3684ed2ff29bc760fa8bc12f0"],["assets-yomiru","yomiru","41c67bb0aba6e75942499eb8ad1804edb621b9371883448b6ba233bdcade07e7"],["assets-riftburn","riftburn","242f55929f0584a8ae31fe5b5dcde5be32d95f373c16802908a6d81e7503b9ae"],["assets-llame","llame","aa0db51aaad722e0c1898a876da70b9afe39089efe1eae2da1d32a8a1e13a172"],["assets-aigrounds","aigrounds","e9ceadb2db6e7b5d478bbce54b332f270373e3318ba5166e31a2f8f488161789"],["assets-modelarchviz","modelarchviz","e04551dec7aae1f6363adad6f8514d4f73f154deaa8208d65e8c8f0e35bec11f"],["curriculum-vitae-r2","www","23a56bf003b6ed205384ff8e38e99a17b2a8876ef5a0f026ccc575faea129b16"]]) {
-              if((sample===1 ? ["reshoot","scummweb","yomiru"]:["llame","www","aigrounds"]).includes(name))await probe(name,"https://"+prefix+".tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest,"https://"+name+".tsilva.eu",digest);
+              if([["reshoot","yomiru"],["scummweb","riftburn"],["llame","aigrounds"],["www","modelarchviz"]][sample-1].includes(name))await probe(name,"https://"+prefix+".tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest,"https://"+name+".tsilva.eu",digest);
             }
             for(const path of [])
               await probe(path,"https://reshoot.tsilva.eu"+path);
