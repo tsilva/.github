@@ -243,6 +243,16 @@ export function wireReader(site=sites.demolab) {
   return httpsReader("https://"+site.host+"/",client);
 }
 
+// Navigations normally omit Origin. Cloudflare caches an explicit Origin
+// separately, so a warm navigation alone cannot prove both were replaced.
+export async function verifyRiftburnOrigin(expected,open=httpsReader) {
+  const origin="https://riftburn.tsilva.eu",url=origin+"/";
+  const client=open(url,"Riftburn");
+  try {
+    return await warm(target=>client.read(target,{Origin:origin}),url,expected);
+  } finally {client.close()}
+}
+
 function httpsReader(target,client) {
   const agent=new Agent({keepAlive:true,maxSockets:1,timeout:120000});
   function read(url,extra={}) {

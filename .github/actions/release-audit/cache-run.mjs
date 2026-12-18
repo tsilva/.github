@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync,appendFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
-import {registered,browserCheck,warm,variants,prepareObservers,replacement,wireReader,wireVariants,verifyPrefetch} from "./edge.mjs";
+import {registered,browserCheck,warm,variants,prepareObservers,replacement,wireReader,wireVariants,verifyRiftburnOrigin,verifyPrefetch} from "./edge.mjs";
 import {cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
@@ -106,6 +106,10 @@ await check(async (read,session)=>{
       mode==="before"?0:variants(read,url,site.framework),
       mode!=="before" && site.framework==="static" ? wireVariants(url) : undefined
     ]);
+    if(site.id==="1499240245" && mode!=="before"){
+      const origin=await verifyRiftburnOrigin(expected);
+      summary("- "+url+" with Origin header "+origin.pop+" HIT "+origin.release);
+    }
     records[url]=now;
     if(previousLocations){
       const notice="Cloudflare routing changed for "+url+" (previously "+previousLocations.join(", ")+

@@ -91,6 +91,10 @@ local registration check. A successful prior promotion can supply a transfer
 hint on the first attempt. Full transfers and retries require no hint.
 Verify every object even on incremental releases. Match the early artifact
 IDs, digest and transfer mode to the completed stage before promotion.
+After promotion purge only the website hostname `riftburn.tsilva.eu`.
+This clears variants keyed by Origin without evicting the separate asset
+host. Both the post-promotion and daily checks require a warm copy of the
+expected release with and without the explicit site Origin header.
 
 The shared zone has five ordered request rules and two response rules.
 The request rules cover versioned public files and the catalog, the one-year
