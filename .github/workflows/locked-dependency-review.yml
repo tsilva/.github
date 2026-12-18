@@ -18,7 +18,14 @@ permissions:
 jobs:
   review:
     name: Review dependency changes
-    runs-on: ubuntu-latest
+    # Empty pnpm graphs require Ruby. Keep those and long reviews on the full image.
+    runs-on: >-
+      ${{ github.run_attempt == 1 && !inputs.allow-empty-pnpm-lockfile &&
+          inputs.timeout-minutes > 0 && inputs.timeout-minutes <= 15 &&
+          github.event.repository.size > 0 && github.event.repository.size <= 102400 &&
+          (github.event_name == 'push' || (github.event_name == 'pull_request' &&
+           github.event.pull_request.head.repo.id == github.repository_id)) &&
+          'ubuntu-slim' || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - name: Check out the commit GitHub will test

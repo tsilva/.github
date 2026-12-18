@@ -61,7 +61,7 @@ class SecretScanningTests(unittest.TestCase):
         )
         return result.stdout.strip()
 
-    def scan(self, *, event="push", base=None, head=None, mode="clean", full=False, current=False, reviewed=False):
+    def scan(self, *, event="push", base=None, head=None, mode="clean", full=False, current=False, reviewed=False, forced=False):
         summary = self.root / "summary.txt"
         arguments = self.root / "arguments.json"
         environment = {
@@ -72,6 +72,7 @@ class SecretScanningTests(unittest.TestCase):
             "SCAN_HEAD": self.head if head is None else head,
             "SCAN_BASE": self.base if base is None else base,
             "SCAN_EVENT": event,
+            "SCAN_FORCED": "true" if forced else "false",
             "SCAN_FULL_HISTORY": "true" if full else "false",
             "SCAN_CURRENT_FILES": "true" if current else "false",
             "SCAN_REVIEWED_FIXTURES": "true" if reviewed else "false",
@@ -99,6 +100,32 @@ class SecretScanningTests(unittest.TestCase):
         result, arguments, _ = self.scan()
         self.assertEqual(result.returncode, 0)
         self.assertIn(f"--log-opts={self.base}..{self.head}", arguments)
+
+    def test_forced_push_checks_reachable_history_even_with_known_base(self):
+        result, arguments, _ = self.scan(forced=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(f"--log-opts={self.head}", arguments)
+
+    def test_pull_request_uses_its_own_base(self):
+        result, arguments, _ = self.scan(event="pull_request")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(f"--log-opts={self.base}..{self.head}", arguments)
+
+    def test_delivery_snapshot_works_in_a_shallow_checkout(self):
+        clone = self.root / "snapshot"
+        self.git("clone", "--quiet", "--depth=1", self.repository.as_uri(), str(clone))
+        self.repository = clone
+        self.assertEqual(self.git("rev-parse", "--is-shallow-repository"), "true")
+        result, arguments, _ = self.scan(event="workflow_run")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("--no-git", arguments)
+        self.assertFalse(any(arg.startswith("--log-opts=") for arg in arguments))
+
+    def test_full_history_overrides_default_snapshot_on_dispatch(self):
+        result, arguments, _ = self.scan(event="workflow_dispatch", full=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("--log-opts=--all", arguments)
+        self.assertNotIn("--no-git", arguments)
 
     def test_missing_before_commit_scans_entire_new_history(self):
         result, arguments, published = self.scan(base="1" * 40)

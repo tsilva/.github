@@ -160,6 +160,32 @@ guarded by the Dependabot pull request author and sender. Supply the existing
 repository token. The action requests squash auto-merge only for patch updates.
 Keep the trigger and job permissions in the caller.
 
+## Scheduling pull request checks
+
+For read-only CI or dependency review, group first attempts by workflow and
+pull request. This lets a newer update cancel unfinished checks on an older
+revision of the same PR. Give each workflow a unique prefix. Use a separate
+group per matrix entry when setting concurrency on a job.
+
+```yaml
+concurrency:
+  group: >-
+    ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' &&
+    github.run_attempt == 1 && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+```
+
+Pushes, merge groups, manual runs and retries use their own run IDs. Keep this
+policy off deployment jobs and secret scans. If CI includes a scanner, put the
+group on the independent test job. A push and a pull request can share a head
+commit but cover different histories. A production snapshot checks files
+present at that commit, including files untouched by the change.
+
+If two required names represent exactly the same dependency comparison,
+run it once and keep the second name on a read-only job with `if: always()`.
+Require the upstream result to equal `success`. Different inputs, commit
+ranges, permissions or policies require separate checks.
+
 ## Dependency review and secret scanning
 
 Call `dependency-review.yml@main` as a job from CI triggered by `pull_request`,
@@ -213,6 +239,20 @@ jobs:
 Callers grant `contents: read`. Each caller's next run loads the current shared
 workflow from `main`. A merge here runs this repository's checks and leaves
 caller scheduling to their own triggers.
+
+### Runner selection and checkout depth
+
+The secret scanner and locked dependency review use `ubuntu-slim` for
+eligible first attempts on pushes and same-repository pull requests when
+GitHub reports a repository size from 1 to 102400 KiB. Larger or unknown
+sizes, forks and retries use the full runner. A slim job that exceeds
+[GitHub's 15-minute limit](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+fails. Re-run it for the same commit to use the full runner.
+
+Secret scans keep the full runner for new branches, force pushes, explicit
+history scans and snapshots. Only snapshots use a shallow checkout. Locked
+dependency checks that request more than 15 minutes or use the Ruby check
+for an empty pnpm graph also keep the full runner.
 
 ## Lighthouse CI
 
