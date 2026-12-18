@@ -5,7 +5,7 @@ import {createRequire} from "node:module";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {navigationConfig} from "../release-audit/verify/pages.mjs";
 
-async function start() {
+export async function start() {
   const pkg = new URL("../release-audit/browser/package.json",import.meta.url);
   const local = createRequire(pkg);
   const env = {PATH:process.env.PATH,HOME:process.env.HOME,CI:"true"};
