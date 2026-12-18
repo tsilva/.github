@@ -43,6 +43,32 @@ jobs:
           python3 -B -m unittest discover -s .github/actions/release-audit
           node --test .github/actions/release-audit/*.test.mjs
 
+      - name: Exercise document isolation in the locked release browser
+        working-directory: .github/actions/release-audit/browser
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.27.0 --activate
+          pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
+          node ../test-warm-navigation.mjs
+
+      - name: Verify the public release documents before rollout
+        if: github.event_name == 'pull_request' && github.head_ref == 'codex/test-warming-navigation'
+        working-directory: .github/actions/release-audit
+        run: |
+          node --input-type=module <<'JS'
+          import {browserCheck,inspectHTML} from "./edge.mjs";
+          import {readDocument,checkHint} from "./warm-pages.mjs";
+          import sites from "./cache-sites.json" with {type:"json"};
+          await browserCheck(async (read,session,browser)=>{
+            for(const [name,site] of Object.entries(sites)){
+              const home=await readDocument(browser,site,"https://"+site.host+"/",AbortSignal.timeout(10000));
+              console.log(site.host,home.status,home.headers["cf-cache-status"]);
+              inspectHTML(home);
+              checkHint(site,home.headers.link);
+            }
+          });
+          JS
+
       - name: Test protected Lighthouse origin scoping
         run: node --test .github/actions/protected-lighthouse/access.test.mjs
 

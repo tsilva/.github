@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {setTimeout as sleep} from "node:timers/promises";
+import {navigate} from "./warm-navigation.mjs";
 import {inspectHTML} from "./edge.mjs";
 import sites from "./cache-sites.json" with {type:"json"};
 import games from "./scummweb-pages.json" with {type:"json"};
@@ -55,42 +56,7 @@ export async function readDocument(browser,site,url,signal) {
   assert(Object.values(sites).includes(site) && target.origin==="https://"+site.host &&
     url===target.origin+target.pathname,"Expected a registered public document");
   const limit=site===sites.aigrounds && target.pathname===embed ? 4*1024*1024 : 2*1024*1024;
-  signal.throwIfAborted();
-  const context=await browser.createBrowserContext();
-  const close=()=>context.close().catch(()=>{});
-  signal.addEventListener("abort",close,{once:true});
-  try {
-    signal.throwIfAborted();
-    const page=await context.newPage();
-    await page.setJavaScriptEnabled(false);
-    await page.setBypassServiceWorker(true);
-    await page.setCacheEnabled(false);
-    await page.setRequestInterception(true);
-    let sent=false;
-    page.on("request",req=>{
-      const allow=!sent && req.isNavigationRequest() && req.frame()===page.mainFrame() &&
-        req.method()==="GET" && req.url()===url && !req.redirectChain().length;
-      if(allow)sent=true;
-      void (allow ? req.continue() : req.abort()).catch(()=>{});
-    });
-    const network=await page.createCDPSession();
-    let size=0;
-    await network.send("Network.enable");
-    network.on("Network.dataReceived",({dataLength})=>{
-      size+=dataLength;
-      if(size>limit)void close();
-    });
-    const res=await page.goto(url,{waitUntil:"domcontentloaded",timeout:9500});
-    assert(sent && res && res.url()===url && !res.fromCache() && !res.fromServiceWorker());
-    const headers=res.headers();
-    assert(size<=limit && Number(headers["content-length"]??0)<=limit,"Oversized public document");
-    const bytes=await res.content();
-    assert(bytes.length<=limit,"Oversized public document");
-    return {status:res.status(),headers,body:Buffer.from(bytes).toString()};
-  } finally {
-    signal.removeEventListener("abort",close);
-    await close();
-  }
+  return navigate(browser,url,signal,limit);
 }
 
 async function warmPage(site,path,expected,read,signal) {
