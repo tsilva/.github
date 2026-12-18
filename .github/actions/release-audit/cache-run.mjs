@@ -35,8 +35,14 @@ function setup(){
     caller+="\n"+execFileSync("gh",["api","repos/tsilva/.github/contents/.github/workflows/next-release.yml?ref="+pin,
       "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
   }
+  if(site.id==="1185444888"){
+    const pin=caller.match(/workflows\/nesvibes\.yml@([a-f0-9]{40})/)[1];
+    caller+="\n"+execFileSync("gh",["api","repos/tsilva/.github/contents/.github/workflows/nesvibes.yml?ref="+pin,
+      "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
+  }
   assert(caller.includes("cache-contract: true") || caller.includes("mode: cache-gate"),"Missing promotion gate");
-  const policySite=site.id==="751968666" ? cvRefresh(site,caller) :
+  const policySite=site.id==="1185444888" ? {...site,purge:site.purge.replace("@same-revision","@"+caller.match(/workflows\/nesvibes\.yml@([a-f0-9]{40})/)[1])} :
+    site.id==="751968666" ? cvRefresh(site,caller) :
     site.id==="1497743468" ? demoRefresh(site,caller) : site;
   const [path,revision]=policySite.purge.split("@");
   const [owner,project,...parts]=path.split("/");
@@ -134,6 +140,9 @@ if(mode==="before"){
     assert.equal(env.CACHE_VERSION,expected,"Promotion changed during daily audit");
     env.YOMIRU_DAILY_VERSION=expected;
   }
-  await checkPages(urls.map(url=>new URL(url)),site.prefix,expected,true);
+  if(site.id==="1185444888"){
+    const {verify}=await import("../nesvibes/verify.mjs");
+    await verify(expected);
+  } else await checkPages(urls.map(url=>new URL(url)),site.prefix,expected,true);
   summary("Live assets matched the recorded promotion on every route.");
 } else summary("Promotion and purge confirmed. The separate release browser job verifies bundles.");

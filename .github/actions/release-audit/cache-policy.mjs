@@ -7,9 +7,13 @@ import {registered} from "./edge.mjs";
 
 // Match the complete ordered policy. A partial rollout must not authorize
 // promotion, even when the public hostname currently under test works.
-// Install matching verifier pins before enabling browser prefetch in the zone.
-// The daily audit always requires the expanded rule.
-const previousPages = "89ae118881b8f0b6fdd108c43712634e74999021aebe41ca9b2c3e8071260109";
+// Existing sites can preflight during the ordered addition of the new host.
+// The new site and daily checks always require the complete reviewed policy.
+const previous = [
+  "5ceb2e27f41e574146199db8cd8354991a780afaa9114ee43617a1e906e4ef7e",
+  "5b89293292c6d09e671fbaa298e4244dd390bfdddf6122fb26263998a4ade4d8",
+  "6d527b137318c21c34d201020d838fc392fd2a6c114bce28bd2cd44cdc230a63"
+];
 const byOrigin = {cache:true, edge:"bypass_by_default"};
 const requestSettings = [
   {...byOrigin, browser:"respect_origin"}, // Public versioned assets
@@ -24,11 +28,12 @@ const requestSettings = [
 
 export function checkPolicy(site, policy, transition=false) {
   assert.equal(hashes.request.length,requestSettings.length);
+  const rollout = transition && site.id !== "1185444888" && [0,1,2].some(n=>
+    previous.every((hash,i)=>policy.request[i+2]?.hash===(i<n?hashes.request[i+2]:hash)));
   for(const phase of ["request","response"]){
     assert.equal(policy[phase].length,hashes[phase].length,"Unexpected "+phase+" rule count");
     for(const [index,rule] of policy[phase].entries()){
-      const compatible = transition && phase === "request" && index === 4 &&
-        rule.hash === previousPages;
+      const compatible = rollout && phase === "request" && index >= 2;
       if (!compatible) assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
       assert.equal(rule.active,true,phase+" rule disabled at "+(index+1));
     }
@@ -90,6 +95,11 @@ export function demoRefresh(site, caller) {
 }
 
 export function hostnameCoverage(site, caller) {
+  if(site.id==="1185444888"){
+    const refs=[...caller.matchAll(/^    uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|nesvibes|refresh-public-pages)\.yml@([0-9a-f]{40}) *$/gm)];
+    assert.deepEqual(refs.map(m=>m[1]),["cache-contract","nesvibes","refresh-public-pages"]);
+    assert.equal(new Set(refs.map(m=>m[2])).size,1);
+  }
   const pattern=/^    uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|refresh-public-pages)\.yml@([0-9a-f]{40}) *$/gm;
   const refs=[...caller.matchAll(pattern)];
   assert.deepEqual(refs.map(m=>m[1]),["cache-contract","refresh-public-pages"]);
@@ -102,7 +112,13 @@ export function hostnameCoverage(site, caller) {
 export function coverage(site, source, purgeSource) {
   assert(source.includes("uses: "+site.purge),"Required immutable purge workflow missing");
   const urls=site.routes.map(route=>"https://"+site.host+route);
-  if(site.id==="1497743468"){
+  if(site.id==="1185444888"){
+    assert.equal(site.host,"nesvibes.tsilva.eu");
+    assert(purgeSource.includes('["1185444888", "nesvibes"]'));
+    assert(purgeSource.includes('const hosts = [site + ".tsilva.eu"];'));
+    assert(purgeSource.includes('await request(endpoint, secret.secretValue, { hosts })'));
+    assert(!purgeSource.includes("const files ="));
+  } else if(site.id==="1497743468"){
     assert.equal(site.host,"demolab.tsilva.eu");
     assert(purgeSource.includes('const hosts = ["demolab.tsilva.eu"];'),"Invalid DemoLab purge scope");
     assert(purgeSource.includes("await request(endpoint, secret.secretValue, { hosts });"));

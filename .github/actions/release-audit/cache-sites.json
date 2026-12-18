@@ -133,5 +133,24 @@
       "/chat",
       "/chat/Xenova/distilgpt2"
     ]
+  },
+  "nesvibes": {
+    "id": "1185444888",
+    "host": "nesvibes.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "sveltekit",
+    "config": "vercel.json",
+    "prefix": "https://assets-nesvibes.tsilva.eu",
+    "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
+    "pageSources": [
+      "/play/:slug([a-z0-9-]+)"
+    ],
+    "samples": [
+      "/play/air-hockey-nes-black-box",
+      "/play/wavy"
+    ]
   }
 }
