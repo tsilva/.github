@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {appendFileSync,readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
-import {registered} from "./edge.mjs";
+import {registered,browserCheck} from "./edge.mjs";
 import {inspect,get} from "./verify/wait.mjs";
-import {warmPages} from "./warm-pages.mjs";
+import {warmPages,readDocument} from "./warm-pages.mjs";
 
 export async function release(site,event,read) {
   const run=event.workflow_run;
@@ -15,6 +15,10 @@ export async function release(site,event,read) {
   const {id,run_attempt,head_sha}=run;
   assert(Number.isSafeInteger(id) && id>0 && Number.isSafeInteger(run_attempt) && run_attempt>0 &&
     /^[a-f0-9]{40}$/.test(head_sha));
+  if(event.workflow_run.head_sha!==process.env.GITHUB_SHA && process.env.GITHUB_SHA){
+    console.log("Skipping superseded release.");
+    return;
+  }
   const jobs=await read("runs/"+id+"/attempts/"+run_attempt+"/jobs?per_page=100");
   assert(jobs.jobs.length===jobs.total_count);
   // A successful configuration sync, staging run or documentation-only
@@ -34,9 +38,10 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
     else console.log("No successful promotion to warm.");
   }else{
     assert.equal(process.argv[2],"warm");
-    const {hits,total,retired,failures}=await warmPages(site,env.VERSION);
+    const {hits,total,retired,failures}=await browserCheck((read,session,browser)=>
+      warmPages(site,env.VERSION,(url,signal)=>readDocument(browser,site,url,signal)));
     const summary=site.host+" "+env.VERSION+" "+hits+"/"+total+
-      " warm HTML HITs. Verified public asset preconnect on application pages.";
+      " warm HTML HITs with preconnect checks on application pages.";
     console.log(summary);
     appendFileSync(env.GITHUB_STEP_SUMMARY,summary+"\n");
     if(retired)console.log("::warning::Refresh the curated page list. Retired entries "+retired);
