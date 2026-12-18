@@ -12,6 +12,13 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import {createHash} from 'node:crypto';
+          import {execFileSync} from "node:child_process";
+          function fetch(url,{headers}) {
+            const out=execFileSync('curl',['--max-time','15','-sS','-D','-',...Object.entries(headers).flatMap(([k,v])=>['-H',k+': '+v]),url],{maxBuffer:3000000});
+            const off=out.indexOf('\r\n\r\n');
+            const [status,...lines]=out.subarray(0,off).toString().split('\r\n');
+            return new Response(out.subarray(off+4),{status:Number(status.split(' ')[1]),headers:lines.map(l=>[l.slice(0,l.indexOf(':')),l.slice(l.indexOf(':')+1).trim()])});
+          }
           const headers={"User-Agent":"tsilva-Release-Verification/1.0 (+https://github.com/tsilva/.github)"};
           const options={redirect:'manual',signal:AbortSignal.timeout(60000)};
           for (const [prefix, site, sha] of [["assets-reshoot","reshoot","d6c5680ee1915dcd409dee5c8b65dc713b6319abb8ba121752c3cb99cfe742cb"],["games.scummweb","scummweb","ea495c10ebd3c9188d82e22c935078984cb926b3684ed2ff29bc760fa8bc12f0"],["assets-yomiru","yomiru","41c67bb0aba6e75942499eb8ad1804edb621b9371883448b6ba233bdcade07e7"],["assets-riftburn","riftburn","242f55929f0584a8ae31fe5b5dcde5be32d95f373c16802908a6d81e7503b9ae"],["assets-llame","llame","aa0db51aaad722e0c1898a876da70b9afe39089efe1eae2da1d32a8a1e13a172"],["assets-aigrounds","aigrounds","e9ceadb2db6e7b5d478bbce54b332f270373e3318ba5166e31a2f8f488161789"],["assets-modelarchviz","modelarchviz","e04551dec7aae1f6363adad6f8514d4f73f154deaa8208d65e8c8f0e35bec11f"],["curriculum-vitae-r2","www","23a56bf003b6ed205384ff8e38e99a17b2a8876ef5a0f026ccc575faea129b16"]]) {
