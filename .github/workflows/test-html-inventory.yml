@@ -30,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: 35fce0b8cd986a1cf5e734aacea5e0e33a3888fa
           persist-credentials: false
           sparse-checkout: .github/actions
       - name: Check public inventory
@@ -48,18 +49,18 @@ jobs:
           import {browserCheck} from "./edge.mjs";
           import sites from "./cache-sites.json" with {type:"json"};
           import {warmPages} from "./warm-pages.mjs";
-          import {withReader} from "./warm-reader.mjs";
+          import {readDocument} from "./warm-pages.mjs";
           const start=Date.now(),site=sites[process.env.SITE];
           const counts={};
-          const result=await browserCheck((_,__,browser)=>withReader(browser,site,read=>
+          const result=await browserCheck((_,__,browser)=>
             warmPages(site,process.env.VERSION,async (url,signal)=>{
               try {
-                const res=await read(url,signal);
+                const res=await readDocument(browser,site,url,signal);
                 const code=res.headers["cf-cache-status"];
                 counts[code]=(counts[code]||0)+1;
                 return res;
               } catch(e) {console.log("Failed",url,e.message);throw e}
-            })));
+            }));
           console.log("Warm result",site.host,result.hits,result.total,counts,Date.now()-start);
           assert.deepEqual(result.failures,[]);
           JS
