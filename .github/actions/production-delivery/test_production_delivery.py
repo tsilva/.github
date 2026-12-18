@@ -890,10 +890,46 @@ class SharedBoundaryTests(unittest.TestCase):
             d.main()
         context.assert_not_called()
 
-    def test_mapping_has_nineteen_separate_fixed_sources_and_destinations(self):
-        self.assertEqual(len(self.apps), 19)
-        self.assertEqual(len({v["infisicalProjectId"] for v in self.apps.values()}), 19)
-        self.assertEqual(len({v["vercelProjectId"] for v in self.apps.values()}), 19)
+    def test_dontflinch_public_config_only(self):
+        app = self.apps["1501986294"]
+        self.assertTrue(app["syncOnly"])
+        self.assertEqual(app["repository"], "tsilva/dontflinch")
+        self.assertEqual(app["infisicalProjectId"], "586b672b-fe39-41ed-a274-ffe11b8fa422")
+        self.assertEqual(app["productionDomains"], ["dontflinch.tsilva.eu"])
+        self.assertEqual(app["secretNames"], ["PUBLIC_GA_MEASUREMENT_ID", "PUBLIC_SENTRY_DSN"])
+        self.assertEqual(app["configNames"], app["secretNames"])
+        self.assertNotIn("buildOnlySecretNames", app)
+        values = {app["secretNames"][0]: "G-" + "X" * 10,
+                  app["secretNames"][1]: "https://" + "a" * 32 + "@o1.ingest.us.sentry.io/123"}
+        owner = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR_ID": "26742",
+                 "GITHUB_TRIGGERING_ACTOR": "tsilva"}
+        with patch.dict(os.environ, owner), patch.object(d, "request") as network:
+            self.assertTrue(d.allowed_event(app))
+            for key, wrong in zip(owner, ["workflow_run", "1", "other"]):
+                with patch.dict(os.environ, {key: wrong}), self.assertRaises(d.DeliveryError):
+                    d.dontflinch_access(app, values)
+            for key in ["infisicalProjectId", "vercelTeamId", "vercelProjectId", "configNames", "syncOnly"]:
+                with self.assertRaises(d.DeliveryError):
+                    d.dontflinch_access(app | {key: []}, values)
+            for key in list(values) + ["PRIVATE_KEY"]:
+                with self.assertRaises(d.DeliveryError):
+                    d.dontflinch_access(app, values | {key: "invalid"})
+            network.assert_not_called()
+
+    def test_dontflinch_project_must_be_disconnected(self):
+        app = self.apps["1501986294"]
+        project = dict(id=app["vercelProjectId"], name="dontflinch", accountId=app["vercelTeamId"])
+        with patch.object(d, "vercel_request", return_value=project):
+            d.verify_vercel(app)
+        for key in ["id", "accountId", "name", "link"]:
+            with patch.object(d, "vercel_request", return_value=project | {key: "other"}):
+                with self.assertRaises(d.DeliveryError):
+                    d.verify_vercel(app)
+
+    def test_mapping_has_twenty_separate_fixed_sources_and_destinations(self):
+        self.assertEqual(len(self.apps), 20)
+        self.assertEqual(len({v["infisicalProjectId"] for v in self.apps.values()}), 20)
+        self.assertEqual(len({v["vercelProjectId"] for v in self.apps.values()}), 20)
         self.assertFalse({"GITHUB_PRODUCTION_DISPATCH_TOKEN", "INFISICAL_WEBHOOK_SIGNING_KEYS"} & set(self.config["secretNames"]))
         for key, app in self.apps.items():
             self.assertEqual(key, str(app["githubRepositoryId"]))

@@ -569,3 +569,14 @@ ScummWEB stages without promotion through the main caller's `stage_prebuilt`
 input. Riftburn requires owner dispatch. Yomiru requires the exact release
 SHA for any operation beyond synchronization. A verified live release follows
 the verification path without another deployment.
+
+## Don't Flinch static build
+
+The owner dispatches the caller on main with the shared job in sync-only mode.
+The dedicated Infisical project supplies only `PUBLIC_GA_MEASUREMENT_ID` and
+`PUBLIC_SENTRY_DSN` from the root of Production. Both are public Config. The
+trusted job exchanges GitHub OIDC for project-specific Vercel Config access
+with audience `https://vercel.com/dontflinch-config`. Bind the provider policy
+to the exact shared workflow revision, caller, owner, branch and environment.
+The pinned Vercel project stays disconnected from Git. Its separate deployment
+policy cannot grant configuration writes.
