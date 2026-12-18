@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {setTimeout as wait} from "node:timers/promises";
 import {pathToFileURL} from "node:url";
 import {readFile} from "node:fs/promises";
+import {verifyDelivery,retryRequest} from "../publish-r2-assets/delivery.mjs";
+import {withObserver} from "../publish-r2-assets/observer.mjs";
+import {verifyHeaders} from "../publish-r2-assets/assets.mjs";
 import {assetType} from "./worker.mjs";
-import {destination} from "./monitor.mjs";
+import {allowed} from "./browser.mjs";
 import {readPublic} from "./monitor-client.mjs";
 import {origin,site,sha} from "./assets.mjs";
 
-async function get(read,url,check) {
+async function retry(url,check) {
   for(let n=0;;n++){
     try {
-      const r=await read(url);
-      assert.equal(r.status,200,url);
-      return await check(r);
+      return await check();
     } catch(e) {if(n===4)throw new Error("Cannot verify "+url,{cause:e});await wait(800*(n+1))}
   }
 }
@@ -25,43 +27,70 @@ async function each(items,fn){
     }
   }));
 }
-export async function checkAsset(r,url,expected) {
-  assert(destination(url,"public") && url.startsWith(origin+"/"));
-  const type=assetType(new URL(url).pathname);
-  assert.equal(r.headers.get("access-control-allow-origin"),site);
-  assert.equal(r.headers.get("content-type")?.split(";")[0],type.type);
-  assert.equal(r.headers.get("cache-control"),"public, max-age=31536000, immutable");
-  const data=Buffer.from(await r.arrayBuffer());
-  assert(data.length);
-  if(type.digest)assert.equal(sha(data),type.digest);
-  if(expected){
-    assert.equal(type.type,expected.type);
-    assert.equal(data.length,expected.size);
-    assert.equal(sha(data),expected.sha256);
-  } else assert.equal(r.headers.get("cf-cache-status"),"HIT",url);
+function publicAsset(url) {
+  assert(allowed(url) && url.startsWith(origin+"/"));
+  const {type,digest}=assetType(new URL(url).pathname);
+  return {url,contentType:type,digest};
 }
 
-export async function checkManifest(read,release,bytes,digest) {
+export async function checkManifest(request,release,bytes,digest,observe=withObserver) {
   assert.equal(sha(bytes),digest);
   const manifest=JSON.parse(bytes);
   assert.equal(manifest.release,release);
   assert(manifest.files.length>0 && manifest.files.length<=512);
-  await each(manifest.files,async file=>{
-    const url=origin+"/"+file.key;
-    assert(destination(url,"public"));
-    await get(read,url,r=>checkAsset(r,url,file));
+  const assets=manifest.files.map(({key,size,type,sha256})=>{
+    const asset=publicAsset(origin+"/"+key);
+    assert.equal(asset.contentType,type);
+    assert(Number.isSafeInteger(size) && size>0 && size<=16*1024*1024);
+    assert.match(sha256,/^[a-f0-9]{64}$/);
+    if(asset.digest)assert.equal(sha256,asset.digest);
+    return {...asset,key,size,sha256};
   });
-  console.log("Verified",manifest.files.length,"objects for",release);
+  const read=(url,options)=>retryRequest(request,url,options);
+  const challenged=await observe({site,cdn:origin},observer=>verifyDelivery(assets,read,observer,site));
+  console.log("Verified",assets.length,"objects for",release,"including",challenged,"browser checks");
+}
+
+// The live page graph has no manifest sizes. Check its cache hits and ROM
+// digests directly, using the isolated page reader only for a confirmed challenge.
+export async function checkLiveAsset(url,read,request=fetch) {
+  const asset=publicAsset(url);
+  const options={headers:{Origin:site},redirect:"error",signal:AbortSignal.timeout(18000)};
+  let response=await request(url,options);
+  if(response.status===403 && response.headers.get("cf-mitigated")==="challenge") {
+    await response.body?.cancel();
+    response=await read(url);
+  }
+  try {
+    verifyHeaders(asset,response,{site});
+    assert.equal(response.headers.get("cf-cache-status"),"HIT",url);
+    const hash=createHash("sha256");
+    let size=0;
+    for await(const chunk of response.body) {
+      size+=chunk.length;
+      assert(size<=16*1024*1024);
+      hash.update(chunk);
+    }
+    assert(size>0);
+    if(asset.digest)assert.equal(hash.digest("hex"),asset.digest);
+  } finally {
+    await response.body?.cancel().catch(()=>{});
+  }
 }
 
 export async function checkPages(read,release) {
   assert.match(release,/^gha-[1-9]\d*-[1-9]\d*$/);
-  const routes=await get(read,site+"/sitemap.xml",async r=>[...(await r.text()).matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]));
+  const get=(url,check)=>retry(url,async()=>{
+    const r=await read(url);
+    assert.equal(r.status,200,url);
+    return check(r);
+  });
+  const routes=await get(site+"/sitemap.xml",async r=>[...(await r.text()).matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]));
   assert(routes.includes(site+"/") && routes.length>=46 && routes.length<=200 && new Set(routes).size===routes.length);
   const assets=new Set(), graphs=new Set(), roms=new Set();
   await each(routes,async url=>{
     assert.match(url,/^https:\/\/nesvibes\.tsilva\.eu\/(?:play\/[a-z0-9-]+)?$/);
-    const html=await get(read,url,async r=>{
+    const html=await get(url,async r=>{
       const body=await r.text();
       assert(body.includes('data-dpl-id="'+release+'"'),url);
       assert.equal(r.headers.get("cf-cache-status"),"HIT",url);
@@ -82,7 +111,7 @@ export async function checkPages(read,release) {
   });
   assert.equal(graphs.size,1);
   assert.equal(roms.size,routes.length-1);
-  await each(assets,url=>get(read,url,r=>checkAsset(r,url)));
+  await each(assets,url=>retry(url,()=>checkLiveAsset(url,read,address=>read(address))));
   console.log(release,routes.length,"cached pages,",assets.size,"cached assets,",roms.size,"verified games");
 }
 export function verify(release) {
@@ -92,6 +121,6 @@ if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
   const [release,path,digest]=process.argv.slice(2);
   if(path){
     const bytes=await readFile(path);
-    await checkManifest(readPublic,release,bytes,digest);
+    await checkManifest(address=>readPublic(address),release,bytes,digest);
   } else await verify(release);
 }

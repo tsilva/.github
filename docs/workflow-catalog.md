@@ -65,7 +65,7 @@ cache-only dispatch. Exclude both triggers from delivery, synchronization
 and purge jobs. Use the run title `Audit public HTML cache` to distinguish
 these checks from a release. Keep Lighthouse independent of these checks.
 
-NESVibes pins `nesvibes.yml`, `cache-contract.yml`, the NESVibes action and
+NESVibes pins `nesvibes.yml`, `nesvibes-cache.yml` and
 `refresh-public-pages.yml` together. Register the normalized caller digest
 and review the exact broker, cache reader and hostname purge revisions.
 Deploy `.github/actions/nesvibes/worker.mjs` with `REVISION` set to that
@@ -73,6 +73,13 @@ commit and only the `SITE_ASSETS` R2 binding for `nesvibes-site-assets`.
 The uploader accepts a Production OIDC token for the registered caller.
 Use GET and HEAD CORS for `https://nesvibes.tsilva.eu` on the asset domain.
 The prebuilt job packages the post-Sentry module graph and individual ROMs.
+Install the standalone `monitor.mjs` as `nesvibes-edge-monitor` with its
+single `__REVIEWED_SHA__` replaced by the same full commit. Keep the monitor
+on its workers.dev hostname with no bindings or site routes. It accepts
+only the reviewed GitHub identities and requests fixed public paths without
+forwarding credentials. Verify cache hits and synthetic bypasses in preview.
+The shared R2 verifier checks every observed object against the sealed
+manifest. Challenges, redirects, cookies and integrity failures block delivery.
 Verify immutable bytes before promotion and check all published pages
 against the release marker after the hostname purge. A stage-only run
 uploads and verifies assets without promoting or invalidating the site.

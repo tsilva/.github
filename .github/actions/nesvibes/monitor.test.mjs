@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {site,origin,sha} from "./assets.mjs";
 import {audience,destination,observe,serve} from "./monitor.mjs";
 const allowed=url=>destination(url,"public");
-import {checkManifest,checkAsset} from "./verify.mjs";
+import {checkManifest,checkLiveAsset} from "./verify.mjs";
 
 const data=Buffer.from([0,255,1,128]);
 const key="site-assets/"+sha(data)+"/roms/licensed/nes/library/demo/game.nes";
@@ -25,12 +25,6 @@ test("confine anonymous reads to canonical public documents and registered asset
 test("reject challenges, cookies, redirects, stale responses and incorrect bytes",async()=>{
   for(const change of [{status:302},{status:403},{headers:{"cf-mitigated":"challenge"}},{headers:{"set-cookie":"sample=x"}}])
     assert.equal((await observe(destination(url,"public"),async()=>new Response(data,change))).status,502);
-  for(const change of [{"access-control-allow-origin":"*"},{"content-type":"text/plain"},
-    {"cache-control":"no-store"},{"cf-cache-status":"MISS"}])
-    await assert.rejects(checkAsset(new Response(data,{headers:{...headers,...change}}),url));
-  await assert.rejects(checkAsset(new Response("oops",{headers}),url));
-  await assert.rejects(checkAsset(new Response(data,{headers}),url,{...file,sha256:sha("oops")}));
-  await checkAsset(response(),url);
   const read=async()=>response();
   await checkManifest(read,release,manifest,sha(manifest));
   await assert.rejects(checkManifest(read,release,manifest,sha("other")));
@@ -119,7 +113,7 @@ test("the client preserves the independent edge metadata and uses fixed probes",
     variants.push(variant);
     return observe(destination(url,variant),response);
   });
-  await checkAsset(await readPublic(url),url);
+  await checkLiveAsset(url,assert.fail,addr=>readPublic(addr));
   for(const [suffix,extra] of [["?cache_probe=1",{}],["",{authorization:"Bearer cache-probe"}],["",{cookie:"cache_probe=1"}],
     ["",{range:"bytes=0-242"}],["",{"Sec-Purpose":"prefetch"}]]){
     const row=await readCache(site+"/"+suffix,extra);
