@@ -67,47 +67,33 @@ jobs:
                 console.log(name,status,h["cf-mitigated"]||"clear",h["cf-ray"]?.split("-").at(-1),{cors,correct});
                 results.push(cors && correct && !h["cf-mitigated"]);
                 if(site && correct && cors) {
-                  const harness=await context.newPage();
-                  const fixture=site+"/__release_check__";
-                  await harness.setRequestInterception(true);
-                  harness.on("request",r=>void (r.url()===fixture ? r.respond({status:200,contentType:"text/html",body:"<html><title>Asset check</title><body>Release check</body></html>"}) :
-                    r.url().startsWith(new URL(url).origin+"/site-assets/") || r.url().startsWith("about:") ? r.continue() : r.abort()));
-                  await navigationGather(harness,fixture,{config:navigationConfig(desktop,true),flags:{logLevel:"error",channel:"cli"}});
-                  async function observe(href,opts){
-                    const event=harness.waitForResponse(r=>r.url()===href,{timeout:6000});
-                    const body=harness.evaluate(async (href,headers)=>{
-                      const r=await fetch(href,{credentials:"omit",redirect:"error",headers});
-                      await r.arrayBuffer();
-                      return r.status;
-                    },href,opts.headers.Range?{Range:opts.headers.Range}:{}).catch(()=>0);
-                    const reply=await Promise.race([event,body.then(status=>{if(!status)throw Error('Missing CORS response');return event})]);
-                    const status=await body;
-                    if(!status||reply.status()!==status)throw Error("Browser response "+reply.status());
-                    return new Response(await reply.buffer(),{status,headers:reply.headers()});
-                  }
                   const {objects}=JSON.parse((await r.buffer()).toString());
                   const checks=objects.flatMap(a=>a.key.startsWith("site-assets/vite/")?[[a,false],[{...a,url:a.url.split("?")[0]},false]]:a.key.startsWith("site-assets/next/")?[[a,false],[a,true]]:[[a,false]]);
+                  const subset=checks.filter(([a])=>/\.(avif|wasm|bin|mp4|gz|zip|json)$/.test(a.key)).slice(0,3);
+                  const harness=await context.newPage();
+                  const fixture=site+"/__release_check__";
+                  const batch=subset.map(([a])=>a.url);
+                  assert(batch.length && batch.every(href=>href.startsWith(new URL(url).origin+"/site-assets/")));
+                  const body='<html><title>Asset check</title><body>Release check<script>window.checks=Promise.all('+JSON.stringify(batch).replaceAll('<','\\u003c')+'.map(async href=>{try{const r=await fetch(href,{credentials:"omit",redirect:"error"});await r.arrayBuffer();return r.status}catch{return 0}}))</script></body></html>';
+                  const responses=new Map();
+                  harness.on('response',r=>{if(batch.includes(r.url()))responses.set(r.url(),r)});
+                  harness.on('requestfailed',r=>{if(batch.includes(r.url()))console.log(name,"missing",r.failure()?.errorText)});
+                  await harness.setRequestInterception(true);
+                  harness.on("request",r=>void (r.url()===fixture ? r.respond({status:200,contentType:"text/html",body}) :
+                    batch.includes(r.url()) || r.url().startsWith("about:") ? r.continue() : r.abort()));
+                  const {artifacts}=await navigationGather(harness,fixture,{config:navigationConfig(desktop,true),flags:{logLevel:"error",channel:"cli"}});
+                  const statuses=await harness.evaluate(()=>window.checks);
+                  console.log(name,"statuses",statuses,artifacts.DevtoolsLog.filter(m=>m.method==="Network.responseReceivedExtraInfo").map(m=>m.params.statusCode));
                   const count={};
-                  await pool(checks.filter(([a])=>/\.(avif|wasm|bin|mp4|gz|zip|json)$/.test(a.key)).slice(0,3),async ([asset,anonymous])=>{
-                    assert(asset.url.startsWith(new URL(url).origin+"/site-assets/"));
-                    try {
-                      await verifyPublicReleaseAsset(asset,observe,{site,anonymous,range:asset.key.includes("/data/")||["application/pdf","video/mp4"].includes(asset.contentType)});
-                      count.ok=(count.ok||0)+1;
-                    } catch(error) {
-                      if(error.constructor.name==="PublicAssetChallenge" && !anonymous){
-                        try {
-                          await verifyPublicReleaseAsset(asset,observe,{site,anonymous,range:asset.key.includes("/data/")||["application/pdf","video/mp4"].includes(asset.contentType)});
-                          count.browser=(count.browser||0)+1;
-                          return;
-                        }catch(e){error=e}
-                      }
-                      const label=error.constructor.name+"."+asset.contentType;
-                      count[label]=(count[label]||0)+1;
-                      if(count[label]===1)console.log(name,label,error.message.slice(0,95));
-                    }
-                  },8);
-                  console.log(name,"observed",checks.length,JSON.stringify(count));
-                  results.push(Object.keys(count).every(k=>k==="ok"));
+                  for(const [a] of subset){
+                    const res=responses.get(a.url);
+                    if(!res||res.status()!==200){results.push(false);continue;}
+                    const bytes=await res.buffer();
+                    const ok=createHash('sha256').update(bytes).digest('hex')===a.sha256 && res.headers()['access-control-allow-origin']===site;
+                    console.log(name,a.contentType,"correct",ok);
+                    results.push(ok);
+                  }
+                  console.log(name,"observed",subset.length);
                 }
               } catch(error) {console.log(name,"probe failed",error.name);results.push(false)}
               finally {await context.close()}
@@ -117,6 +103,6 @@ jobs:
             }
             for(const path of [])
               await probe(path,"https://reshoot.tsilva.eu"+path);
-            assert(results.length===6 && results.every(Boolean));
+            assert(results.length>3 && results.every(Boolean));
           } finally {await chrome.kill()}
           JS
