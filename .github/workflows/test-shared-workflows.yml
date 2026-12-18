@@ -57,13 +57,18 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import {browserCheck,inspectHTML} from "./edge.mjs";
-          import {readDocument,checkHint} from "./warm-pages.mjs";
+          import {readDocument,checkHint,warmPages} from "./warm-pages.mjs";
           import sites from "./cache-sites.json" with {type:"json"};
           await browserCheck(async (read,session,browser)=>{
             for(const [name,site] of Object.entries(sites)){
               const home=await readDocument(browser,site,"https://"+site.host+"/",AbortSignal.timeout(10000));
               console.log(site.host,home.status,home.headers["cf-cache-status"]);
-              inspectHTML(home);
+              const {release}=inspectHTML(home);
+              if(name==="aigrounds"){
+                const result=await warmPages(site,release,(url,signal)=>readDocument(browser,site,url,signal));
+                console.log("Catalog results",JSON.stringify(result));
+                if(result.failures.length)throw Error("Incomplete catalog");
+              }
               checkHint(site,home.headers.link);
             }
           });

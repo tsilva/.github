@@ -40,52 +40,50 @@ async function collect({endpoint,id,url,limit}){
   assert(context,"Missing isolated browser context");
   // The parent closes the context before terminating this worker. Detaching
   // this session first could inadvertently resume a paused request.
-  {
-    const {navigationGather}=await import(local.resolve("lighthouse/core/gather/navigation-runner.js"));
-    const {default:desktop}=await import(local.resolve("lighthouse/core/config/desktop-config.js"));
-    const page=await context.newPage();
-    await page.setBypassServiceWorker(true);
-    await page.setCacheEnabled(false);
-    const network=await page.createCDPSession();
-    const {frameTree}=await network.send("Page.getFrameTree");
-    let sent=false;
-    let restarted=false;
-    await network.send("Network.enable");
-    network.on("Network.requestWillBeSent",event=>{
-      const r=event.redirectResponse;
-      if(!r)return;
-      const internal=r.status===307 && r.statusText==="Internal Redirect" && !r.remoteIPAddress;
-      // Chromium can restart the exact same navigation for client hints.
-      // No response from a remote server may reopen the request gate.
-      if(internal && r.url===url && event.request.url===url && sent && !restarted &&
-        event.frameId===frameTree.frame.id && event.type==="Document"){
-        restarted=true;
-        sent=false;
+  const {navigationGather}=await import(local.resolve("lighthouse/core/gather/navigation-runner.js"));
+  const {default:desktop}=await import(local.resolve("lighthouse/core/config/desktop-config.js"));
+  const page=await context.newPage();
+  await page.setBypassServiceWorker(true);
+  await page.setCacheEnabled(false);
+  const network=await page.createCDPSession();
+  const {frameTree}=await network.send("Page.getFrameTree");
+  let sent=false;
+  let restarted=false;
+  await network.send("Network.enable");
+  network.on("Network.requestWillBeSent",event=>{
+    const r=event.redirectResponse;
+    if(!r)return;
+    const internal=r.status===307 && r.statusText==="Internal Redirect" && !r.remoteIPAddress;
+    // Chromium can restart the exact same navigation for client hints.
+    // No response from a remote server may reopen the request gate.
+    if(internal && r.url===url && event.request.url===url && sent && !restarted &&
+      event.frameId===frameTree.frame.id && event.type==="Document"){
+      restarted=true;
+      sent=false;
+    }
+  });
+  const received=new Promise((resolve,reject)=>{
+    network.on("Fetch.requestPaused",event=>{
+      const {requestId,request,resourceType,frameId,redirectedRequestId}=event;
+      const document=resourceType==="Document" && frameId===frameTree.frame.id &&
+        request.method==="GET" && request.url===url && !redirectedRequestId;
+      if(document && sent && event.responseStatusCode){
+        // Keep the response paused until the owning context closes.
+        // Chromium never receives a body to render or a redirect to follow.
+        resolve(readResponse(network,event,limit));
+        return;
       }
+      const allow=document && !sent && !event.responseStatusCode && !event.responseErrorReason;
+      if(allow)sent=true;
+      const action=allow ? network.send("Fetch.continueRequest",{requestId,interceptResponse:true})
+        : network.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
+      void action.catch(reject);
     });
-    const received=new Promise((resolve,reject)=>{
-      network.on("Fetch.requestPaused",event=>{
-        const {requestId,request,resourceType,frameId,redirectedRequestId}=event;
-        const document=resourceType==="Document" && frameId===frameTree.frame.id &&
-          request.method==="GET" && request.url===url && !redirectedRequestId;
-        if(document && sent && event.responseStatusCode){
-          // Keep the response paused until the owning context closes.
-          // Chromium never receives a body to render or a redirect to follow.
-          resolve(readResponse(network,event,limit));
-          return;
-        }
-        const allow=document && !sent && !event.responseStatusCode && !event.responseErrorReason;
-        if(allow)sent=true;
-        const action=allow ? network.send("Fetch.continueRequest",{requestId,interceptResponse:true})
-          : network.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
-        void action.catch(reject);
-      });
-    });
-    await network.send("Fetch.enable",{patterns:[{urlPattern:"*",requestStage:"Request"}]});
-    const config=navigationConfig(desktop,true);
-    const navigation=navigationGather(page,url,{config,flags:{logLevel:"error",channel:"cli"}});
-    return await Promise.race([received,navigation.then(()=>{throw Error("Missing public response")})]);
-  }
+  });
+  await network.send("Fetch.enable",{patterns:[{urlPattern:"*",requestStage:"Request"}]});
+  const config=navigationConfig(desktop,true);
+  const navigation=navigationGather(page,url,{config,flags:{logLevel:"error",channel:"cli"}});
+  return await Promise.race([received,navigation.then(()=>{throw Error("Missing public response")})]);
 }
 
 async function readResponse(network,event,limit){

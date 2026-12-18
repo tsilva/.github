@@ -83,7 +83,8 @@ async function warmPage(site,path,expected,read,signal) {
 // issuing any follow-up traffic, since a newer deployment can overtake us.
 export async function warmPages(site,expected,read) {
   assert(Object.values(sites).includes(site) && /^gha-[1-9]\d*-[1-9]\d*$/.test(expected));
-  const deadline=AbortSignal.timeout(90000);
+  // Allow a cold catalog two browser observations per page within the four-minute job.
+  const deadline=AbortSignal.timeout(180000);
   const get=url=>read(url,AbortSignal.any([deadline,AbortSignal.timeout(10000)]));
   const base="https://"+site.host;
   let home;
