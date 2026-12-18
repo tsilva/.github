@@ -107,6 +107,9 @@
     ],
     "ttl": 86400,
     "framework": "static",
+    "samples": [
+      "/syzygy/game-boy"
+    ],
     "config": "vercel.json",
     "prefix": "https://assets-demolab.tsilva.eu",
     "purge": "tsilva/.github/.github/workflows/refresh-demolab.yml@same-revision"

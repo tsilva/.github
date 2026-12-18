@@ -7,9 +7,9 @@ import {registered} from "./edge.mjs";
 
 // Match the complete ordered policy. A partial rollout must not authorize
 // promotion, even when the public hostname currently under test works.
-// Deploy the hostname purgers before expanding eligibility in the shared zone.
+// Install matching verifier pins before enabling browser prefetch in the zone.
 // The daily audit always requires the expanded rule.
-const previousPages = "14d4799007bb933ffb0d783baad212a36428d658b9c75402ca69a7346d8258fa";
+const previousPages = "89ae118881b8f0b6fdd108c43712634e74999021aebe41ca9b2c3e8071260109";
 const byOrigin = {cache:true, edge:"bypass_by_default"};
 const requestSettings = [
   {...byOrigin, browser:"respect_origin"}, // Public versioned assets

@@ -79,6 +79,14 @@ of the public exceptions. A version parameter alone must never re-enable
 a private page. The response rules retain the ScummWEB edge lifetime and
 prevent storage of failed Next.js asset reads on the reviewed hosts.
 
+Allow anonymous GETs with `Sec-Purpose: prefetch` to reuse eligible HTML.
+On nested pages accept `Purpose: prefetch` only alongside that browser header.
+Keep the existing cookie, authorization, query, range, Origin and Next.js
+data exclusions. Cloudflare Speed Brain can refuse a cold prefetch with
+HTTP 503 without contacting the origin. After a normal request warms a
+sample page, require a prefetch HIT for the promoted release. Rewarm on a
+refusal in case the edge changed. Repeated refusals fail verification.
+
 Before a coordinated change, save both ordered policies, verify the current
 release on every route and check for active deliveries. Prepare and test
 the updated pins first. Establish replacement matches before removing
@@ -280,9 +288,11 @@ exact purge workflow revision in the OIDC trust.
 After promotion, purge only `demolab.tsilva.eu` to cover the homepage and
 all current or removed demo pages. The R2 hostname stays warm. DemoLab
 checks the published catalog against the live pages after each release.
-Other callers accept the previous anonymous page expression during rollout
-because only DemoLab eligibility changes. Update their pins first. Keep direct download links working and verify archive checksums,
-media ranges and filenames on the public CDN.
+During rollout the promotion preflight accepts the exact previous page rule.
+Update all caller pins before activation. Run the daily audit on each site
+to require the new rule and check prefetches on sites with sample routes.
+Keep direct download links working and verify archive checksums, media ranges
+and filenames on the public CDN.
 
 On the shared homepage rule compare the excluded header names using
 `lower(http.request.headers.names[*])[*]`. Deploy compatibility pins before
