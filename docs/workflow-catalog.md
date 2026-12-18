@@ -73,6 +73,9 @@ commit and only the `SITE_ASSETS` R2 binding for `nesvibes-site-assets`.
 The uploader accepts a Production OIDC token for the registered caller.
 Use GET and HEAD CORS for `https://nesvibes.tsilva.eu` on the asset domain.
 The prebuilt job packages the post-Sentry module graph and individual ROMs.
+Check each public object against the sealed manifest. Only a confirmed
+Cloudflare challenge can send a request to the shared R2 browser observer.
+Both checks require exact CORS, immutable caching, matching bytes and no cookies.
 Verify immutable bytes before promotion and check all published pages
 against the release marker after the hostname purge. A stage-only run
 uploads and verifies assets without promoting or invalidating the site.
