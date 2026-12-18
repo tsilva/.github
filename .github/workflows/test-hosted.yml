@@ -1,0 +1,64 @@
+name: Hosted public checks
+on:
+  push:
+    branches: [codex/hosted-verification-20261218]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/release-audit/browser
+      - name: Test release browser on fixed HTTPS destinations
+        working-directory: .github/actions/release-audit/browser
+        run: |
+          set -euo pipefail
+          corepack enable
+          corepack prepare pnpm@10.27.0 --activate
+          pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createRequire} from 'node:module';
+          import {createHash} from 'node:crypto';
+          const deps=createRequire(createRequire(import.meta.url).resolve("lighthouse"));
+          const {launch}=await import(deps.resolve("chrome-launcher"));
+          const {connect}=await import(deps.resolve("puppeteer-core"));
+          const chrome=await launch({chromePath:'/usr/bin/google-chrome',chromeFlags:["--headless","--no-sandbox","--disable-dev-shm-usage"]});
+          try {
+            const browser=await connect({browserURL:"http://localhost:"+chrome.port,defaultViewport:null});
+            const results=[];
+            async function probe(name,url,site,sha) {
+              const context=await browser.createBrowserContext();
+              try {
+                const page=await context.newPage();
+                await page.setCacheEnabled(false);
+                await page.setJavaScriptEnabled(false);
+                if(site)await page.setExtraHTTPHeaders({Origin:site});
+                await page.setRequestInterception(true);
+                page.on("request",r=>void (r.url()===url && !r.redirectChain().length ? r.continue() : r.abort()));
+                const reply=page.waitForResponse(r=>r.url()===url,{timeout:15000});
+                const nav=page.goto(url,{waitUntil:"domcontentloaded",timeout:15000}).catch(()=>null);
+                const r=await reply;
+                const status=r.status(), h=r.headers();
+                console.log(name,status,h["cf-mitigated"]||"clear",h["cf-ray"]?.split("-").at(-1));
+                await nav;
+                if(site)results.push(!h["cf-mitigated"] && status===200 && h['access-control-allow-origin']===site && createHash('sha256').update(await r.buffer()).digest("hex")===sha);
+                else results.push(!h["cf-mitigated"] && status===302 && h.location?.startsWith("https://vercel.com/sso-api?") && h["cache-control"].includes("no-store"));
+              } finally {await context.close()}
+            }
+            for(const [prefix,name,digest] of [["assets-reshoot","reshoot","d6c5680ee1915dcd409dee5c8b65dc713b6319abb8ba121752c3cb99cfe742cb"],["games.scummweb","scummweb","ea495c10ebd3c9188d82e22c935078984cb926b3684ed2ff29bc760fa8bc12f0"],["assets-yomiru","yomiru","41c67bb0aba6e75942499eb8ad1804edb621b9371883448b6ba233bdcade07e7"],["assets-riftburn","riftburn","242f55929f0584a8ae31fe5b5dcde5be32d95f373c16802908a6d81e7503b9ae"],["assets-llame","llame","aa0db51aaad722e0c1898a876da70b9afe39089efe1eae2da1d32a8a1e13a172"],["assets-aigrounds","aigrounds","e9ceadb2db6e7b5d478bbce54b332f270373e3318ba5166e31a2f8f488161789"],["assets-modelarchviz","modelarchviz","e04551dec7aae1f6363adad6f8514d4f73f154deaa8208d65e8c8f0e35bec11f"],["curriculum-vitae-r2","www","23a56bf003b6ed205384ff8e38e99a17b2a8876ef5a0f026ccc575faea129b16"]]) {
+              await probe(name,"https://"+prefix+".tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest,"https://"+name+".tsilva.eu",digest);
+            }
+            for(const path of ["/","/public-home.html","/_next/static/chunks/0cz1d0mv5g_q7.js?dpl=gha-50146993417-1","/_next/static/media/d902bc2bfdd0a4cb-s.p.1g73gv09-xcb6.woff2?dpl=gha-50146993417-1"])
+              await probe(path,"https://reshoot.tsilva.eu"+path);
+            assert(results.length===12 && results.every(Boolean));
+          } finally {await chrome.kill()}
+          JS
