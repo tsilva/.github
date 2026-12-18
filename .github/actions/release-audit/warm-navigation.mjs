@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {Worker,isMainThread,parentPort,workerData} from "node:worker_threads";
 import {createRequire} from "node:module";
 import {navigationConfig} from "./verify/pages.mjs";
 
@@ -9,10 +10,36 @@ const local=createRequire(new URL("browser/package.json",import.meta.url));
 export async function navigate(browser,url,signal,limit) {
   signal.throwIfAborted();
   const context=await browser.createBrowserContext();
-  const close=()=>context.close().catch(()=>{});
-  signal.addEventListener("abort",close,{once:true});
+  // Keep the collector's timers inside the same short-lived worker model
+  // as the release check. Always dispose of the isolated context.
+  let worker;
+  let abort;
   try {
     signal.throwIfAborted();
+    worker=new Worker(new URL(import.meta.url),{execArgv:[],workerData:{
+      endpoint:browser.wsEndpoint(),id:context.id,url,limit
+    }});
+    return await new Promise((resolve,reject)=>{
+      abort=()=>reject(signal.reason);
+      signal.addEventListener("abort",abort,{once:true});
+      worker.once("error",reject);
+      worker.once("exit",()=>reject(Error("Incomplete release navigation")));
+      worker.once("message",resolve);
+    });
+  } finally {
+    if(abort)signal.removeEventListener("abort",abort);
+    await worker?.terminate();
+    await context.close();
+  }
+}
+
+async function collect({endpoint,id,url,limit}){
+  const locked=createRequire(local.resolve("lighthouse"));
+  const {connect}=await import(locked.resolve("puppeteer-core"));
+  const browser=await connect({browserWSEndpoint:endpoint,defaultViewport:null});
+  const context=browser.browserContexts().find(c=>c.id===id);
+  assert(context,"Missing isolated browser context");
+  try {
     const {navigationGather}=await import(local.resolve("lighthouse/core/gather/navigation-runner.js"));
     const {default:desktop}=await import(local.resolve("lighthouse/core/config/desktop-config.js"));
     const page=await context.newPage();
@@ -46,12 +73,12 @@ export async function navigate(browser,url,signal,limit) {
       const action=allow ? page.setJavaScriptEnabled(false).then(()=>
         network.send("Fetch.continueRequest",{requestId}))
         : network.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
-      void action.catch(close);
+      void action.catch(()=>browser.disconnect());
     });
     await network.send("Fetch.enable",{patterns:[{urlPattern:"*",requestStage:"Request"}]});
     network.on("Network.dataReceived",({dataLength})=>{
       size+=dataLength;
-      if(size>limit)void close();
+      if(size>limit)void browser.disconnect();
     });
     const received=page.waitForResponse(res=>res.url()===url &&
       res.request().resourceType()==="document" && res.frame()===page.mainFrame(),{timeout:9500});
@@ -66,7 +93,8 @@ export async function navigate(browser,url,signal,limit) {
     assert(bytes.length<=limit,"Oversized public document");
     return {status:res.status(),headers,body:Buffer.from(bytes).toString()};
   } finally {
-    signal.removeEventListener("abort",close);
-    await close();
+    browser.disconnect();
   }
 }
+
+if(!isMainThread)parentPort.postMessage(await collect(workerData));
