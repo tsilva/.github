@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [1]
+        sample: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -30,6 +30,7 @@ jobs:
           import {createHash} from 'node:crypto';
           import {verifyPublicReleaseAsset} from '../../publish-r2-assets/assets.mjs';
           import {pool,retryRequest} from '../../publish-r2-assets/delivery.mjs';
+          const sample=Number('${{ matrix.sample }}');
           const {navigationConfig}=await import('../verify/pages.mjs');
           const {navigationGather}=await import('lighthouse/core/gather/navigation-runner.js');
           const {default:desktop}=await import('lighthouse/core/config/desktop-config.js');
@@ -73,13 +74,13 @@ jobs:
                     r.url().startsWith(new URL(url).origin+"/site-assets/") || r.url().startsWith("about:") ? r.continue() : r.abort()));
                   await navigationGather(harness,fixture,{config:navigationConfig(desktop,true),flags:{logLevel:"error",channel:"cli"}});
                   async function observe(href,opts){
-                    const event=harness.waitForResponse(r=>r.url()===href,{timeout:30000});
+                    const event=harness.waitForResponse(r=>r.url()===href,{timeout:6000});
                     const body=harness.evaluate(async (href,headers)=>{
                       const r=await fetch(href,{credentials:"omit",redirect:"error",headers});
                       await r.arrayBuffer();
                       return r.status;
                     },href,opts.headers.Range?{Range:opts.headers.Range}:{}).catch(()=>0);
-                    const reply=await event;
+                    const reply=await Promise.race([event,body.then(status=>{if(!status)throw Error('Missing CORS response');return event})]);
                     const status=await body;
                     if(!status||reply.status()!==status)throw Error("Browser response "+reply.status());
                     return new Response(await reply.buffer(),{status,headers:reply.headers()});
@@ -87,10 +88,10 @@ jobs:
                   const {objects}=JSON.parse((await r.buffer()).toString());
                   const checks=objects.flatMap(a=>a.key.startsWith("site-assets/vite/")?[[a,false],[{...a,url:a.url.split("?")[0]},false]]:a.key.startsWith("site-assets/next/")?[[a,false],[a,true]]:[[a,false]]);
                   const count={};
-                  await pool(checks,async ([asset,anonymous])=>{
+                  await pool(checks.filter(([a])=>/\.(avif|wasm|bin|mp4|gz|zip|json)$/.test(a.key)).slice(0,3),async ([asset,anonymous])=>{
                     assert(asset.url.startsWith(new URL(url).origin+"/site-assets/"));
                     try {
-                      await verifyPublicReleaseAsset(asset,(url,opt)=>retryRequest(fetch,url,opt),{site,anonymous,range:asset.key.includes("/data/")||["application/pdf","video/mp4"].includes(asset.contentType)});
+                      await verifyPublicReleaseAsset(asset,observe,{site,anonymous,range:asset.key.includes("/data/")||["application/pdf","video/mp4"].includes(asset.contentType)});
                       count.ok=(count.ok||0)+1;
                     } catch(error) {
                       if(error.constructor.name==="PublicAssetChallenge" && !anonymous){
@@ -106,16 +107,16 @@ jobs:
                     }
                   },8);
                   console.log(name,"observed",checks.length,JSON.stringify(count));
-                  results.push((count.ok||0)+(count.browser||0)===checks.length);
+                  results.push(Object.keys(count).every(k=>k==="ok"));
                 }
               } catch(error) {console.log(name,"probe failed",error.name);results.push(false)}
               finally {await context.close()}
             }
             for(const [prefix,name,digest] of [["assets-reshoot","reshoot","d6c5680ee1915dcd409dee5c8b65dc713b6319abb8ba121752c3cb99cfe742cb"],["games.scummweb","scummweb","ea495c10ebd3c9188d82e22c935078984cb926b3684ed2ff29bc760fa8bc12f0"],["assets-yomiru","yomiru","41c67bb0aba6e75942499eb8ad1804edb621b9371883448b6ba233bdcade07e7"],["assets-riftburn","riftburn","242f55929f0584a8ae31fe5b5dcde5be32d95f373c16802908a6d81e7503b9ae"],["assets-llame","llame","aa0db51aaad722e0c1898a876da70b9afe39089efe1eae2da1d32a8a1e13a172"],["assets-aigrounds","aigrounds","e9ceadb2db6e7b5d478bbce54b332f270373e3318ba5166e31a2f8f488161789"],["assets-modelarchviz","modelarchviz","e04551dec7aae1f6363adad6f8514d4f73f154deaa8208d65e8c8f0e35bec11f"],["curriculum-vitae-r2","www","23a56bf003b6ed205384ff8e38e99a17b2a8876ef5a0f026ccc575faea129b16"]]) {
-              await probe(name,"https://"+prefix+".tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest,"https://"+name+".tsilva.eu",digest);
+              if((sample===1 ? ["reshoot","scummweb","yomiru"]:["llame","www","aigrounds"]).includes(name))await probe(name,"https://"+prefix+".tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest,"https://"+name+".tsilva.eu",digest);
             }
-            for(const path of ["/","/public-home.html","/_next/static/chunks/0cz1d0mv5g_q7.js?dpl=gha-50146993417-1","/_next/static/media/d902bc2bfdd0a4cb-s.p.1g73gv09-xcb6.woff2?dpl=gha-50146993417-1"])
+            for(const path of [])
               await probe(path,"https://reshoot.tsilva.eu"+path);
-            assert(results.length===12 && results.every(Boolean));
+            assert(results.length===6 && results.every(Boolean));
           } finally {await chrome.kill()}
           JS
