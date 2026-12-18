@@ -61,9 +61,15 @@ export async function authorized(token,pin,request,now=Math.floor(Date.now()/100
 }
 
 const fail=status=>new Response(null,{status,headers:{"Cache-Control":"no-store"}});
+const userAgent = "NESVibes-Release-Verification/1.0 (+https://github.com/tsilva/nesvibes)";
 export async function observe(target,request) {
-  const r=await request(target.url,{headers:target.headers,redirect:"manual",signal:AbortSignal.timeout(15000)});
+  const headers={...target.headers,"User-Agent":userAgent};
+  const r=await request(target.url,{headers,redirect:"manual",signal:AbortSignal.timeout(15000)});
   const h=r.headers;
+  if (r.status===403 && h.get("cf-mitigated")==="challenge") {
+    await r.body?.cancel();
+    return new Response(null,{status:502,headers:{"Cache-Control":"no-store","X-Observation-Failure":"challenge"}});
+  }
   if (h.has("cf-mitigated") || h.has("set-cookie") ||
       !(r.status===200 || (r.status===206 && target.headers.Range) ||
         (r.status===503 && h.has("cf-speculation-refused") && target.headers["Sec-Purpose"]))) return fail(502);

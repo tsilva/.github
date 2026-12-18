@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import {audience,destination} from "./monitor.mjs";
+import {PublicAssetChallenge} from "../publish-r2-assets/assets.mjs";
+import {audience,destination,observe} from "./monitor.mjs";
 
 let credential;
 async function token() {
@@ -14,11 +15,19 @@ async function token() {
 }
 
 export async function readPublic(url,variant="public") {
-  assert(destination(url,variant),"Unregistered public observation");
+  const target=destination(url,variant);
+  assert(target,"Unregistered public observation");
   if (!credential || (await credential).until<=Date.now()) credential=token();
-  const r=await fetch(audience+"/observe",{method:"POST",redirect:"error",signal:AbortSignal.timeout(25000),
+  let r=await fetch(audience+"/observe",{method:"POST",redirect:"error",signal:AbortSignal.timeout(25000),
     headers:{Authorization:"Bearer "+(await credential).value,"Content-Type":"application/json"},
     body:JSON.stringify({url,variant})});
+  // Rebuild the public request from the allowlist. Never forward the monitor's identity.
+  if(r.status===502 && r.headers.get("x-observation-failure")==="challenge") {
+    await r.body?.cancel();
+    r=await observe(target,fetch);
+    if(r.status===502 && r.headers.get("x-observation-failure")==="challenge")
+      throw new PublicAssetChallenge("Both public observations challenged for "+url);
+  }
   assert.equal(r.status,200,"Observation failed for "+url+" ("+variant+", HTTP "+r.status+")");
   const {status,headers}=JSON.parse(decodeURIComponent(r.headers.get("x-observation")));
   assert([200,206,503].includes(status) && !headers["cf-mitigated"] && !headers["set-cookie"]);
