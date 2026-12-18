@@ -56,7 +56,7 @@ test("only exact monitored workflows can request isolated public observations",a
     event_name:"workflow_run",workflow_ref:"tsilva/nesvibes/.github/workflows/production-delivery.yml@refs/heads/main",
     sha:"a".repeat(40),job_workflow_ref:"tsilva/.github/.github/workflows/nesvibes-cache.yml@"+pin,
     job_workflow_sha:pin,iat:now,nbf:now,exp:now+300};
-  let reads=0;
+  let reads=0,parsed=0;
   async function check(overrides,body={url,variant:"public"},issuerStatus=200) {
     const payload=enc({alg:"RS256",kid:"1"})+"."+enc({...claims,...overrides});
     const sig=await crypto.subtle.sign(algorithm,pair.privateKey,Buffer.from(payload));
@@ -67,7 +67,10 @@ test("only exact monitored workflows can request isolated public observations",a
     return serve(req,pin,async (target,options)=>{
       if(target===claims.iss+"/.well-known/jwks") {
         assert.equal(options.redirect,"manual");
-        return Response.json({keys:[{...jwk,kid:"1"}]},{status:issuerStatus});
+        const response=Response.json({keys:[{...jwk,kid:"1"}]},{status:issuerStatus});
+        const parse=response.json.bind(response);
+        response.json=()=>{parsed++;return parse()};
+        return response;
       }
       assert.equal(target,url);
       assert.equal(options.redirect,"manual");
@@ -76,10 +79,14 @@ test("only exact monitored workflows can request isolated public observations",a
       return response();
     });
   }
-  // A redirect with an otherwise valid key set must never prime the cache.
-  assert.equal((await check({},undefined,302)).status,401);
+  // Even a valid key set must not be read or cached from a non-200 response.
+  for(const status of [302,307,403,503,201,206]) {
+    assert.equal((await check({},undefined,status)).status,401);
+    assert.equal(parsed,0);
+  }
   assert.equal(reads,0);
   const r=await check({});
+  assert.equal(parsed,1);
   assert.equal(r.status,200);
   assert.equal(r.headers.get("cache-control"),"no-store");
   assert.equal(JSON.parse(decodeURIComponent(r.headers.get("x-observation"))).headers["cf-cache-status"],"HIT");

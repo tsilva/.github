@@ -47,9 +47,9 @@ export async function authorized(token,pin,request,now=Math.floor(Date.now()/100
       ![c.exp,c.iat,c.nbf].every(Number.isInteger) || c.exp<=now || c.iat>now+30 || c.nbf>now+30 ||
       c.exp<=c.iat || c.exp-c.iat>900) return false;
   if (!keys || now>=refreshAt) {
-    // Workers support manual redirects. Reject 3xx before trusting any key material.
+    // Workers support manual redirects. Only HTTP 200 can supply a key set.
     const response=await request(issuer+"/.well-known/jwks",{redirect:"manual",signal:AbortSignal.timeout(8000)});
-    if (!response.ok) return false;
+    if (response.status !== 200) return false;
     keys=(await response.json()).keys;
     refreshAt=now+120;
   }
