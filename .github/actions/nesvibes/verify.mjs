@@ -7,7 +7,8 @@ import {verifyDelivery,retryRequest} from "../publish-r2-assets/delivery.mjs";
 import {withObserver} from "../publish-r2-assets/observer.mjs";
 import {verifyHeaders} from "../publish-r2-assets/assets.mjs";
 import {assetType} from "./worker.mjs";
-import {allowed,withPublicReader} from "./browser.mjs";
+import {allowed} from "./browser.mjs";
+import {readPublic} from "./monitor-client.mjs";
 import {origin,site,sha} from "./assets.mjs";
 
 async function retry(url,check) {
@@ -110,16 +111,16 @@ export async function checkPages(read,release) {
   });
   assert.equal(graphs.size,1);
   assert.equal(roms.size,routes.length-1);
-  await each(assets,url=>retry(url,()=>checkLiveAsset(url,read)));
+  await each(assets,url=>retry(url,()=>checkLiveAsset(url,read,address=>read(address))));
   console.log(release,routes.length,"cached pages,",assets.size,"cached assets,",roms.size,"verified games");
 }
 export function verify(release) {
-  return withPublicReader(read=>checkPages(read,release));
+  return checkPages(readPublic,release);
 }
 if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
   const [release,path,digest]=process.argv.slice(2);
   if(path){
     const bytes=await readFile(path);
-    await checkManifest(fetch,release,bytes,digest);
+    await checkManifest(address=>readPublic(address),release,bytes,digest);
   } else await verify(release);
 }

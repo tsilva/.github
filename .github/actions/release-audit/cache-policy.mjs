@@ -96,9 +96,13 @@ export function demoRefresh(site, caller) {
 
 export function hostnameCoverage(site, caller) {
   if(site.id==="1185444888"){
-    const refs=[...caller.matchAll(/^    uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|nesvibes|refresh-public-pages)\.yml@([0-9a-f]{40}) *$/gm)];
-    assert.deepEqual(refs.map(m=>m[1]),["cache-contract","nesvibes","refresh-public-pages"]);
+    const refs=[...caller.matchAll(/^    uses: tsilva\/\.github\/\.github\/workflows\/(nesvibes-cache|nesvibes|refresh-public-pages)\.yml@([0-9a-f]{40}) *$/gm)];
+    assert.deepEqual(refs.map(m=>m[1]),["nesvibes-cache","nesvibes","refresh-public-pages","nesvibes-cache"]);
     assert.equal(new Set(refs.map(m=>m[2])).size,1);
+    assert(caller.includes("\n  invalidate:\n    needs: publish\n") && caller.includes("\n  verify-pages:\n    needs: invalidate\n"));
+    assert(caller.indexOf(refs[2][0])>caller.indexOf("\n  invalidate:") &&
+      caller.lastIndexOf(refs[3][0])>caller.indexOf("\n  verify-pages:"));
+    return;
   }
   const pattern=/^    uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|refresh-public-pages)\.yml@([0-9a-f]{40}) *$/gm;
   const refs=[...caller.matchAll(pattern)];

@@ -85,8 +85,10 @@ async function drain(tasks) {
 // wait. Browsers can silently route consecutive navigations to different PoPs.
 const wire=site.framework==="static" || (mode==="after" && ["tsilva/llame","tsilva/curriculum-vitae"].includes(config))
   ? wireReader(site) : undefined;
+const monitor=site.id==="1185444888" ? await import("../nesvibes/monitor-client.mjs") : null;
+const check=monitor ? fn=>fn(monitor.readCache,async()=>monitor.readCache) : browserCheck;
 try {
-await browserCheck(async (read,session)=>{
+await check(async (read,session)=>{
   const observers={};
   if(mode==="after"){
     // Run alongside the credentialed evidence waiter in its own process.
@@ -124,7 +126,7 @@ await browserCheck(async (read,session)=>{
     const sample="https://"+site.host+site.samples[0];
     await variants(read,sample,site.framework);
     if(mode==="daily" || baseline.enabled){
-      const hit=await verifyPrefetch(site,expected);
+      const hit=await verifyPrefetch(site,expected,monitor ? ()=>({read:monitor.readCache,close(){}}) : undefined);
       summary("- "+sample+" prefetch "+hit.pop+" HIT "+hit.release);
     }else{
       summary("Previous page rule active. Run the cache audit after enabling browser prefetch.");
@@ -145,4 +147,4 @@ if(mode==="before"){
     await verify(expected);
   } else await checkPages(urls.map(url=>new URL(url)),site.prefix,expected,true);
   summary("Live assets matched the recorded promotion on every route.");
-} else summary("Promotion and purge confirmed. The separate release browser job verifies bundles.");
+} else summary("Promotion and purge confirmed. The separate release job verifies bundles.");
