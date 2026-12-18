@@ -160,9 +160,9 @@ test("Riftburn requires the owner-only purge",()=>{
   assert.throws(()=>coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge.replace("riftburn.tsilva.eu","example.test")));
 });
 
-test("only preflight accepts the exact previous rule while installing purgers",()=>{
+test("only preflight accepts the exact previous rule while enabling browser prefetch",()=>{
   const prior=example();
-  prior.request[4].hash="14d4799007bb933ffb0d783baad212a36428d658b9c75402ca69a7346d8258fa";
+  prior.request[4].hash="89ae118881b8f0b6fdd108c43712634e74999021aebe41ca9b2c3e8071260109";
   for(const registeredSite of Object.values(sites)){
     assert.throws(()=>checkPolicy(registeredSite,prior));
     assert.equal(checkPolicy(registeredSite,prior,true),false);
@@ -170,6 +170,33 @@ test("only preflight accepts the exact previous rule while installing purgers",(
   }
   prior.request[4].active=false;
   assert.throws(()=>checkPolicy(site,prior,true));
+});
+
+test("browser prefetch requires a warm HIT for the promoted page",async()=>{
+  const {verifyPrefetch}=await import("./edge.mjs");
+  const release="gha-777-1";
+  const page={status:200,body:'<html data-dpl-id="gha-777-1">',headers:{
+    "cache-control":"public, max-age=0","content-type":"text/html","cf-ray":"test-LIS","cf-cache-status":"HIT"
+  }};
+  const cold={status:503,body:"",headers:{"cf-speculation-refused":"cold"}};
+  let closed=0;
+  const calls=[];
+  const probe=(...responses)=>verifyPrefetch(sites.demolab,release,url=>{
+    assert.equal(url,"https://demolab.tsilva.eu/syzygy/game-boy");
+    return {read:async(target,headers)=>{
+      assert.equal(target,url);
+      calls.push(headers);
+      return headers ? responses.shift() : page;
+    },close:()=>closed++};
+  });
+  assert.equal((await probe(cold,page)).release,release);
+  assert.deepEqual(calls,[undefined,{"Sec-Purpose":"prefetch"},undefined,{"Sec-Purpose":"prefetch"}]);
+  await assert.rejects(probe(cold,cold,cold),/503/);
+  await assert.rejects(probe({...page,body:'<html data-dpl-id="gha-666-1">'}),/Stale/);
+  await assert.rejects(probe({...page,headers:{...page.headers,"cf-cache-status":"MISS"}}),/reuse/);
+  await assert.rejects(probe({...page,headers:{...page.headers,"set-cookie":"private"}}),/cookie/);
+  assert.equal(closed,5);
+  await assert.rejects(verifyPrefetch({...sites.demolab},release),/Unregistered/);
 });
 
 test("public page families require an isolated same-revision hostname purge",()=>{

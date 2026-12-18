@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync,appendFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
-import {registered,browserCheck,warm,variants,prepareObservers,replacement,wireReader,wireVariants} from "./edge.mjs";
+import {registered,browserCheck,warm,variants,prepareObservers,replacement,wireReader,wireVariants,verifyPrefetch} from "./edge.mjs";
 import {cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
@@ -110,15 +110,18 @@ await browserCheck(async (read,session)=>{
       (count?", "+count+"/"+count+" variants bypassed":""));
   }));
   if(mode!=="before" && site.samples){
+    for(const path of site.samples){
+      const url="https://"+site.host+path;
+      const hit=await warm(read,url,expected);
+      summary("- "+url+" "+hit.pop+" HIT "+hit.release);
+    }
+    const sample="https://"+site.host+site.samples[0];
+    await variants(read,sample,site.framework);
     if(mode==="daily" || baseline.enabled){
-      for(const path of site.samples){
-        const url="https://"+site.host+path;
-        const hit=await warm(read,url,expected);
-        summary("- "+url+" "+hit.pop+" HIT "+hit.release);
-      }
-      await variants(read,"https://"+site.host+site.samples[0],site.framework);
+      const hit=await verifyPrefetch(site,expected);
+      summary("- "+sample+" prefetch "+hit.pop+" HIT "+hit.release);
     }else{
-      summary("Hostname purge installed. The previous zone rule is still active. Run the cache audit after activation.");
+      summary("Previous page rule active. Run the cache audit after enabling browser prefetch.");
     }
   }
 });
