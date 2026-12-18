@@ -57,6 +57,11 @@ function assertUnchallenged(response, url) {
 export function verifyHeaders({url,size,contentType},response,{site,anonymous=false,partial=false}) {
   assertUnchallenged(response, url);
   assert.equal(response.status,partial ? 206 : 200, `Expected ${partial ? 206 : 200}, received ${response.status} for ${url}`);
+  if(site === "https://nesvibes.tsilva.eu") {
+    assert(!response.headers.has("set-cookie"), "Cookie on public asset "+url);
+    assert.equal(response.headers.get("access-control-allow-origin"),site,url);
+    assert.equal(response.headers.get("cache-control"),immutableCacheControl,url);
+  }
   if(!anonymous) {
     const cors=response.headers.get("access-control-allow-origin");
     assert.ok(cors===site || cors==="*", `Missing CORS access for ${url}`);

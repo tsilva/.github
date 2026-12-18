@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {verifyMeasured} from "../publish-r2-assets/observer.mjs";
 import {site,origin,sha} from "./assets.mjs";
 import {allowed,checkedResponse,withPublicReader} from "./browser.mjs";
-import {checkManifest,checkAsset} from "./verify.mjs";
+import {checkManifest,checkLiveAsset} from "./verify.mjs";
 
 const data=Buffer.from([0,255,1,128]);
 const key="site-assets/"+sha(data)+"/roms/licensed/nes/library/demo/game.nes";
@@ -25,16 +26,49 @@ test("reject challenges, cookies, redirects, stale responses and incorrect bytes
   for(const change of [{status:()=>302},{status:()=>403},{fromCache:()=>true},{fromServiceWorker:()=>true},
     {url:()=>site+"/"},{headers:()=>({"cf-mitigated":"challenge"})},{headers:()=>({"set-cookie":"sample=x"})}])
     assert.throws(()=>checkedResponse(url,{...response,...change},data));
+  const direct=request=>checkLiveAsset(url,assert.fail,request);
   for(const change of [{"access-control-allow-origin":"*"},{"content-type":"text/plain"},
-    {"cache-control":"no-store"},{"cf-cache-status":"MISS"}])
-    await assert.rejects(checkAsset(new Response(data,{headers:{...headers,...change}}),url));
-  await assert.rejects(checkAsset(new Response("oops",{headers}),url));
-  await assert.rejects(checkAsset(new Response(data,{headers}),url,{...file,sha256:sha("oops")}));
-  await checkAsset(checkedResponse(url,response,data),url);
+    {"cache-control":"no-store"},{"cf-cache-status":"MISS"},{"set-cookie":"sample=x"}])
+    await assert.rejects(direct(()=>new Response(data,{headers:{...headers,...change}})));
+  await assert.rejects(direct(()=>new Response("oops",{headers})));
+  await direct(()=>checkedResponse(url,response,data));
   const read=async()=>checkedResponse(url,response,data);
   await checkManifest(read,release,manifest,sha(manifest));
   await assert.rejects(checkManifest(read,release,manifest,sha("other")));
   await assert.rejects(checkManifest(read,"gha-12-1",manifest,sha(manifest)));
+});
+
+test("only an explicit Cloudflare challenge reaches the independent observer",async()=>{
+  const challenge=()=>new Response(null,{status:403,headers:{"cf-mitigated":"challenge"}});
+  let batches=0;
+  const observe=async(config,run)=>{
+    assert.deepEqual(config,{site,cdn:origin});
+    return run({batch:async checks=>{
+      batches++;
+      assert.deepEqual(checks.map(c=>c.asset.url),[url]);
+      verifyMeasured(checks,[{url,size:data.length,sha256:sha(data)}],
+        new Map([[url,[{status:200,headers:new Headers(headers)}]]]),site);
+    }});
+  };
+  const verify=request=>checkManifest(request,release,manifest,sha(manifest),observe);
+  await verify((address,options)=>{
+    assert.equal(address,url);
+    assert.deepEqual(options.headers,{Origin:site});
+    assert.equal(options.redirect,"error");
+    return challenge();
+  });
+  assert.equal(batches,1);
+  await verify(()=>new Response(data,{headers}));
+  for(const status of [302,403,404])await assert.rejects(verify(()=>new Response(null,{status})));
+  for(const change of [{"access-control-allow-origin":"*"},{"set-cookie":"x"},{"cf-mitigated":"challenge"}])
+    await assert.rejects(verify(()=>new Response(data,{headers:{...headers,...change}})));
+  await assert.rejects(verify(()=>new Response("oops",{headers})));
+  assert.equal(batches,1);
+  await checkLiveAsset(url,()=>new Response(data,{headers}),challenge);
+  await assert.rejects(checkLiveAsset(url,challenge,challenge));
+  await assert.rejects(checkLiveAsset(url,()=>new Response("oops",{headers}),challenge));
+  await assert.rejects(checkManifest(challenge,release,manifest,sha(manifest),
+    (_,run)=>run({batch:async()=>{throw Error("Independent check failed")}})),/Independent check failed/);
 });
 
 test("exercise the locked hosted browser with isolated document and binary responses",
