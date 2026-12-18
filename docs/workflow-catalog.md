@@ -296,7 +296,7 @@ mixed-case HTTP/1.1 requests in addition to the browser probes. A persistent
 connection supplies another location observation. Apply the same browser
 and routing checks as for the other public pages.
 
-## Early Hints and post-deployment warming
+## Early Hints
 
 Set a stable HTTP `Link` header with `rel=preconnect` for the public asset
 origin on pages that use it. Keep the final response header even when
@@ -304,33 +304,6 @@ Cloudflare sends a 103. Fast cache hits can finish before the 103 lookup.
 Never place personalized data, signed URLs or release-specific filenames in
 a preconnect hint.
 
-Call `warm-public-pages.yml` at a reviewed commit from a separate
-`workflow_run` on completed main-branch Production delivery runs. Grant
-only Actions read access. The workflow verifies the original attempt's
-promotion and purge before any anonymous traffic. Configuration syncs,
-staging, audits and documentation-only pushes do not warm pages. A failed
-warm-up has its own check and never changes the deployment result.
-
-Register the site ID, host, public asset prefix and purge coverage in
-`cache-sites.json`. New sites with nested pages need a reviewed path family
-and tests in `warm-pages.mjs`. Limit discovery to the same host's canonical
-sitemap or a validated public catalog. Warm small sites in full, including
-the chat index and the standalone transformer lesson. The ScummWEB list
-contains 50 game pages sorted alphabetically. Refresh it from the most
-viewed public games over 28 complete days, combining detail and play views,
-breaking ties by slug and intersecting with the current sitemap. Never commit
-traffic counts. Retired entries are skipped and reported.
-
-Skip deliveries superseded by a newer main commit when warming begins.
-Use the locked release browser with a fresh context per document, no
-JavaScript, no redirects and no subresource requests. Limit responses to
-2 MiB except for the self-contained transformer lesson with embedded fonts
-(4 MiB). A challenge or an oversized response fails verification.
-
-The bounded queue uses at most three concurrent GETs. It checks release
-markers, browser cache policy, preconnect targets and warm HITs. The
-self-contained lesson has a content check instead of a release marker.
-The hosted workflow test runs the locked browser against a loopback fixture
-and checks that only the requested documents reach the test server.
-A runner warms only the cache paths it reaches. Eviction or a different
-location can still cause a cold prefetch refusal.
+Keep the public asset prefix, site ID, host and purge coverage in
+`cache-sites.json`. Use the deployment cache checks to verify freshness and
+cache behavior on promotion and rollback. No separate page crawl is required.

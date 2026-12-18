@@ -81,7 +81,7 @@ export async function waitForPurge(identity, get, pause = sleep, now = Date.now)
   throw Error("Timed out waiting for confirmed promotion and purge");
 }
 
-export async function get(path) {
+async function get(path) {
   try {
     const { stdout } = await promisify(execFile)("gh",
       ["api", "repos/" + process.env.GITHUB_REPOSITORY + "/actions/" + path],
