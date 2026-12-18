@@ -43,10 +43,18 @@ jobs:
                 await page.setJavaScriptEnabled(false);
                 if(site)await page.setExtraHTTPHeaders({Origin:site});
                 await page.setRequestInterception(true);
-                page.on("request",r=>void (r.url()===url && !r.redirectChain().length ? r.continue() : r.abort()));
-                const reply=page.waitForResponse(r=>r.url()===url,{timeout:15000});
+                page.on("request",r=>void (r.url()===url && r.redirectChain().length<2 && r.redirectChain().every(p=>p.url()===url && p.response()?.status()===307) ? r.continue() : r.abort()));
+                const reply=page.waitForResponse(r=>{
+                  if(r.url()!==url)return false;
+                  if(r.status()===307) {
+                    const h=r.headers();
+                    console.log(name,307,r.statusText(),Object.keys(h).join(","),h["non-authoritative-reason"],h.location===url);
+                    return h.location!==url;
+                  }
+                  return true;
+                },{timeout:15000});
                 const nav=page.goto(url,{waitUntil:"domcontentloaded",timeout:15000}).catch(()=>null);
-                const r=await reply;
+                const r=await reply.catch(()=>null);if(!r){results.push(false);console.log(name,"missing");return}
                 const status=r.status(), h=r.headers();
                 console.log(name,status,h["cf-mitigated"]||"clear",h["cf-ray"]?.split("-").at(-1));
                 await nav;
