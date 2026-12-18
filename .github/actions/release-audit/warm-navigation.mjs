@@ -18,10 +18,17 @@ export async function navigate(browser,url,signal,limit) {
     let sent=false;
     let size=0;
     await network.send("Network.enable");
+    network.on("Network.requestWillBeSent",event=>{
+      if(event.redirectResponse)console.log("Redirect status",event.redirectResponse.status);
+    });
     network.on("Fetch.requestPaused",event=>{
       const {requestId,request,resourceType,frameId,redirectedRequestId}=event;
       const allow=!sent && resourceType==="Document" && frameId===frameTree.frame.id &&
         request.method==="GET" && request.url===url && !redirectedRequestId;
+      if(!allow && resourceType==="Document")console.log("Denied document",JSON.stringify({
+        sent,main:frameId===frameTree.frame.id,method:request.method,same:url===request.url,
+        redirected:!!redirectedRequestId
+      }));
       if(allow)sent=true;
       const action=allow ? network.send("Fetch.continueRequest",{requestId})
         : network.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
