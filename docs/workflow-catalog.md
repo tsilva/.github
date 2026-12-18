@@ -330,5 +330,7 @@ JavaScript, no redirects and no subresource requests. Limit responses to
 The bounded queue uses at most three concurrent GETs. It checks release
 markers, browser cache policy, preconnect targets and warm HITs. The
 self-contained lesson has a content check instead of a release marker.
+The hosted workflow test runs the locked browser against a loopback fixture
+and checks that only the requested documents reach the test server.
 A runner warms only the cache paths it reaches. Eviction or a different
 location can still cause a cold prefetch refusal.

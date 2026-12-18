@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import sites from "./cache-sites.json" with {type:"json"};
 import games from "./scummweb-pages.json" with {type:"json"};
-import {publicPaths,warmPages,checkHint} from "./warm-pages.mjs";
+import {publicPaths,warmPages,checkHint,readDocument} from "./warm-pages.mjs";
 import {release} from "./warm-release.mjs";
 
 const version="gha-11-1";
@@ -88,38 +88,12 @@ test("no checkout, caller-controlled targets, or warming without a verified deli
   await assert.rejects(release(sites.llame,event,get));
 });
 
-import {readDocument} from "./warm-pages.mjs";
-import {EventEmitter} from "node:events";
 
-test("hosted reader permits one anonymous navigation and bounds the embedded lesson separately",async()=>{
-  const site=sites.aigrounds;
-  const base="https://"+site.host;
-  let closed=0,proceeded=0,blocked=0;
-  const page=Object.assign(new EventEmitter(),{
-    setJavaScriptEnabled:async v=>assert.equal(v,false),
-    setBypassServiceWorker:async v=>assert.equal(v,true),
-    setCacheEnabled:async v=>assert.equal(v,false),
-    setRequestInterception:async v=>assert.equal(v,true),
-    createCDPSession:async()=>Object.assign(new EventEmitter(),{send:async()=>{}}),
-    mainFrame:()=>1,
-    goto:async url=>{
-      const req={isNavigationRequest:()=>true,frame:()=>1,method:()=>"GET",url:()=>url,
-        redirectChain:()=>[],continue:async()=>{proceeded++},abort:async()=>{blocked++}};
-      page.emit("request",{...req,url:()=>"https://other.invalid"});
-      page.emit("request",req);
-      page.emit("request",{...req,redirectChain:()=>[req]});
-      page.emit("request",{...req,isNavigationRequest:()=>false});
-      return {url:()=>url,fromCache:()=>false,fromServiceWorker:()=>false,
-        headers:()=>({}),content:async()=>new Uint8Array(3156590),status:()=>200};
-    }
-  });
-  const browser={createBrowserContext:async()=>({newPage:async()=>page,close:async()=>{closed++}})};
-  const read=url=>readDocument(browser,site,url,AbortSignal.timeout(10000));
-  await assert.rejects(read(base+"/?variant=1"),/registered/);
-  await assert.rejects(read(base+"/"),/Oversized/);
-  page.removeAllListeners();
-  assert.equal((await read(base+"/experimental/transformer-forward-pass.html")).status,200);
-  assert.deepEqual([closed,proceeded,blocked],[2,2,6]);
+test("a noncanonical URL is rejected before starting a browser context",async()=>{
+  for(const url of ["https://other.invalid/", "https://aigrounds.tsilva.eu/?variant=1",
+    "https://aigrounds.tsilva.eu/path#fragment","http://aigrounds.tsilva.eu/"]){
+    await assert.rejects(readDocument(null,sites.aigrounds,url,AbortSignal.timeout(10000)),/registered/);
+  }
 });
 
 test("superseded release skips all network access",async()=>{

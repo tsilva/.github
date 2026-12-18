@@ -43,6 +43,14 @@ jobs:
           python3 -B -m unittest discover -s .github/actions/release-audit
           node --test .github/actions/release-audit/*.test.mjs
 
+      - name: Exercise document isolation in the locked release browser
+        working-directory: .github/actions/release-audit/browser
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.27.0 --activate
+          pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
+          node ../test-warm-navigation.mjs
+
       - name: Test protected Lighthouse origin scoping
         run: node --test .github/actions/protected-lighthouse/access.test.mjs
 
