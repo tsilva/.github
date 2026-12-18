@@ -51,29 +51,37 @@ function assertUnchallenged(response, url) {
   if (response.status === 403 && response.headers.get("cf-mitigated") === "challenge") {
     throw new PublicAssetChallenge(`Cloudflare challenged verification for ${url}`);
   }
+  assert(!response.headers.has("cf-mitigated"), "Unexpected mitigated response with HTTP " + response.status);
+}
+
+export function verifyHeaders({url,size,contentType},response,{site,anonymous=false,partial=false}) {
+  assertUnchallenged(response, url);
+  assert.equal(response.status,partial ? 206 : 200, `Expected ${partial ? 206 : 200}, received ${response.status} for ${url}`);
+  if(!anonymous) {
+    const cors=response.headers.get("access-control-allow-origin");
+    assert.ok(cors===site || cors==="*", `Missing CORS access for ${url}`);
+  }
+  if(partial) {
+    assert.equal(response.headers.get("content-range"), `bytes 0-0/${size}`, url);
+    return;
+  }
+  assert.equal(response.headers.get("content-type")?.split(";")[0], contentType.split(";")[0], url);
+  const cache = response.headers.get("cache-control")?.toLowerCase().split(",").map((part) => part.trim()) ?? [];
+  assert.ok(immutableCacheControl.split(", ").every((directive) => cache.includes(directive)) &&
+    cache.filter((directive) => directive.startsWith("max-age=")).length === 1 &&
+    !cache.some((directive) => /^(?:private|no-store|no-cache|s-maxage)\b/.test(directive)),
+  `Expected one-year immutable caching for ${url}`);
 }
 
 export async function verifyPublicReleaseAsset(asset, request, { site, range, anonymous = false }) {
-  const { url, sha256, size, contentType } = asset;
+  const { url, sha256, size } = asset;
   const headers = anonymous ? {} : { Origin: site };
   if(site==="https://demolab.tsilva.eu") headers["User-Agent"]="DemoLab-Release-Verification/1.0 (+https://github.com/tsilva/demolab)";
   const response = await request(url, {
     redirect: "error", headers, signal: AbortSignal.timeout(45_000),
   });
-  const verifyCors = (reply) => {
-    const cors = reply.headers.get("access-control-allow-origin");
-    assert.ok(cors === site || cors === "*", `Missing CORS access for ${url}`);
-  };
   try {
-    assertUnchallenged(response, url);
-    assert.equal(response.status, 200, `Expected 200, received ${response.status} for ${url}`);
-    if (!anonymous) verifyCors(response);
-    assert.equal(response.headers.get("content-type")?.split(";")[0], contentType.split(";")[0], url);
-    const cache = response.headers.get("cache-control")?.toLowerCase().split(",").map((part) => part.trim()) ?? [];
-    assert.ok(immutableCacheControl.split(", ").every((directive) => cache.includes(directive)) &&
-      cache.filter((directive) => directive.startsWith("max-age=")).length === 1 &&
-      !cache.some((directive) => /^(?:private|no-store|no-cache|s-maxage)\b/.test(directive)),
-    `Expected one-year immutable caching for ${url}`);
+    verifyHeaders(asset,response,{site,anonymous});
     const hash = createHash("sha256");
     let length = 0;
     for await (const chunk of response.body) {
@@ -91,10 +99,7 @@ export async function verifyPublicReleaseAsset(asset, request, { site, range, an
       redirect: "error", headers: { ...headers, Range: "bytes=0-0" }, signal: AbortSignal.timeout(15_000),
     });
     try {
-      assertUnchallenged(reply, url);
-      verifyCors(reply);
-      assert.equal(reply.status, 206, `Expected byte ranges for ${url}`);
-      assert.equal(reply.headers.get("content-range"), `bytes 0-0/${size}`, url);
+      verifyHeaders(asset,reply,{site,partial:true});
     } finally {
       await reply.body?.cancel().catch(() => {});
     }

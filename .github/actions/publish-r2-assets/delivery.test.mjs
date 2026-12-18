@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findMissing, retryRequest } from "./delivery.mjs";
-import { sha256Of } from "./assets.mjs";
+import { findMissing, retryRequest, verifyDelivery } from "./delivery.mjs";
+import { immutableCacheControl, sha256Of } from "./assets.mjs";
 
 const files = Array.from({ length: 560 }, (_, i) => ({
   key: "art/" + i + ".png", contentType: "image/png", size: 1, sha256: sha256Of(String(i)),
@@ -44,5 +44,54 @@ test("bounded retries recover transport and rate-limit failures without retrying
       return new Response(null, { status });
     }, "test", {}, async () => {});
     assert.equal(calls, status === 503 ? 3 : 1);
+  }
+});
+
+test("the second reader must independently check the whole response and the range", async () => {
+  const site = "https://example.test";
+  const asset = {key:"data/file.pdf",url:site+"/data/file.pdf",contentType:"application/pdf",
+    size:3,sha256:sha256Of("pdf")};
+  const calls = [];
+  const headers = {"access-control-allow-origin":site,"cache-control":immutableCacheControl,
+    "content-type":asset.contentType};
+  const challenge = () => new Response(null,{status:403,headers:{"cf-mitigated":"challenge"}});
+  const direct = (url,options) => options.headers.Range ? challenge() : new Response("pdf",{headers});
+  const reader = (range="bytes 0-0/3",body="pdf") => (url, options) => {
+    assert.equal(url,asset.url);
+    assert.equal(options.headers.Origin,site);
+    calls.push(options.headers.Range);
+    return options.headers.Range ? new Response("p",{status:206,headers:{...headers,"content-range":range}}) :
+      new Response(body,{headers});
+  };
+  assert.equal(await verifyDelivery([asset],direct,reader(),site),1);
+  assert.deepEqual(calls,[undefined,"bytes=0-0"]);
+  await assert.rejects(verifyDelivery([asset],direct,reader("bytes 0-0/2"),site));
+  await assert.rejects(verifyDelivery([asset],direct,reader(undefined,"bad"),site),/Incorrect bytes/);
+  await assert.rejects(verifyDelivery([asset],direct,challenge,site),/challenged/);
+  for(const status of [403,404,500]) {
+    await assert.rejects(verifyDelivery([asset],()=>new Response(null,{status}),assert.fail,site),/Expected 200/);
+  }
+  await assert.rejects(verifyDelivery([asset],()=>new Response("pdf",{
+    headers:{...headers,"cf-mitigated":"challenge"}}),assert.fail,site),/Unexpected mitigated/);
+});
+test("an interrupted body gets one fresh direct check with no partial evidence",async()=>{
+  const site="https://example.org";
+  const asset={key:"site-assets/a",url:"https://cdn.example.org/site-assets/a",size:3,
+    sha256:sha256Of(Buffer.from("abc")),contentType:"text/plain"};
+  const headers={"access-control-allow-origin":site,"cache-control":immutableCacheControl,"content-type":"text/plain"};
+  for(const outcome of ["abc","xyz","timeout"]) {
+    const signals=new Set();
+    const direct=(url,{signal})=>{
+      assert(!signals.has(signal));
+      signals.add(signal);
+      if(signals.size===1 || outcome==="timeout") return new Response(new ReadableStream({
+        start(c){c.error(new DOMException("Interrupted","TimeoutError"))}
+      }),{headers});
+      return new Response(outcome,{headers});
+    };
+    const result=verifyDelivery([asset],direct,assert.fail,site);
+    if(outcome==="abc") assert.equal(await result,0);
+    else await assert.rejects(result,outcome==="xyz" ? /Incorrect bytes/ : /Interrupted/);
+    assert.equal(signals.size,2);
   }
 });

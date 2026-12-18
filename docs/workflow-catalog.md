@@ -97,7 +97,7 @@ the matching pins. Verify each warm replacement and every bypass again.
 
 Yomiru's daily audit reads the exact public manifest with the site Origin.
 Only an explicit Cloudflare challenge permits the promoted commit's cached
-index, with an owner receipt matching the run and digest. The HTML, JS
+index, with a successful hosted publisher step matching the exact attempt and digest. The HTML, JS
 and CSS must still load live. Missing evidence, a digest mismatch or a
 different promotion stops the check.
 
@@ -175,26 +175,12 @@ Bind only the matching Standard bucket as `SITE_ASSETS`. Keep the Worker
 pin aligned with the caller. Use the site-specific HTTPS asset host, allow
 GET, HEAD and Range from its site, and expose Content-Range and ETag.
 Keep every manifest and asset required for rollback and existing sessions.
-A challenged public check needs an independent owner verification of
-the same release and digest after storage succeeds.
-
-For each Next.js asset publisher, run the following once from a reviewed shared checkout
-as the owner during an active release. Use the project slug, Production
-delivery run ID and full main commit SHA.
-
-```sh
-node .github/actions/publish-r2-assets/confirm-next.mjs PROJECT RUN_ID SHA
-```
-
-The verifier observes the current attempt's artifact and storage step before
-reading the CDN. It checks all files concurrently, including anonymous Next
-responses and PDF ranges. It uses the owner's existing GitHub CLI login for
-an active check only. The caller receipt workflow accepts `run_id`, `attempt`
-and `manifest` and names the run `R2 RUN_ID-ATTEMPT DIGEST`. A stale attempt,
-missing evidence or failed check cannot authorize promotion.
-The shared verifier lists recent main-branch dispatches and requires both
-`status: completed` and `conclusion: success` on the matching run. Filtering
-by success in the GitHub request can hide a newly completed receipt.
+The publisher starts public checks after confirmed storage. The same job
+checks the public manifest, files, anonymous Next.js responses and applicable
+ranges. Only an explicit challenge can trigger a second hosted read.
+Unverified bytes or a second challenge block promotion. No local watcher
+or owner receipt authorizes a release. Keep owner-only dispatch requirements
+for the website releases that require them.
 
 For AIGrounds and ModelArchViz, enable `purge-homepage: true` only after
 authorizing the same immutable `refresh-next.yml` revision in Infisical.

@@ -9,9 +9,7 @@ const projects = new Map([
     site: "https://www.tsilva.eu",
     cdn: "https://curriculum-vitae-r2.tsilva.eu",
     allowNext: true,
-    ownerReceipt: true,
     minObjects: 4,
-    receiptWorkflow: "public-asset-receipt.yml",
   }],
   ["1497743468", {
     repository: "tsilva/demolab",
@@ -26,9 +24,7 @@ const projects = new Map([
     site: "https://modelarchviz.tsilva.eu",
     cdn: "https://assets-modelarchviz.tsilva.eu",
     allowNext: true,
-    ownerReceipt: true,
     minObjects: 3,
-    receiptWorkflow: "public-asset-receipt.yml",
   }],
   ["1174573273", {
     repository: "tsilva/llame",
@@ -36,9 +32,7 @@ const projects = new Map([
     site: "https://llame.tsilva.eu",
     cdn: "https://assets-llame.tsilva.eu",
     allowNext: true,
-    ownerReceipt: true,
     minObjects: 3,
-    receiptWorkflow: "public-asset-receipt.yml",
   }],
   ["1317499522", {
     repository: "tsilva/reshoot",
@@ -46,9 +40,7 @@ const projects = new Map([
     site: "https://reshoot.tsilva.eu",
     cdn: "https://assets-reshoot.tsilva.eu",
     allowNext: true,
-    ownerReceipt: true,
     minObjects: 117,
-    receiptWorkflow: "public-asset-receipt.yml",
   }],
   ["1176162073", {
     repository: "tsilva/aigrounds",
@@ -56,9 +48,7 @@ const projects = new Map([
     site: "https://aigrounds.tsilva.eu",
     cdn: "https://assets-aigrounds.tsilva.eu",
     allowNext: true,
-    ownerReceipt: true,
     minObjects: 3,
-    receiptWorkflow: "public-asset-receipt.yml",
   }],
   ["1462854175", {
     repository: "tsilva/yomiru",
@@ -66,7 +56,6 @@ const projects = new Map([
     site: "https://yomiru.tsilva.eu",
     cdn: "https://assets-yomiru.tsilva.eu",
     allowVite: true,
-    receiptWorkflow: "public-asset-receipt.yml",
     minObjects: 4,
   }],
   ["1499240245", {
@@ -75,7 +64,6 @@ const projects = new Map([
     site: "https://riftburn.tsilva.eu",
     cdn: "https://assets-riftburn.tsilva.eu",
     allowVite: true,
-    receiptWorkflow: "public-asset-receipt.yml",
     minObjects: 3,
   }],
   ["1194484994", {
@@ -85,7 +73,6 @@ const projects = new Map([
     cdn: "https://games.scummweb.tsilva.eu",
     allowNext: true,
     minObjects: 2,
-    receiptWorkflow: "public-asset-receipt.yml",
   }],
 ]);
 

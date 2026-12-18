@@ -1,17 +1,12 @@
-// Run from a reviewed checkout on the release owner's machine. No Cloudflare
-// credentials are needed. A receipt attests only to publicly readable bytes.
+// Read-only diagnostics. These checks cannot issue verification receipts.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { immutableCacheControl, publicReleaseAsset, sha256Of, viteAddress, verifyPublicReleaseAsset } from "./assets.mjs";
 import { pool } from "./delivery.mjs";
-import { selectHandoff } from "../r2-prebuilt/observe.mjs";
 
 const repo = "tsilva/yomiru";
 const site = "https://yomiru.tsilva.eu";
 const cdn = "https://assets-yomiru.tsilva.eu";
-const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", timeout: 20000 }).trim();
-const get = path => JSON.parse(gh("api", "repos/" + repo + "/actions/runs/" + path));
 
 export function releaseIdentity(run, id, sha) {
   assert(/^[1-9]\d+$/.test(id) && /^[a-f0-9]{40}$/.test(sha));
@@ -87,40 +82,4 @@ export async function published(url, options, request = fetch, pause = sleep) {
     await response.body?.cancel();
     await pause(i < 6 ? 750 : 2000);
   }
-}
-
-if (import.meta.main) {
-  const [, , id, sha] = process.argv;
-  assert(/^[1-9]\d+$/.test(id) && /^[a-f0-9]{40}$/.test(sha));
-  assert.equal(gh("api","user","--jq",".id"),"26742");
-  const env = releaseIdentity(get(id),id,sha);
-  const started = Date.now();
-  let handoff;
-  for (let i=0; i<82; i++) {
-    const batch = get(id + "/artifacts?per_page=100");
-    if (batch.total_count === batch.artifacts.length) handoff = selectHandoff(batch,env);
-    if (handoff) break;
-    if (i%6 === 5) assert.deepEqual(releaseIdentity(get(id),id,sha),env);
-    await sleep(i < 16 ? 2000 : 5000);
-  }
-  assert(handoff,"No complete asset handoff");
-  const selected = Date.now();
-  // A public manifest is written first for reconciliation. It is not proof
-  // that files exist. Early GETs can leave cached 404s on relative imports.
-  const path = id + "/attempts/" + env.GITHUB_RUN_ATTEMPT + "/jobs?per_page=100";
-  for (let poll=0; ; poll++) {
-    if (uploadComplete(get(path),env)) break;
-    assert(poll < 70, "No confirmed upload for this attempt");
-    if (poll % 10 === 9) assert.deepEqual(releaseIdentity(get(id),id,sha),env);
-    await sleep(poll < 20 ? 1000 : 5000);
-  }
-  const ready = Date.now();
-  const manifestUrl = publicReleaseAsset("/publication.json",handoff.manifest,cdn).url;
-  const count = await verifyManifest(handoff.manifest, (url, options) =>
-    published(url, url === manifestUrl ? {...options, signal: AbortSignal.timeout(60000)} : options));
-  console.log("Handoff ms",selected-started,"upload wait ms",ready-selected,"checks ms",Date.now()-ready);
-  console.log("Verified",count,"public assets for",handoff.manifest);
-  assert.deepEqual(releaseIdentity(get(id),id,sha),env);
-  console.log(gh("workflow","run","public-asset-receipt.yml","--repo",repo,"--ref","main",
-    "-f","run_id="+id,"-f","manifest="+handoff.manifest));
 }

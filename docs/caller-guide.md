@@ -584,10 +584,10 @@ objects. Keep prior versions available for rollback and existing clients.
 
 The default `full` mode also verifies public responses. Only use `storage`
 when a reviewed change filter rules out delivery changes. Both modes validate
-local bytes and every stored object. For Cloudflare challenges only, a registered
-receipt workflow can attest to the same commit, run and digest. Set
-`VERIFIED_MANIFEST` only from a trusted independent verification record.
-Never use the staging output itself as that record.
+local bytes and every stored object. A job that performs storage and public
+verification in separate steps must require the second step to succeed for
+the same manifest. A storage result, an operator dispatch or a supplied digest
+alone cannot authorize the release.
 
 ### Standard prebuilt pipeline
 
@@ -822,12 +822,17 @@ compare `node cli-tree.mjs /path/to/node_modules` across independent installs
 before updating the expected digest in `install-cli.sh`. The cache key
 tracks these inputs. Vite saves the cache after the artifact handoff.
 
-For owner verification use the reviewed shared checkout and run
-`node .github/actions/publish-r2-assets/confirm-release.mjs OWNER/REPO RUN_ID ATTEMPT FULL_SHA`.
-It waits for successful storage and active public verification on the exact
-main release, validates the manifest and selected URLs, then rechecks the
-attempt before requesting an owner receipt. Only a matching receipt can
-resolve a Cloudflare challenge. DemoLab uses hosted checks only.
+The hosted publisher verifies public URLs only after storage succeeds.
+Check both anonymous and cross-origin Next.js requests, Vite relative imports
+and applicable ranges. Only an explicit Cloudflare challenge can trigger an
+independent read. Require the same status, headers, byte count and SHA-256
+on that read. A second challenge or any other failure blocks promotion.
+DemoLab retains its existing direct media checks.
+
+For Yomiru, name the publisher's verification step
+`Verify public CDN ${{ inputs.manifest }}`. A challenged page or daily
+manifest read requires that successful step in the exact original attempt
+and a matching index digest. Check each application response live.
 
 ### Protected Reshoot delivery
 
@@ -839,7 +844,7 @@ unrelated static files stay behind Vercel authentication. Never bind customer st
 
 Render the isolated Worker with `next-worker.mjs reshoot SHARED_COMMIT`.
 When changing the gallery, update the exact path and type allowlist, minimum
-object count, fixtures and Worker together. Require a matching owner receipt.
+object count, fixtures and Worker together. Require a matching hosted verification result.
 Verify signed-out HTML, same-origin dependencies and CDN references before
 promotion. After alias confirmation, verify the expected SSO response on both
 pages and the actual JS, CSS and font paths. Keep the separately pinned,
@@ -848,7 +853,6 @@ authenticated Lighthouse audit enabled.
 For Reshoot, require non-cacheable responses from the app hostname even for
 hashed files. After promotion, check the exact dependencies and both pages
 against the protected Vercel production alias and the canonical hostname.
-Only an identified edge challenge can defer canonical proof to the owner.
-Keep the bounded verifier running through promotion. It validates the
-attempt-specific path artifact, repeats both sets of anonymous checks and
-submits an independent receipt. Public or cached responses always fail.
+A canonical edge challenge requires a fresh hosted observation of the same
+path. Never follow SSO redirects. Check their destination, return URL and
+no-store policy. Public, cached, challenged or unverified responses fail.

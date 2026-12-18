@@ -69,7 +69,7 @@ test("public checks require the manifest and reject skipped writes",async()=>{
   };
   const result=await finishPublication(bytes,stored,digest,project,assert.fail,request);
   assert.equal(result.fetched,1); assert.equal(result.carried,2);
-  assert(seen.length===2 && seen.includes(current[1].url));
+  assert(seen.length===3 && seen.includes(current[1].url));
   await assert.rejects(finishPublication(bytes,{...stored,mask:"000"},digest,project,assert.fail,request));
 });
 test("the approved CV purge stays isolated from the updated publisher",()=>{

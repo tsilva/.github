@@ -1,21 +1,7 @@
 name: Verify protected Reshoot delivery
-description: Require anonymous SSO on both production hosts, with owner verification for edge challenges.
+description: Require anonymous SSO on both production hosts with uncached redirects.
 runs:
   using: composite
   steps:
-    - id: probe
-      shell: bash
-      run: node "$GITHUB_ACTION_PATH/check.mjs"
-    - if: steps.probe.outputs.digest != ''
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: sso-v1-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.probe.outputs.digest }}
-        path: ${{ runner.temp }}/protected-paths.json
-        if-no-files-found: error
-        retention-days: 1
-    - if: steps.probe.outputs.digest != ''
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-        DIGEST: ${{ steps.probe.outputs.digest }}
-      run: node "$GITHUB_ACTION_PATH/wait.mjs"
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../../publish-r2-assets/isolated.sh" protected
