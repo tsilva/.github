@@ -501,5 +501,27 @@
       "riftburn.tsilva.eu"
     ],
     "syncOnly": true
+  },
+  "1501986294": {
+    "repository": "tsilva/dontflinch",
+    "githubRepositoryId": 1501986294,
+    "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
+    "infisicalProjectId": "586b672b-fe39-41ed-a274-ffe11b8fa422",
+    "secretNames": [
+      "PUBLIC_GA_MEASUREMENT_ID",
+      "PUBLIC_SENTRY_DSN"
+    ],
+    "configNames": [
+      "PUBLIC_GA_MEASUREMENT_ID",
+      "PUBLIC_SENTRY_DSN"
+    ],
+    "destination": "vercel",
+    "vercelProjectId": "prj_shIuxby5rHf4ME7DbYo33mTdTnnf",
+    "vercelProjectName": "dontflinch",
+    "vercelTeamId": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "productionDomains": [
+      "dontflinch.tsilva.eu"
+    ],
+    "syncOnly": true
   }
 }

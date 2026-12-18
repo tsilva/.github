@@ -297,13 +297,53 @@ def vercel_request(config, method, path, payload=None, *, read_json=True):
     )
 
 
+def dontflinch_access(config, values):
+    """Only public browser settings, using a distinct project-only Vercel CLI policy."""
+    keys = {"PUBLIC_GA_MEASUREMENT_ID", "PUBLIC_SENTRY_DSN"}
+    if (not allowed_event(config) or config.get("syncOnly") is not True
+            or config.get("vercelProjectId") != "prj_shIuxby5rHf4ME7DbYo33mTdTnnf"
+            or config.get("vercelTeamId") != "team_eE2Iv7IMqPOx8ZVN2xNfR2f0"
+            or config.get("infisicalProjectId") != "586b672b-fe39-41ed-a274-ffe11b8fa422"
+            or config_names(config) != keys or set(values) != keys
+            or not re.fullmatch(r"G-[A-Z0-9]{8,16}", values["PUBLIC_GA_MEASUREMENT_ID"])
+            or not re.fullmatch(r"https://[a-f0-9]{32}@o[0-9]+[.]ingest(?:[.](?:us|de))?[.]sentry[.]io/[0-9]+",
+                                values["PUBLIC_SENTRY_DSN"])):
+        raise DeliveryError("Invalid browser configuration or destination; no writes.")
+    # The shared sync job cannot use the app's deploy policy or receive its token.
+    url = required("ACTIONS_ID_TOKEN_REQUEST_URL")
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or not (parsed.hostname or "").endswith(".actions.githubusercontent.com"):
+        raise DeliveryError("Invalid GitHub job identity endpoint.")
+    query = urllib.parse.urlencode({"audience": "https://vercel.com/dontflinch-config"})
+    jwt = request("GET", url + ("&" if parsed.query else "?") + query,
+                  required("ACTIONS_ID_TOKEN_REQUEST_TOKEN"))["value"]
+    data = urllib.parse.urlencode({
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+        "client_id": "cl_HYyOPBNtFMfHhaUn9L4QPfTZz6TP47bp",
+        "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:id_token",
+        "team_id_or_slug": config["vercelTeamId"], "subject_token": jwt,
+    }).encode()
+    try:
+        req = urllib.request.Request(VERCEL + "/login/oauth/token", data=data)
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as resp:
+            os.environ["VERCEL_TOKEN"] = json.load(resp)["access_token"]
+    except Exception:
+        raise DeliveryError("Vercel Config identity exchange failed.") from None
+
+
 def verify_vercel(config):
     project = vercel_request(config, "GET", "/v9/projects/" + config["vercelProjectId"])
+    if config.get("githubRepositoryId") == 1501986294:
+        # This static project intentionally has no Git integration or source builds.
+        linked = (not project.get("link") and project.get("name") == "dontflinch"
+                  and config.get("repository") == "tsilva/dontflinch")
+    else:
+        linked = str((project.get("link") or {}).get("repoId")) == str(config["githubRepositoryId"])
     if (
         project.get("id") != config["vercelProjectId"]
         or project.get("accountId") != config["vercelTeamId"]
-        or str(project.get("link", {}).get("repoId"))
-        != str(config["githubRepositoryId"])
+        or not linked
     ):
         raise DeliveryError(
             "Vercel team, project or linked repository mismatch; no writes."
@@ -408,6 +448,8 @@ def sync_vercel(config, values):
         raise DeliveryError(
             "Source values do not match the pinned allowlist; no writes."
         )
+    if config.get("githubRepositoryId") == 1501986294:
+        dontflinch_access(config, values)
     verify_vercel(config)
     path = "/v10/projects/" + config["vercelProjectId"] + "/env"
     before = vercel_request(config, "GET", path)["envs"]
@@ -623,6 +665,10 @@ def event_driven(config):
 
 def allowed_event(config):
     event = required("GITHUB_EVENT_NAME")
+    if config.get("githubRepositoryId") == 1501986294:
+        return (config.get("repository") == "tsilva/dontflinch"
+                and event == "workflow_dispatch" and required("GITHUB_ACTOR_ID") == "26742"
+                and required("GITHUB_TRIGGERING_ACTOR") == "tsilva")
     return event in ("workflow_run", "workflow_dispatch") or (
         event == "repository_dispatch" and event_driven(config)
     )
