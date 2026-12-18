@@ -57,7 +57,7 @@ test("only exact monitored workflows can request isolated public observations",a
     sha:"a".repeat(40),job_workflow_ref:"tsilva/.github/.github/workflows/nesvibes-cache.yml@"+pin,
     job_workflow_sha:pin,iat:now,nbf:now,exp:now+300};
   let reads=0;
-  async function check(overrides,body={url,variant:"public"}) {
+  async function check(overrides,body={url,variant:"public"},issuerStatus=200) {
     const payload=enc({alg:"RS256",kid:"1"})+"."+enc({...claims,...overrides});
     const sig=await crypto.subtle.sign(algorithm,pair.privateKey,Buffer.from(payload));
     const token=payload+"."+Buffer.from(sig).toString("base64url");
@@ -65,7 +65,10 @@ test("only exact monitored workflows can request isolated public observations",a
     const req=new Request(audience+"/observe",{method:"POST",body:content,headers:{
       Authorization:"Bearer "+token,"Content-Length":String(content.length),Cookie:"sample=1"}});
     return serve(req,pin,async (target,options)=>{
-      if(target===claims.iss+"/.well-known/jwks")return Response.json({keys:[{...jwk,kid:"1"}]});
+      if(target===claims.iss+"/.well-known/jwks") {
+        assert.equal(options.redirect,"manual");
+        return Response.json({keys:[{...jwk,kid:"1"}]},{status:issuerStatus});
+      }
       assert.equal(target,url);
       assert.equal(options.redirect,"manual");
       assert.deepEqual(options.headers,{Origin:site});
@@ -73,6 +76,9 @@ test("only exact monitored workflows can request isolated public observations",a
       return response();
     });
   }
+  // A redirect with an otherwise valid key set must never prime the cache.
+  assert.equal((await check({},undefined,302)).status,401);
+  assert.equal(reads,0);
   const r=await check({});
   assert.equal(r.status,200);
   assert.equal(r.headers.get("cache-control"),"no-store");
