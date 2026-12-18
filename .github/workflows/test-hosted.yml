@@ -66,6 +66,24 @@ jobs:
                 console.log(name,status,h["cf-mitigated"]||"clear",h["cf-ray"]?.split("-").at(-1),{cors,correct});
                 results.push(cors && correct && !h["cf-mitigated"]);
                 if(site && correct && cors) {
+                  const harness=await context.newPage();
+                  const fixture=site+"/__release_check__";
+                  await harness.setRequestInterception(true);
+                  harness.on("request",r=>void (r.url()===fixture ? r.respond({status:200,contentType:"text/html",body:"<html><title>Asset check</title><body>Release check</body></html>"}) :
+                    r.url().startsWith(new URL(url).origin+"/site-assets/") || r.url().startsWith("about:") ? r.continue() : r.abort()));
+                  await navigationGather(harness,fixture,{config:navigationConfig(desktop,true),flags:{logLevel:"error",channel:"cli"}});
+                  async function observe(href,opts){
+                    const event=harness.waitForResponse(r=>r.url()===href,{timeout:30000});
+                    const body=harness.evaluate(async (href,headers)=>{
+                      const r=await fetch(href,{credentials:"omit",redirect:"error",headers});
+                      await r.arrayBuffer();
+                      return r.status;
+                    },href,opts.headers.Range?{Range:opts.headers.Range}:{}).catch(()=>0);
+                    const reply=await event;
+                    const status=await body;
+                    if(!status||reply.status()!==status)throw Error("Browser response "+reply.status());
+                    return new Response(await reply.buffer(),{status,headers:reply.headers()});
+                  }
                   const {objects}=JSON.parse((await r.buffer()).toString());
                   const checks=objects.flatMap(a=>a.key.startsWith("site-assets/vite/")?[[a,false],[{...a,url:a.url.split("?")[0]},false]]:a.key.startsWith("site-assets/next/")?[[a,false],[a,true]]:[[a,false]]);
                   const count={};
@@ -75,12 +93,20 @@ jobs:
                       await verifyPublicReleaseAsset(asset,(url,opt)=>retryRequest(fetch,url,opt),{site,anonymous,range:asset.key.includes("/data/")||["application/pdf","video/mp4"].includes(asset.contentType)});
                       count.ok=(count.ok||0)+1;
                     } catch(error) {
+                      if(error.constructor.name==="PublicAssetChallenge" && !anonymous){
+                        try {
+                          await verifyPublicReleaseAsset(asset,observe,{site,anonymous,range:asset.key.includes("/data/")||["application/pdf","video/mp4"].includes(asset.contentType)});
+                          count.browser=(count.browser||0)+1;
+                          return;
+                        }catch(e){error=e}
+                      }
                       const label=error.constructor.name+"."+asset.contentType;
                       count[label]=(count[label]||0)+1;
                       if(count[label]===1)console.log(name,label,error.message.slice(0,95));
                     }
                   },8);
                   console.log(name,"observed",checks.length,JSON.stringify(count));
+                  results.push((count.ok||0)+(count.browser||0)===checks.length);
                 }
               } catch(error) {console.log(name,"probe failed",error.name);results.push(false)}
               finally {await context.close()}
