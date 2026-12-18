@@ -848,8 +848,9 @@ Keep the small scope artifact for seven days. It only becomes reusable
 after a successful matching publisher, promotion and workflow. Missing,
 expired, ambiguous or mismatched history selects full verification, as do
 retries, delivery configuration changes and uncertain comparisons.
-For CV, retain the approved isolated refresh pin when updating the matching
-cache contract and publisher together.
+For CV, update the cache contract and `cv-next.yml` together. Keep the
+nested `next-release.yml` publisher and the standalone `refresh-cv.yml`
+purge workflow at their separately authorized revisions.
 
 ### Verified staging tooling and independent checks
 
