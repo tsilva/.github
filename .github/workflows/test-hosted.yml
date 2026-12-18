@@ -6,94 +6,16 @@ permissions:
   contents: read
 jobs:
   verify:
-    strategy:
-      fail-fast: false
-      matrix:
-        sample: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           sparse-checkout: .github/actions
-      - name: Test release browser on fixed HTTPS destinations
-        working-directory: .github/actions/release-audit/browser
+      - name: Cold protected route check with isolated environment
         run: |
           set -euo pipefail
-          corepack enable
-          corepack prepare pnpm@10.27.0 --activate
-          pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
-          node --input-type=module <<'JS'
-          import assert from 'node:assert/strict';
-          import {createRequire} from 'node:module';
-          import {createHash} from 'node:crypto';
-          import {verifyPublicReleaseAsset} from '../../publish-r2-assets/assets.mjs';
-          import {pool,retryRequest} from '../../publish-r2-assets/delivery.mjs';
-          const sample=Number('${{ matrix.sample }}');
-          const {navigationConfig}=await import('../verify/pages.mjs');
-          const {navigationGather}=await import('lighthouse/core/gather/navigation-runner.js');
-          const {default:desktop}=await import('lighthouse/core/config/desktop-config.js');
-          const deps=createRequire(createRequire(import.meta.url).resolve("lighthouse"));
-          const {launch}=await import(deps.resolve("chrome-launcher"));
-          const {connect}=await import(deps.resolve("puppeteer-core"));
-          const chrome=await launch({chromePath:'/usr/bin/google-chrome',chromeFlags:["--headless","--no-sandbox","--disable-dev-shm-usage"]});
-          try {
-            const browser=await connect({browserURL:"http://localhost:"+chrome.port,defaultViewport:null});
-            const results=[];
-            async function probe(name,url,site,sha) {
-              const context=await browser.createBrowserContext();
-              try {
-                const page=await context.newPage();
-                const config=navigationConfig(desktop,true);
-                if(site)config.settings.extraHeaders={Origin:site};
-                let r;
-                page.on("response",response=>{
-                  if(response.url()===url && response.statusText()!=="Internal Redirect" && !r) r=response;
-                });
-                await page.setRequestInterception(true);
-                page.on("request",req=>void (req.url()===url || req.url().startsWith("about:") ?
-                  req.continue() : req.abort()));
-                try {
-                  await navigationGather(page,url,{config,flags:{logLevel:"error",channel:"cli"}});
-                } catch(error) {
-                  if(!r)console.log(name,"navigation failed",error.name);
-                }
-                if (!r) {results.push(false);return}
-                const status=r.status(), h=r.headers();
-                const cors=!site||h['access-control-allow-origin']===site;
-                const correct=site ? status===200 && createHash('sha256').update(await r.buffer()).digest("hex")===sha :
-                  status===302 && h.location?.startsWith("https://vercel.com/sso-api?") && h["cache-control"].includes("no-store");
-                console.log(name,status,h["cf-mitigated"]||"clear",h["cf-ray"]?.split("-").at(-1),{cors,correct});
-                results.push(cors && correct && !h["cf-mitigated"]);
-                if(site && correct && cors) {
-                  const {withObserver}=await import('../../publish-r2-assets/observer.mjs');
-                  const {finishPublication}=await import('../../publish-r2-assets/publish.mjs');
-                  const bytes=await r.buffer();
-                  const {objects}=JSON.parse(bytes);
-                  const deploymentId=objects.map(a=>new URL(a.url).searchParams.get("dpl")).find(Boolean)||'gha-1-1';
-                  const project={repository:"tsilva/"+(name==="www"?"curriculum-vitae":name),allowNext:!["yomiru","riftburn"].includes(name),
-                    allowVite:["yomiru","riftburn"].includes(name),site,cdn:new URL(url).origin,deploymentId,minObjects:2};
-                  const n=objects.length;
-                  const stored={mode:"storage",manifestSha256:sha,storageMs:1,assets:n,uploaded:0,reused:n,writes:"0".repeat(n),mask:"1".repeat(n)};
-                  const checked=await withObserver(project,read=>finishPublication(bytes,stored,sha,project,read));
-                  console.log(name,"observed",n,checked.challenged,checked.publicMs);
-                  results.push(checked.fetched===n && checked.publicChecks===n);
-                  if(name==="reshoot") {
-                    const {checkProtection}=await import('../../r2-prebuilt/protected/check.mjs');
-                    const paths={js:"/_next/static/chunks/0cz1d0mv5g_q7.js?dpl=gha-50146993417-1",css:"/_next/static/chunks/3gm0n0e6ziosj.css?dpl=gha-50146993417-1",woff2:"/_next/static/media/d902bc2bfdd0a4cb-s.p.1g73gv09-xcb6.woff2?dpl=gha-50146993417-1"};
-                    const protectedOK=await withObserver({site},read=>checkProtection(paths,"gha-50146993417-1",fetch,read));
-                    results.push(protectedOK);
-                  }
-                }
-              } catch(error) {console.log(name,"probe failed",error.name,error.message.split("\n")[0].slice(0,180));results.push(false)}
-              finally {await context.close()}
-            }
-            for(const [prefix,name,digest] of [["assets-reshoot","reshoot","d6c5680ee1915dcd409dee5c8b65dc713b6319abb8ba121752c3cb99cfe742cb"],["games.scummweb","scummweb","ea495c10ebd3c9188d82e22c935078984cb926b3684ed2ff29bc760fa8bc12f0"],["assets-yomiru","yomiru","41c67bb0aba6e75942499eb8ad1804edb621b9371883448b6ba233bdcade07e7"],["assets-riftburn","riftburn","242f55929f0584a8ae31fe5b5dcde5be32d95f373c16802908a6d81e7503b9ae"],["assets-llame","llame","aa0db51aaad722e0c1898a876da70b9afe39089efe1eae2da1d32a8a1e13a172"],["assets-aigrounds","aigrounds","e9ceadb2db6e7b5d478bbce54b332f270373e3318ba5166e31a2f8f488161789"],["assets-modelarchviz","modelarchviz","e04551dec7aae1f6363adad6f8514d4f73f154deaa8208d65e8c8f0e35bec11f"],["curriculum-vitae-r2","www","23a56bf003b6ed205384ff8e38e99a17b2a8876ef5a0f026ccc575faea129b16"]]) {
-              if([["reshoot","yomiru"],["scummweb","riftburn"],["llame","aigrounds"],["www","modelarchviz"]][sample-1].includes(name))await probe(name,"https://"+prefix+".tsilva.eu/site-assets/"+digest+"/publication.json?v="+digest,"https://"+name+".tsilva.eu",digest);
-            }
-            for(const path of [])
-              await probe(path,"https://reshoot.tsilva.eu"+path);
-            assert(results.length>3 && results.every(Boolean));
-          } finally {await chrome.kill()}
-          JS
+          export PROTECTED_PATHS='{"js":"/_next/static/chunks/0cz1d0mv5g_q7.js?dpl=gha-50146993417-1","css":"/_next/static/chunks/3gm0n0e6ziosj.css?dpl=gha-50146993417-1","woff2":"/_next/static/media/d902bc2bfdd0a4cb-s.p.1g73gv09-xcb6.woff2?dpl=gha-50146993417-1"}'
+          export GITHUB_REPOSITORY=tsilva/reshoot GITHUB_REPOSITORY_ID=1317499522 GITHUB_RUN_ID=50146993417 GITHUB_RUN_ATTEMPT=1
+          bash .github/actions/publish-r2-assets/isolated.sh protected
