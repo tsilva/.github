@@ -15,22 +15,14 @@ jobs:
         include:
           - site: scummweb
             version: gha-50321797900-1
-          - site: yomiru
-            version: gha-50321462790-1
-          - site: riftburn
-            version: gha-50324151047-1
-          - site: llame
-            version: gha-50321731134-1
           - site: aigrounds
             version: gha-50321622706-1
           - site: modelarchviz
             version: gha-50321640478-1
-          - site: curriculum-vitae
-            version: gha-50321738852-1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 35fce0b8cd986a1cf5e734aacea5e0e33a3888fa
+          ref: f21d1efc5b78c9672360622285d89a01f379a266
           persist-credentials: false
           sparse-checkout: .github/actions
       - name: Check public inventory
