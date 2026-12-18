@@ -26,7 +26,7 @@ runs:
         dir="$RUNNER_TEMP/nesvibes-public"
         release="gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
         public_check() {
-          env -i PATH="$PATH" HOME="$HOME" CI=true node "$GITHUB_ACTION_PATH/verify.mjs" "$@"
+          env -u GH_TOKEN -u GITHUB_TOKEN node "$GITHUB_ACTION_PATH/verify.mjs" "$@"
         }
         case "$MODE" in
           pack)

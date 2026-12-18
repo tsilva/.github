@@ -3,7 +3,8 @@ import {setTimeout as wait} from "node:timers/promises";
 import {pathToFileURL} from "node:url";
 import {readFile} from "node:fs/promises";
 import {assetType} from "./worker.mjs";
-import {allowed,withPublicReader} from "./browser.mjs";
+import {destination} from "./monitor.mjs";
+import {readPublic} from "./monitor-client.mjs";
 import {origin,site,sha} from "./assets.mjs";
 
 async function get(read,url,check) {
@@ -25,7 +26,7 @@ async function each(items,fn){
   }));
 }
 export async function checkAsset(r,url,expected) {
-  assert(allowed(url) && url.startsWith(origin+"/"));
+  assert(destination(url,"public") && url.startsWith(origin+"/"));
   const type=assetType(new URL(url).pathname);
   assert.equal(r.headers.get("access-control-allow-origin"),site);
   assert.equal(r.headers.get("content-type")?.split(";")[0],type.type);
@@ -47,7 +48,7 @@ export async function checkManifest(read,release,bytes,digest) {
   assert(manifest.files.length>0 && manifest.files.length<=512);
   await each(manifest.files,async file=>{
     const url=origin+"/"+file.key;
-    assert(allowed(url));
+    assert(destination(url,"public"));
     await get(read,url,r=>checkAsset(r,url,file));
   });
   console.log("Verified",manifest.files.length,"objects for",release);
@@ -85,12 +86,12 @@ export async function checkPages(read,release) {
   console.log(release,routes.length,"cached pages,",assets.size,"cached assets,",roms.size,"verified games");
 }
 export function verify(release) {
-  return withPublicReader(read=>checkPages(read,release));
+  return checkPages(readPublic,release);
 }
 if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
   const [release,path,digest]=process.argv.slice(2);
   if(path){
     const bytes=await readFile(path);
-    await withPublicReader(read=>checkManifest(read,release,bytes,digest));
+    await checkManifest(readPublic,release,bytes,digest);
   } else await verify(release);
 }
