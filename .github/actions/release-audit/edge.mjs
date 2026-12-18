@@ -240,9 +240,13 @@ export async function replacement({entries,contexts,wire},url,expected,ttl,pause
 export function wireReader(site=sites.demolab) {
   assert(site===sites.demolab || site===sites.llame || site===sites["curriculum-vitae"],"Unregistered HTTPS observer");
   const client=site===sites["curriculum-vitae"] ? "curriculum-vitae" : site===sites.llame ? "LLAME" : "DemoLab";
+  return httpsReader("https://"+site.host+"/",client);
+}
+
+function httpsReader(target,client) {
   const agent=new Agent({keepAlive:true,maxSockets:1,timeout:120000});
   function read(url,extra={}) {
-    assert.equal(url,"https://"+site.host+"/");
+    assert.equal(url,target);
     return new Promise((resolve,reject)=>{
       const req=get(url,{agent,signal:AbortSignal.timeout(8000),headers:{
         "User-Agent":client+"-Release-Verification/1.0 (+https://github.com/tsilva/"+client.toLowerCase()+")",...extra
@@ -251,7 +255,7 @@ export function wireReader(site=sites.demolab) {
         res.setEncoding("utf8");
         res.on("data",chunk=>{
           body+=chunk;
-          if(body.length>1048576)res.destroy(Error("Oversized homepage"));
+          if(body.length>1048576)res.destroy(Error("Oversized HTML response"));
         });
         res.on("error",reject);
         res.on("end",()=>resolve({body,headers:res.headers,status:res.statusCode}));
@@ -260,6 +264,25 @@ export function wireReader(site=sites.demolab) {
     });
   }
   return {read,close:()=>agent.destroy()};
+}
+
+// Speed Brain never warms a cold edge. Use a single connection for the
+// normal GET and its prefetch, and rewarm if routing changes between them.
+export async function verifyPrefetch(site,expected,open=httpsReader) {
+  assert(Object.values(sites).includes(site) && site.samples?.length,"Unregistered prefetch target");
+  const url="https://"+site.host+site.samples[0];
+  const client=open(url,site.host.split(".")[0]);
+  try {
+    for(let attempt=0;attempt<3;attempt++){
+      await warm(client.read,url,expected);
+      const response=await client.read(url,{"Sec-Purpose":"prefetch"});
+      if(response.status===503 && response.headers["cf-speculation-refused"] &&
+         !response.body && attempt<2)continue;
+      const hit=inspectHTML(response,expected);
+      assert.equal(hit.cache,"HIT","Prefetch did not reuse cached HTML for "+url);
+      return hit;
+    }
+  } finally {client.close()}
 }
 
 export async function wireVariants(url,open=wireReader) {
