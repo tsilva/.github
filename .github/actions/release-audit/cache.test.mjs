@@ -160,18 +160,20 @@ test("Riftburn requires the owner-only purge",()=>{
   assert.throws(()=>coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge.replace("riftburn.tsilva.eu","example.test")));
 });
 
-test("only preflight accepts the exact previous rule while enabling browser prefetch",()=>{
+test("only existing sites accept the ordered NESVibes transition in preflight",()=>{
   const prior=example();
-  prior.request[4].hash="89ae118881b8f0b6fdd108c43712634e74999021aebe41ca9b2c3e8071260109";
-  for(const registeredSite of Object.values(sites)){
-    assert.throws(()=>checkPolicy(registeredSite,prior));
-    assert.equal(checkPolicy(registeredSite,prior,true),false);
-    assert.equal(checkPolicy(registeredSite,example()),true);
+  const previous=["5ceb2e27f41e574146199db8cd8354991a780afaa9114ee43617a1e906e4ef7e",
+    "5b89293292c6d09e671fbaa298e4244dd390bfdddf6122fb26263998a4ade4d8",
+    "6d527b137318c21c34d201020d838fc392fd2a6c114bce28bd2cd44cdc230a63"];
+  for(let i=4;i>=2;i--){
+    prior.request[i].hash=previous[i-2];
+    assert.throws(()=>checkPolicy(site,prior));
+    assert.throws(()=>checkPolicy(sites.nesvibes,prior,true));
+    assert.equal(checkPolicy(site,prior,true),false);
   }
-  prior.request[4].active=false;
+  prior.request[4].hash=hashes.request[4];
   assert.throws(()=>checkPolicy(site,prior,true));
 });
-
 test("browser prefetch requires a warm HIT for the promoted page",async()=>{
   const {verifyPrefetch}=await import("./edge.mjs");
   const release="gha-777-1";
@@ -215,9 +217,11 @@ test("public page families require an isolated same-revision hostname purge",()=
     const headers=sources.map(source=>({source,headers:[{key:"Cloudflare-CDN-Cache-Control",value:"public, max-age=86400"}]}));
     headerPolicy(entry,{headers});
     assert.throws(()=>headerPolicy(entry,{headers:headers.slice(0,-1)}));
-    hostnameCoverage(entry,caller);
-    assert.throws(()=>hostnameCoverage(entry,caller.replace(pin,"b".repeat(40))));
-    assert.throws(()=>hostnameCoverage(entry,caller.replace("needs: publish","needs: build")));
+    const registeredCaller=entry===sites.nesvibes?caller.replace("  invalidate:",uses("nesvibes")+"\n  invalidate:"):caller;
+    hostnameCoverage(entry,registeredCaller);
+    assert.throws(()=>hostnameCoverage(entry,registeredCaller.replace(pin,"b".repeat(40))));
+    assert.throws(()=>hostnameCoverage(entry,registeredCaller.replace("needs: publish","needs: build")));
+    if(entry===sites.nesvibes)assert.throws(()=>hostnameCoverage(entry,caller));
   }
   assert.match(workflow,/\.name == "publish \/ promote"/);
   assert(workflow.includes('const hosts = [site + ".tsilva.eu"];'));

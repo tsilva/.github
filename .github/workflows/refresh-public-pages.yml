@@ -26,7 +26,8 @@ jobs:
   purge:
     needs: evidence
     if: >-
-      ((github.repository == 'tsilva/scummweb' && github.repository_id == '1194484994') ||
+      ((github.repository == 'tsilva/nesvibes' && github.repository_id == '1185444888') ||
+       (github.repository == 'tsilva/scummweb' && github.repository_id == '1194484994') ||
        (github.repository == 'tsilva/llame' && github.repository_id == '1174573273') ||
        (github.repository == 'tsilva/aigrounds' && github.repository_id == '1176162073') ||
        (github.repository == 'tsilva/modelarchviz' && github.repository_id == '1253290016')) &&
@@ -55,6 +56,7 @@ jobs:
           const env = process.env;
           const site = new Map([
             ["1194484994", "scummweb"],
+            ["1185444888", "nesvibes"],
             ["1174573273", "llame"],
             ["1176162073", "aigrounds"],
             ["1253290016", "modelarchviz"],

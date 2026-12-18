@@ -121,8 +121,8 @@
     ]
   },
   "1185444888": {
-    "assets": false,
-    "digest": "208acfafb126f97fbfc8fb475c687712694b337f7d7935bc6c399a1895c4439c",
+    "assets": true,
+    "digest": "235dc8f71e917964886cda0b492b13bd24e1743c48065ad1bdd1772ecbb279e7",
     "node": "24",
     "operations": [
       "sync",

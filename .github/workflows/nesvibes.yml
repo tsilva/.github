@@ -1,0 +1,102 @@
+name: NESVibes registered delivery
+on:
+  workflow_call:
+    inputs:
+      stage-only:
+        type: boolean
+        default: false
+permissions: {}
+jobs:
+  checks:
+    if: github.repository == 'tsilva/nesvibes' && github.repository_id == '1185444888' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/production-ci-check.yml
+    with:
+      verify-caller-boundaries: false
+  secrets:
+    needs: checks
+    permissions:
+      contents: read
+    uses: ./.github/workflows/secret-scanning.yml
+  sync:
+    needs: secrets
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: sync
+  stage:
+    needs: sync
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/broker-prebuilt.yml
+    with:
+      project_id: prj_Xobvbls2uatrxEW22TwAqXYr2rnF
+      project_name: nesvibes
+      production_domains: '["nesvibes.tsilva.eu"]'
+      public_environment: '["NEXT_PUBLIC_GA_MEASUREMENT_ID","PUBLIC_GOOGLE_ANALYTICS_ID","PUBLIC_SENTRY_DSN"]'
+      sentry_handoff: true
+      sentry_inject_browser_maps: true
+      sentry_svelte_server_maps: true
+  upload:
+    needs: stage
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@26219cba248efa0beeeac90f6384d8ce663d89b4
+    with:
+      artifact_id: ${{ needs.stage.outputs.sentry_artifact }}
+  assets:
+    needs: stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    environment:
+      name: Production
+      deployment: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.stage.outputs.public_artifact }}
+          path: ${{ runner.temp }}/nesvibes-public
+          merge-multiple: true
+          digest-mismatch: error
+      - uses: $/.github/actions/nesvibes
+        with:
+          mode: publish
+          manifest: ${{ needs.stage.outputs.manifest }}
+      - if: ${{ !inputs.stage-only }}
+        uses: $/.github/actions/release-audit
+        with:
+          mode: cache-gate
+  promotion:
+    needs: [stage, upload, assets]
+    if: ${{ !inputs.stage-only }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: promote
+      deployment: ${{ needs.stage.outputs.staged_deployment }}
+      previous: ${{ needs.stage.outputs.previous }}
+      digest: ${{ needs.stage.outputs.digest }}
+      manifest: ${{ needs.stage.outputs.manifest }}
+  promote:
+    needs: promotion
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - run: echo "Verified the promoted NESVibes deployment and Production alias."

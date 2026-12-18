@@ -63,6 +63,18 @@ cache-only dispatch. Exclude both triggers from delivery, synchronization
 and purge jobs. Use the run title `Audit public HTML cache` to distinguish
 these checks from a release. Keep Lighthouse independent of these checks.
 
+NESVibes pins `nesvibes.yml`, `cache-contract.yml`, the NESVibes action and
+`refresh-public-pages.yml` together. Register the normalized caller digest
+and review the exact broker, cache reader and hostname purge revisions.
+Deploy `.github/actions/nesvibes/worker.mjs` with `REVISION` set to that
+commit and only the `SITE_ASSETS` R2 binding for `nesvibes-site-assets`.
+The uploader accepts a Production OIDC token for the registered caller.
+Use GET and HEAD CORS for `https://nesvibes.tsilva.eu` on the asset domain.
+The prebuilt job packages the post-Sentry module graph and individual ROMs.
+Verify immutable bytes before promotion and check all published pages
+against the release marker after the hostname purge. A stage-only run
+uploads and verifies assets without promoting or invalidating the site.
+
 Riftburn uses owner dispatch for website releases. Run the existing
 arena workflow separately only for an authorized server change. Prepare
 Vite tools during sync, then require both the shared sync check and the
