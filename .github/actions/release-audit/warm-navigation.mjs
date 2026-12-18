@@ -16,7 +16,6 @@ export async function navigate(browser,url,signal,limit) {
     const {navigationGather}=await import(local.resolve("lighthouse/core/gather/navigation-runner.js"));
     const {default:desktop}=await import(local.resolve("lighthouse/core/config/desktop-config.js"));
     const page=await context.newPage();
-    await page.setJavaScriptEnabled(false);
     await page.setBypassServiceWorker(true);
     await page.setCacheEnabled(false);
     const network=await page.createCDPSession();
@@ -42,7 +41,10 @@ export async function navigate(browser,url,signal,limit) {
       const allow=!sent && resourceType==="Document" && frameId===frameTree.frame.id &&
         request.method==="GET" && request.url===url && !redirectedRequestId;
       if(allow)sent=true;
-      const action=allow ? network.send("Fetch.continueRequest",{requestId})
+      // Lighthouse initializes its debugger on the blank page. Disable
+      // scripts before permitting the first external request to leave.
+      const action=allow ? page.setJavaScriptEnabled(false).then(()=>
+        network.send("Fetch.continueRequest",{requestId}))
         : network.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
       void action.catch(close);
     });
