@@ -74,3 +74,24 @@ test("the second reader must independently check the whole response and the rang
   await assert.rejects(verifyDelivery([asset],()=>new Response("pdf",{
     headers:{...headers,"cf-mitigated":"challenge"}}),assert.fail,site),/Unexpected mitigated/);
 });
+test("an interrupted body gets one fresh direct check with no partial evidence",async()=>{
+  const site="https://example.org";
+  const asset={key:"site-assets/a",url:"https://cdn.example.org/site-assets/a",size:3,
+    sha256:sha256Of(Buffer.from("abc")),contentType:"text/plain"};
+  const headers={"access-control-allow-origin":site,"cache-control":immutableCacheControl,"content-type":"text/plain"};
+  for(const outcome of ["abc","xyz","timeout"]) {
+    const signals=new Set();
+    const direct=(url,{signal})=>{
+      assert(!signals.has(signal));
+      signals.add(signal);
+      if(signals.size===1 || outcome==="timeout") return new Response(new ReadableStream({
+        start(c){c.error(new DOMException("Interrupted","TimeoutError"))}
+      }),{headers});
+      return new Response(outcome,{headers});
+    };
+    const result=verifyDelivery([asset],direct,assert.fail,site);
+    if(outcome==="abc") assert.equal(await result,0);
+    else await assert.rejects(result,outcome==="xyz" ? /Incorrect bytes/ : /Interrupted/);
+    assert.equal(signals.size,2);
+  }
+});

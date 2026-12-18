@@ -44,7 +44,14 @@ export async function verifyDelivery(checks, request, independent, site) {
     const range = asset.key.includes("/data/") || ["application/pdf","video/mp4"].includes(asset.contentType);
     const verify = send => verifyPublicReleaseAsset(asset, send, {site, anonymous, range});
     try {
-      await verify(request);
+      try {
+        await verify(request);
+      } catch(error) {
+        // A timed-out request or body cannot be retried with its aborted
+        // signal. Restart this immutable read once, including all validation.
+        if (error?.name !== "TimeoutError") throw error;
+        await verify(request);
+      }
     } catch (error) {
       // Only a positively identified challenge can use a second observer.
       // Both paths must verify the same bytes and response headers.
