@@ -97,7 +97,7 @@
     "framework": "vite",
     "config": "vercel.json",
     "prefix": "https://assets-riftburn.tsilva.eu",
-    "purge": "tsilva/.github/.github/workflows/refresh-riftburn.yml@b3c89446ad1c89ee7bfe3e235b001939885967dc"
+    "purge": "tsilva/.github/.github/workflows/refresh-riftburn.yml@51f64c0c26d7a588b6c3835c15c20b4d02d363fd"
   },
   "demolab": {
     "id": "1497743468",

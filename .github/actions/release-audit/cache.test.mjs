@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import sites from "./cache-sites.json" with {type:"json"};
 import hashes from "./cache-expressions.json" with {type:"json"};
 import {cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
-import {registered,transition,inspectHTML,bypass,warm} from "./edge.mjs";
+import {registered,transition,inspectHTML,bypass,warm,verifyRiftburnOrigin} from "./edge.mjs";
 const site=sites.scummweb;
 const env={GITHUB_REPOSITORY:"tsilva/scummweb",GITHUB_REPOSITORY_ID:site.id,GITHUB_RUN_ID:"7",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:"abc"};
 const example=()=>({
@@ -149,9 +149,31 @@ test("only the unexpired HIT at the observed location proves replacement",async(
   assert.equal(current.release,next);
 });
 
+test("Riftburn checks explicit Origin against the promoted release and closes the connection",async()=>{
+  let closed=0;
+  const open=(target,client)=>({
+    async read(url,headers){
+      assert.equal(client,"Riftburn");
+      assert.equal(url,target);
+      assert.equal(url,"https://riftburn.tsilva.eu/");
+      assert.deepEqual(headers,{Origin:"https://riftburn.tsilva.eu"});
+      return {headers:{"cf-cache-status":"HIT","content-type":"text/html","cache-control":"max-age=0",
+        "cf-ray":"abc-MAD",age:"1"},status:200,body:'<html data-dpl-id="gha-7-2">'};
+    },
+    close(){closed++}
+  });
+  assert.equal((await verifyRiftburnOrigin("gha-7-2",open)).release,"gha-7-2");
+  await assert.rejects(verifyRiftburnOrigin("gha-8-1",open),/Stale or missing release/);
+  assert.equal(closed,2);
+});
+
 test("Riftburn requires the owner-only purge",()=>{
   const purge=readFileSync(new URL("../../workflows/refresh-riftburn.yml",import.meta.url),"utf8");
   coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge);
+  for(const stale of [purge.replace("const hosts","const files"),purge.replace("{ hosts }","{ files }"),
+    purge.replace('["riftburn.tsilva.eu"]','["riftburn.tsilva.eu","assets-riftburn.tsilva.eu"]')]){
+    assert.throws(()=>coverage(sites.riftburn,"uses: "+sites.riftburn.purge,stale));
+  }
   assert.doesNotMatch(purge,/actions\/checkout|\buses:|inputs\.|purge_everything|CLOUDFLARE_CACHE_RULES_READ_TOKEN/);
   assert.match(purge,/github.repository_id == '1499240245'/);
   assert.match(purge,/github.actor_id == '26742'/);
