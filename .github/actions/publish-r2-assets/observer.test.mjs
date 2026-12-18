@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {withObserver} from "./observer.mjs";
+import {verifyMeasured,withObserver} from "./observer.mjs";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
@@ -12,6 +12,7 @@ test("no browser launches for successful direct observations or unrelated destin
   await withObserver({site,cdn},async read=>{
     for(const url of [site+"/",cdn+"/private",cdn+".example/site-assets/a","https://user@assets-reshoot.tsilva.eu/site-assets/a"]) {
       await assert.rejects(read(url,{redirect:"error",headers:{}}));
+      await assert.rejects(read.batch([{asset:{url}}]));
     }
     await assert.rejects(read(cdn+"/site-assets/a",{redirect:"error",headers:{Origin:"https://other.invalid"}}));
   },assert.fail);
@@ -32,4 +33,28 @@ test("the browser process receives release identifiers but no credentials",t=>{
     assert.equal(run.stdout.includes("PROTECTED_PATHS"),mode==="protected");
     assert.equal(run.stdout.includes("STORED"),mode==="assets");
   }
+});
+test("browser evidence requires complete matching bytes, headers and live range responses",()=>{
+  const url=cdn+"/site-assets/video.mp4";
+  const bytes={url,size:10,sha256:"a".repeat(64)};
+  const asset={...bytes,contentType:"video/mp4"};
+  const checks=[{asset,anonymous:false,range:true}];
+  const headers=new Headers({"access-control-allow-origin":site,"content-type":"video/mp4",
+    "cache-control":"public, max-age=31536000, immutable"});
+  const full={status:200,headers};
+  const partial={status:206,headers:new Headers({"access-control-allow-origin":site,"content-range":"bytes 0-0/10"})};
+  const check=(results=[bytes],responses=[full,partial])=>
+    verifyMeasured(checks,results,new Map([[url,responses]]),site);
+  check();
+  for(const results of [[],[bytes,bytes],[{...bytes,size:11}],[{...bytes,sha256:"b".repeat(64)}]]) {
+    assert.throws(()=>check(results));
+  }
+  for(const responses of [[full],[full,partial,partial],[{...full,status:403},partial],[full,full]]) {
+    assert.throws(()=>check(undefined,responses));
+  }
+  partial.headers.set("content-range","bytes 0-0/11");
+  assert.throws(()=>check());
+  partial.headers.set("content-range","bytes 0-0/10");
+  headers.set("access-control-allow-origin","https://other.invalid");
+  assert.throws(()=>check());
 });
