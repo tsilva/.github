@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -90,18 +91,25 @@ export async function inspect({run, attempt, sha, hostnamePurge=false}, get) {
 
 export async function waitForPurge(identity, get, pause = sleep, now = Date.now) {
   const start = now();
-  // DemoLab warms the old release before staging and promotion finish queuing.
   const demolab = process.env.GITHUB_REPOSITORY === "tsilva/demolab" &&
     process.env.GITHUB_REPOSITORY_ID === "1497743468";
-  const aigrounds = identity.hostnamePurge && process.env.GITHUB_REPOSITORY === "tsilva/aigrounds" &&
-    process.env.GITHUB_REPOSITORY_ID === "1176162073";
-  const timeout = (aigrounds ? 25 : demolab || scummweb(identity.hostnamePurge) ? 20 : 11) * 60_000;
+  // The cache probe starts before staging. Standalone page jobs run after
+  // their purge and can ship with only the verify directory checked out.
+  if (identity.cacheProbe) {
+    const sites = JSON.parse(readFileSync(new URL("../cache-sites.json", import.meta.url), "utf8"));
+    const repo = process.env.GITHUB_REPOSITORY;
+    const name = repo?.split("/")[1];
+    const site = sites[name];
+    assert(site && repo === "tsilva/" + name && site.id === process.env.GITHUB_REPOSITORY_ID,
+      "Unregistered cache probe");
+  }
+  const timeout = (identity.cacheProbe ? 30 : 11) * 60_000;
   let polls = 0;
   while (now() - start < timeout) {
     polls++;
     try {
       const version = await inspect(identity, get);
-      if (version) {
+      if (version && now() - start < timeout) {
         console.error("Confirmed release evidence", version, "polls", polls, "elapsed ms", now() - start);
         return version;
       }
@@ -110,9 +118,12 @@ export async function waitForPurge(identity, get, pause = sleep, now = Date.now)
       console.error("Temporary GitHub status lookup failure");
     }
     const fastPolls = demolab ? 42 : 20;
-    await pause(polls < fastPolls ? 1500 : 5000);
+    const elapsed = now() - start;
+    if (elapsed >= timeout) break;
+    const delay = elapsed >= 120_000 ? 10_000 : polls < fastPolls ? 1500 : 5000;
+    await pause(Math.min(delay, timeout - elapsed));
   }
-  throw Error("Timed out waiting for confirmed promotion and purge");
+  throw Error("Timed out waiting for confirmed promotion and purge after " + timeout / 60_000 + " minutes");
 }
 
 async function get(path) {
@@ -131,5 +142,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_SHA } = process.env;
   // Only this line goes to the browser process. An error closes the pipe empty.
   console.log(await waitForPurge({run: Number(GITHUB_RUN_ID), attempt: Number(GITHUB_RUN_ATTEMPT), sha: GITHUB_SHA,
+    cacheProbe: process.argv[2] === "--cache-probe",
     hostnamePurge: process.env.REQUIRE_HOSTNAME_PURGE === "true"}, get));
 }

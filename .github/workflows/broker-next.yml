@@ -258,8 +258,8 @@ jobs:
 
   verify-pages:
     needs: [stage, handoff, upload, assets]
-    # AIGrounds verifies assets in the cache workflow after the hostname purge.
-    if: inputs.promote && github.repository_id != '1176162073' && !contains(fromJSON('["1126848827","1166859429","1172540229","1252573192","1176180208"]'), github.repository_id) && github.repository_id != '751968666' && github.repository_id != '1317499522'
+    # AIGrounds, ModelArchViz and LLAME verify assets in the cache workflow after the hostname purge.
+    if: inputs.promote && !contains(fromJSON('["1176162073","1253290016","1174573273","1126848827","1166859429","1172540229","1252573192","1176180208"]'), github.repository_id) && github.repository_id != '751968666' && github.repository_id != '1317499522'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
