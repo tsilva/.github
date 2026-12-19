@@ -48,6 +48,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: >-
       ${{ !inputs.audit && github.repository == 'tsilva/aigrounds' && github.repository_id == '1176162073' && 32 ||
+          !inputs.audit && github.repository == 'tsilva/demolab' && github.repository_id == '1497743468' && 27 ||
           !inputs.audit && github.repository == 'tsilva/scummweb' && github.repository_id == '1194484994' && 27 || 18 }}
     permissions:
       contents: read

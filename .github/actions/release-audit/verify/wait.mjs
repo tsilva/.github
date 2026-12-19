@@ -90,10 +90,12 @@ export async function inspect({run, attempt, sha, hostnamePurge=false}, get) {
 
 export async function waitForPurge(identity, get, pause = sleep, now = Date.now) {
   const start = now();
-  // Both jobs can queue after promotion. Keep the two-purge checks mandatory.
+  // DemoLab warms the old release before staging and promotion finish queuing.
+  const demolab = process.env.GITHUB_REPOSITORY === "tsilva/demolab" &&
+    process.env.GITHUB_REPOSITORY_ID === "1497743468";
   const aigrounds = identity.hostnamePurge && process.env.GITHUB_REPOSITORY === "tsilva/aigrounds" &&
     process.env.GITHUB_REPOSITORY_ID === "1176162073";
-  const timeout = (aigrounds ? 25 : scummweb(identity.hostnamePurge) ? 20 : 11) * 60_000;
+  const timeout = (aigrounds ? 25 : demolab || scummweb(identity.hostnamePurge) ? 20 : 11) * 60_000;
   let polls = 0;
   while (now() - start < timeout) {
     polls++;
@@ -107,7 +109,7 @@ export async function waitForPurge(identity, get, pause = sleep, now = Date.now)
       if (!error.transient) throw error;
       console.error("Temporary GitHub status lookup failure");
     }
-    const fastPolls = process.env.GITHUB_REPOSITORY === "tsilva/demolab" ? 42 : 20;
+    const fastPolls = demolab ? 42 : 20;
     await pause(polls < fastPolls ? 1500 : 5000);
   }
   throw Error("Timed out waiting for confirmed promotion and purge");
