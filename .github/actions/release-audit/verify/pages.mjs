@@ -129,6 +129,7 @@ export async function probe(page, url, prefix, deployment, collect, config) {
       assert(html.includes('id="default-model-graph"'));
     }
     await verifyVite({origin:url.origin, html, deployment, manifest, refs, prefix, log:artifacts.DevtoolsLog, read: href =>
+      url.origin==="https://modelviz.tsilva.eu" ? readModelVizManifest(href,releaseRequest,()=>isolatedManifest(page.browser(),href)) :
       url.origin==="https://riftburn.tsilva.eu" ? readRiftburnManifest(href) :
       url.origin==="https://demolab.tsilva.eu" ? readGalleryManifest(href) :
       process.env.YOMIRU_DAILY_VERSION===deployment ? import("../vite-evidence.mjs").then(m=>m.readDailyManifest(href,deployment)) :
@@ -298,12 +299,61 @@ async function releaseRequest(href, options) {
   let length = 0;
   for await (const chunk of reply) {
     length += chunk.length;
-    assert(length <= 1048576, "Oversized Riftburn manifest");
+    assert(length <= 1048576, "Oversized public manifest");
     chunks.push(chunk);
   }
-  assert(reply.complete, "Incomplete Riftburn manifest");
+  assert(reply.complete, "Incomplete public manifest");
   return {status:reply.statusCode, headers:new Headers(reply.headers),
     arrayBuffer:async()=>Buffer.concat(chunks)};
+}
+
+// As in the asset publisher, a confirmed edge challenge can be checked in
+// a separate anonymous browser context. Serve only a fixed empty HTML page
+// and allow exactly one GET to the already validated manifest, with no redirects.
+async function isolatedManifest(browser,href) {
+  const context=await browser.createBrowserContext();
+  try {
+    const page=await context.newPage();
+    const fixture="https://modelviz.tsilva.eu/__release_check__";
+    let reply,requested=false;
+    await page.setCacheEnabled(false);
+    await page.setRequestInterception(true);
+    page.on("request",r=>{
+      if(!r.redirectChain().length && r.method()==="GET"){
+        if(r.url()===fixture)return void r.respond({status:200,contentType:"text/html",body:"<title>Asset check</title>"});
+        if(r.url()===href && !requested){
+          requested=true;
+          return void r.continue();
+        }
+      }
+      void r.abort();
+    });
+    page.on("response",r=>{if(r.url()===href)reply=r});
+    await page.goto(fixture,{timeout:10000,waitUntil:"domcontentloaded"});
+    const body=await page.evaluate(async url=>{
+      const response=await fetch(url,{credentials:"omit",redirect:"error",signal:AbortSignal.timeout(12000)});
+      if(response.status!==200 || response.url!==url)throw Error("Unavailable public manifest");
+      const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
+      let size=0,text="";
+      for(;;){
+        const {done,value}=await reader.read();
+        if(done)return text+decoder.decode();
+        size+=value.length;
+        if(size>1048576)throw Error("Oversized public manifest");
+        text+=decoder.decode(value,{stream:true});
+      }
+    },href);
+    assert(reply && !reply.fromCache() && !reply.fromServiceWorker());
+    return new Response(body,{status:reply.status(),headers:reply.headers()});
+  } finally {await context.close()}
+}
+
+export function readModelVizManifest(href,request=releaseRequest,observer) {
+  return publicManifest("modelviz", "ModelViz", href, async (url,options)=>{
+    const res=await request(url,options);
+    if(observer && res.status===403 && res.headers.get("cf-mitigated")==="challenge")return observer();
+    return res;
+  });
 }
 
 export function readRiftburnManifest(href,request=releaseRequest) {
@@ -341,6 +391,9 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
   else assert.equal(origin,"https://yomiru.tsilva.eu");
   assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],deployment,"Wrong HTML release");
   const files = new Set();
+  const inlineStyle=modelviz && html.match(/<style>([\s\S]+?)<\/style>/)?.[1];
+  const inlineDigest=inlineStyle && createHash("sha256").update(inlineStyle).digest("hex");
+  let inlineCSS=false;
   if (prefix) {
     const digest = new URL(manifest).searchParams.get("v");
     assert.match(digest,/^[0-9a-f]{64}$/);
@@ -351,6 +404,8 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
     for (const file of JSON.parse(bytes).objects) {
       assert.equal(file.url,prefix + "/" + file.key + "?v=" + file.sha256);
       files.add(file.url);
+      if(inlineDigest && file.contentType==="text/css" && file.key.endsWith(".css") &&
+        file.sha256===inlineDigest)inlineCSS=true;
       if (gallery) {
         assert.match(file.sha256,/^[a-f0-9]{64}$/);
         assert(file.key.startsWith("site-assets/"+file.sha256+"/"));
@@ -380,6 +435,8 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
     seen.add(url.href);
   }
   const app = refs.filter(href => {
+    // Navigation deliberately blocks analytics. Require every application response.
+    if(modelviz && href==="https://www.googletagmanager.com/gtag/js?id=G-JV1DRFZCL6")return false;
     const url = new URL(href);
     if (url.origin === "https://static.cloudflareinsights.com" &&
         url.pathname.startsWith("/beacon.min.js/")) return false;
@@ -388,6 +445,6 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
   if(gallery)for(const name of ["app.js","catalog.js","hero.js","style.css"])
     assert(app.some(href=>new URL(href).pathname.endsWith("/"+name)), "Missing gallery entry "+name);
   for (const href of app) assert(seen.has(href),"Missing Vite response");
-  const inlineCSS=modelviz && /<style>[^<]+<\/style>/.test(html);
+  if(inlineStyle)assert(inlineCSS,"Inline ModelViz CSS does not match the manifest");
   for (const ext of inlineCSS?[".js"]:[".js",".css"]) assert(app.some(href=>new URL(href).pathname.endsWith(ext)));
 }
