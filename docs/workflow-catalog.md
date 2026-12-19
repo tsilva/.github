@@ -85,7 +85,11 @@ triggers an independent read of the same allowlisted target from the runner.
 If both HTTP observers receive a challenge, the locked release browser checks
 the same HTML probe in a fresh context. It verifies the headers sent on the
 network and blocks redirects, scripts and subresources. The usual freshness,
-cache and bypass checks still apply. Same-repository pull requests on
+cache and bypass checks still apply. For Speed Brain, the browser always
+requests the game page and its prefetch. Both must return HTTP 200 and a
+cache hit for the expected release. A verification-only retry requires the
+original promotion and purge evidence plus two new cache hits for that
+release. It does not claim another eviction. Same-repository pull requests on
 `codex/nesvibes-*` branches exercise the browser against the public homepage
 and sample game routes before rollout. Challenge pages, redirects, response
 cookies and integrity failures never count as evidence.
