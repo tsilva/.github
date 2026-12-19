@@ -162,6 +162,10 @@ jobs:
           next: ${{ inputs.next }}
           asset-mode: ${{ inputs.asset-mode }}
 
+      - name: Package independent Riftburn media and relative imports
+        if: steps.policy.outputs.project == 'riftburn' && inputs.assets && inputs.asset-mode == 'all'
+        uses: tsilva/.github/.github/actions/r2-prebuilt/riftburn@d3741c75e3555ed1c638f622f9e6b093505de36c
+
       - name: Finalize the immutable manifest before submission
         id: package
         env:
@@ -175,7 +179,7 @@ jobs:
         run: |
           set -euo pipefail
           directory="$RUNNER_TEMP/$PROJECT-release-assets"
-          if [[ ( "$PROJECT" == yomiru || "$PROJECT" == riftburn ) && "$ASSETS" == true ]]; then
+          if [[ "$PROJECT" == yomiru && "$ASSETS" == true ]]; then
             node "$TOOLS/package-vite.mjs" "$directory" "$MODE"
           fi
           if [[ "$NEXT" == true ]]; then
