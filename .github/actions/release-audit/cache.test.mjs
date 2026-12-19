@@ -444,3 +444,16 @@ test("EmbeddingViz requires a matched cache verifier and post-promotion hostname
   coverage(policy,caller,purge);
   assert.throws(()=>coverage(policy,caller,purge.replace('["1228841811", "embeddingviz"]','["1228841811", "other"]')));
 });
+
+test("the reviewed anonymous page expression fits the Cloudflare dashboard", async()=>{
+  const {createHash}=await import("node:crypto");
+  const rule=readFileSync(new URL("./anonymous-pages.txt",import.meta.url),"utf8").trimEnd();
+  assert(Buffer.byteLength(rule)<=4000);
+  assert.equal(createHash("sha256").update(rule).digest("hex"),hashes.request[4]);
+  for(const entry of Object.values(sites)) assert(rule.includes('"'+entry.host+'"'));
+  for(const header of ["origin","authorization","range","rsc","x-middleware-subrequest","x-nextjs-rewritten-query"]){
+    assert(rule.includes('"'+header+'"'));
+  }
+  assert(rule.includes('http.host eq "aipit.tsilva.eu" and http.request.uri.path eq "/legal"'));
+  assert(rule.includes('http.cookie eq ""') && rule.includes('http.request.uri.query eq ""'));
+});
