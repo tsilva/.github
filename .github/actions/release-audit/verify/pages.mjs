@@ -105,7 +105,32 @@ export async function checkResponses({ page, deployment, prefix, html, reference
   return assets.size;
 }
 
+const playDocuments = new Set([
+  "https://dontflinch.tsilva.eu/play/",
+  "https://dontflinch.tsilva.eu/play/index.html",
+]);
+const playLimit = 16 * 1024 * 1024;
+
+export async function prepareDocument(page, href) {
+  if (!playDocuments.has(href)) return;
+  // Response.text() reads from Puppeteer's own CDP session. A second
+  // session would leave that session's per-resource limit unchanged.
+  await page._client().send("Network.enable", {
+    maxResourceBufferSize: playLimit,
+    maxTotalBufferSize: 2 * playLimit,
+  });
+}
+
+export async function readDocument(response) {
+  const html = await response.text();
+  if (playDocuments.has(response.url())) {
+    assert(Buffer.byteLength(html) <= playLimit, "Oversized play document");
+  }
+  return html;
+}
+
 export async function probe(page, url, prefix, deployment, collect, config) {
+  await prepareDocument(page, url.href);
   let mainResponse;
   page.on("response", response => {
     if (response.request().resourceType() === "document" && response.frame() === page.mainFrame()) {
@@ -118,7 +143,7 @@ export async function probe(page, url, prefix, deployment, collect, config) {
   assert.equal(mainResponse?.status(), 200, "Expected an available public page");
   assert.equal(mainResponse.url(), url.href, "Unexpected redirect");
   assert.equal(page.url(), url.href, "Unexpected navigation");
-  const html = await mainResponse.text();
+  const html = await readDocument(mainResponse);
   if (process.env.FRAMEWORK === "dontflinch") {
     assert.equal(url.origin,"https://dontflinch.tsilva.eu");
     assert.equal(prefix,"https://assets-dontflinch.tsilva.eu");

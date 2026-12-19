@@ -3,7 +3,7 @@ import {Worker,isMainThread,parentPort,workerData} from "node:worker_threads";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {setTimeout as sleep} from "node:timers/promises";
-import {navigationConfig} from "./verify/pages.mjs";
+import {navigationConfig,prepareDocument,readDocument} from "./verify/pages.mjs";
 import sites from "./cache-sites.json" with {type:"json"};
 
 export function registered(env) {
@@ -133,6 +133,7 @@ async function observe({url,extra,contextId,browserURL}) {
   try{
     const page=await ctx.newPage();
     await page.setCacheEnabled(false);
+    if (!Object.keys(extra).length) await prepareDocument(page,url);
     const received = new Promise(resolve=>page.on("response",response=>{
       if(response.request().resourceType()==="document" && response.frame()===page.mainFrame())resolve(response);
     }));
@@ -146,7 +147,7 @@ async function observe({url,extra,contextId,browserURL}) {
     assert(res && res.url()===url && !res.fromCache() && !res.fromServiceWorker());
     const sent=res.request().headers();
     for(const [key,value] of Object.entries(extra))assert(sent[key]===value,"Missing "+key+" probe header");
-    return {headers:res.headers(),status:res.status(),body:Object.keys(extra).length?"":await res.text()};
+    return {headers:res.headers(),status:res.status(),body:Object.keys(extra).length?"":await readDocument(res)};
   } finally {
     // All contexts belong to this short-lived browser. Closing one while
     // another collector attaches can abort the peer target. The parent
