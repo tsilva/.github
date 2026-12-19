@@ -57,7 +57,7 @@ function setup(){
       "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
   }
   assert(caller.includes("cache-contract: true") || caller.includes("mode: cache-gate"),"Missing promotion gate");
-  const policySite=["1166859429","1172540229","1252573192","1176180208","1501986294"].includes(site.id) ?
+  const policySite=["1126848827","1166859429","1172540229","1252573192","1176180208","1501986294"].includes(site.id) ?
     {...site,purge:site.purge.replace("@same-revision","@"+caller.match(/workflows\/cache-contract\.yml@([a-f0-9]{40})/)[1])} :
     site.id==="1185444888" ? {...site,purge:site.purge.replace("@same-revision","@"+caller.match(/workflows\/nesvibes\.yml@([a-f0-9]{40})/)[1])} :
     site.id==="1238743750" ? {...site,purge:site.purge.replace("@same-revision","@"+caller.match(/workflows\/modelviz\.yml@([a-f0-9]{40})/)[1])} :
@@ -165,7 +165,7 @@ await check(async (read,session,browserPrefetch)=>{
 if(mode==="before"){
   assert.equal(new Set(Object.values(records).map(r=>r.release)).size,1,"Mixed previous releases");
   writeFileSync(file,JSON.stringify({...records,enabled}));
-} else if(mode==="after" && ["1166859429","1172540229","1252573192","1176180208","1501986294", "1238743750","1228841811"].includes(site.id)){
+} else if(mode==="after" && ["1126848827","1166859429","1172540229","1252573192","1176180208","1501986294", "1238743750","1228841811"].includes(site.id)){
   await checkPages(urls.map(url=>new URL(url)),site.prefix,expected,true);
   summary("Verified the promoted "+site.host+" pages and public asset references.");
 } else if(mode==="daily"){

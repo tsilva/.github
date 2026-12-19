@@ -10,7 +10,7 @@ permissions: {}
 jobs:
   rules:
     if: >-
-      (contains(fromJSON('["tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch"]'), github.repository) == false) &&
+      (contains(fromJSON('["tsilva/demosim","tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch"]'), github.repository) == false) &&
       github.repository != 'tsilva/embeddingviz' && github.repository != 'tsilva/modelviz' && github.repository != 'tsilva/nesvibes' && github.repository != 'tsilva/riftburn' && github.repository != 'tsilva/demolab' && github.repository != 'tsilva/llame'
     permissions:
       id-token: write
@@ -32,6 +32,7 @@ jobs:
     uses: tsilva/.github/.github/workflows/cache-rules.yml@15919ec652ab2f5fe05cb3690b4830a407c78edc
   registered-rules:
     if: >-
+       (github.repository == 'tsilva/demosim' && github.repository_id == '1126848827') ||
        (github.repository == 'tsilva/minariviz' && github.repository_id == '1166859429') ||
        (github.repository == 'tsilva/dedrive' && github.repository_id == '1172540229') ||
        (github.repository == 'tsilva/waxon' && github.repository_id == '1252573192') ||
@@ -52,8 +53,8 @@ jobs:
     steps:
       - name: Require this run's trusted cache settings
         env:
-          RULES: ${{ (github.repository == 'tsilva/nesvibes' || github.repository == 'tsilva/modelviz' || github.repository == 'tsilva/embeddingviz' || contains(fromJSON('["tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch"]'), github.repository)) && needs.registered-rules.result || github.repository == 'tsilva/riftburn' && needs.riftburn-rules.result || github.repository == 'tsilva/demolab' && needs.demolab-rules.result || github.repository == 'tsilva/llame' && needs.llame-rules.result || needs.rules.result }}
-          POLICY: ${{ (github.repository == 'tsilva/nesvibes' || github.repository == 'tsilva/modelviz' || github.repository == 'tsilva/embeddingviz' || contains(fromJSON('["tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch"]'), github.repository)) && needs.registered-rules.outputs.policy || github.repository == 'tsilva/riftburn' && needs.riftburn-rules.outputs.policy || github.repository == 'tsilva/demolab' && needs.demolab-rules.outputs.policy || github.repository == 'tsilva/llame' && needs.llame-rules.outputs.policy || needs.rules.outputs.policy }}
+          RULES: ${{ (github.repository == 'tsilva/nesvibes' || github.repository == 'tsilva/modelviz' || github.repository == 'tsilva/embeddingviz' || contains(fromJSON('["tsilva/demosim","tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch"]'), github.repository)) && needs.registered-rules.result || github.repository == 'tsilva/riftburn' && needs.riftburn-rules.result || github.repository == 'tsilva/demolab' && needs.demolab-rules.result || github.repository == 'tsilva/llame' && needs.llame-rules.result || needs.rules.result }}
+          POLICY: ${{ (github.repository == 'tsilva/nesvibes' || github.repository == 'tsilva/modelviz' || github.repository == 'tsilva/embeddingviz' || contains(fromJSON('["tsilva/demosim","tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch"]'), github.repository)) && needs.registered-rules.outputs.policy || github.repository == 'tsilva/riftburn' && needs.riftburn-rules.outputs.policy || github.repository == 'tsilva/demolab' && needs.demolab-rules.outputs.policy || github.repository == 'tsilva/llame' && needs.llame-rules.outputs.policy || needs.rules.outputs.policy }}
         run: test "$RULES" = success && test -n "$POLICY"
       - uses: $/.github/actions/release-audit
         id: tools
@@ -91,7 +92,7 @@ jobs:
       - name: Validate policy and warm public HTML
         env:
           GH_TOKEN: ${{ github.token }}
-          POLICY: ${{ (github.repository == 'tsilva/nesvibes' || github.repository == 'tsilva/modelviz' || github.repository == 'tsilva/embeddingviz' || contains(fromJSON('["tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch"]'), github.repository)) && needs.registered-rules.outputs.policy || github.repository == 'tsilva/riftburn' && needs.riftburn-rules.outputs.policy || github.repository == 'tsilva/demolab' && needs.demolab-rules.outputs.policy || github.repository == 'tsilva/llame' && needs.llame-rules.outputs.policy || needs.rules.outputs.policy }}
+          POLICY: ${{ (github.repository == 'tsilva/nesvibes' || github.repository == 'tsilva/modelviz' || github.repository == 'tsilva/embeddingviz' || contains(fromJSON('["tsilva/demosim","tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch"]'), github.repository)) && needs.registered-rules.outputs.policy || github.repository == 'tsilva/riftburn' && needs.riftburn-rules.outputs.policy || github.repository == 'tsilva/demolab' && needs.demolab-rules.outputs.policy || github.repository == 'tsilva/llame' && needs.llame-rules.outputs.policy || needs.rules.outputs.policy }}
           TOOLS: ${{ steps.tools.outputs.tools }}
           CACHE_VERSION: ${{ steps.vite.outputs.version }}
           CACHE_DIGEST: ${{ steps.vite.outputs.digest }}
@@ -103,6 +104,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TOOLS: ${{ steps.tools.outputs.tools }}
-          REQUIRE_HOSTNAME_PURGE: ${{ contains(fromJSON('["tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch", "tsilva/embeddingviz","tsilva/modelviz","tsilva/nesvibes","tsilva/scummweb","tsilva/aigrounds","tsilva/modelarchviz","tsilva/llame"]'), github.repository) }}
+          REQUIRE_HOSTNAME_PURGE: ${{ contains(fromJSON('["tsilva/demosim","tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch", "tsilva/embeddingviz","tsilva/modelviz","tsilva/nesvibes","tsilva/scummweb","tsilva/aigrounds","tsilva/modelarchviz","tsilva/llame"]'), github.repository) }}
         shell: bash
         run: node "$TOOLS/verify/wait.mjs" | env -u GH_TOKEN node "$TOOLS/cache-run.mjs" after

@@ -39,8 +39,20 @@ export function nextType(key, llame = false) {
   return key.endsWith(".woff2") ? "font/woff2" : key.endsWith(".css") ? "text/css" : "text/javascript";
 }
 
+// Only DemoSim imports these two public images into the Next bundle.
+export function demoImageType(key) {
+  if (/^site-assets\/next\/_next\/static\/media\/pyramid\.[\w-]{8,60}\.png$/.test(key)) return "image/png";
+  if (/^site-assets\/next\/_next\/static\/media\/sorbet\.[\w-]{8,60}\.webp$/.test(key)) return "image/webp";
+  return null;
+}
+
+export function projectNextType(key, repository) {
+  return nextType(key, repository === "tsilva/llame") ??
+    (repository === "tsilva/demosim" ? demoImageType(key) : null);
+}
+
 export function nextAddress(key, sha256, { deploymentId, cdn, allowNext, repository }) {
-  const contentType = allowNext && repository !== "tsilva/reshoot" && nextType(key, repository === "tsilva/llame");
+  const contentType = allowNext && repository !== "tsilva/reshoot" && projectNextType(key, repository);
   assert.ok(contentType && /^[a-f0-9]{64}$/.test(sha256), "Invalid Next asset");
   assert.match(deploymentId, /^gha-\d+-\d+$/);
   const query = contentType.startsWith("font/") ? "v=" + sha256 : "dpl=" + deploymentId;

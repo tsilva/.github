@@ -13,17 +13,17 @@ const previous = [
   [
     "request",
     2,
-    "52998a9a822a6e2f802574c7843d86298a4e609b421da56a60be4af5c4c9de56"
+    "4f130df430535cf9bdd69e71642ba13f1b9016c9e10be13a59e69bd24bc021ef"
   ],
   [
     "response",
     1,
-    "b1a670b34c710c8b9726bf9a7ab9575931915a3d5528b2aa4caeb0a19dd01c0b"
+    "83608b3bfae36323e094f04335b597811f4d9c14a4adbc80366c4fd67567edae"
   ],
   [
     "request",
     4,
-    "cf8a37d4f1a285017ed5433efab40a4f5c0d9e31ad59b86a5e66b5804bae6985"
+    "3f9d43f4fc6c69e88582a5a6223a803a1a6bb3f39942660c3a6d76bf1c6de890"
   ]
 ];
 const byOrigin = {cache:true, edge:"bypass_by_default"};
@@ -40,7 +40,7 @@ const requestSettings = [
 
 export function checkPolicy(site, policy, transition=false) {
   assert.equal(hashes.request.length,requestSettings.length);
-  const rollout = transition && !["1166859429","1172540229","1252573192","1176180208","1501986294"].includes(site.id) &&
+  const rollout = transition && !["1126848827"].includes(site.id) &&
     [0,1,2].some(n=>previous.every(([phase,index,hash],i)=>
       policy[phase][index]?.hash===(i<n?hashes[phase][index]:hash)));
   for(const phase of ["request","response"]){
@@ -143,7 +143,7 @@ export function coverage(site, source, purgeSource) {
   assert(source.includes("uses: "+site.purge),"Required immutable purge workflow missing");
   const urls=site.routes.map(route=>"https://"+site.host+route);
   const hostnames={"1185444888":"nesvibes","1238743750":"modelviz","1228841811":"embeddingviz",
-    "1166859429":"minariviz","1172540229":"dedrive","1252573192":"waxon","1176180208":"aipit","1501986294":"dontflinch"};
+    "1126848827":"demosim","1166859429":"minariviz","1172540229":"dedrive","1252573192":"waxon","1176180208":"aipit","1501986294":"dontflinch"};
   if(Object.hasOwn(hostnames,site.id)){
     const name=hostnames[site.id];
     assert.equal(site.host,name+".tsilva.eu");

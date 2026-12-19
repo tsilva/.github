@@ -3,6 +3,7 @@ import { appendFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const next = new Map([
+  ["tsilva/demosim",1126848827],
   ["tsilva/minariviz",1166859429],
   ["tsilva/dedrive",1172540229],
   ["tsilva/waxon",1252573192],

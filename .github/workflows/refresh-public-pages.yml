@@ -27,6 +27,7 @@ jobs:
     needs: evidence
     if: >-
       ((github.repository == 'tsilva/modelviz' && github.repository_id == '1238743750') || (github.repository == 'tsilva/embeddingviz' && github.repository_id == '1228841811') ||
+       (github.repository == 'tsilva/demosim' && github.repository_id == '1126848827') ||
        (github.repository == 'tsilva/minariviz' && github.repository_id == '1166859429') ||
        (github.repository == 'tsilva/dedrive' && github.repository_id == '1172540229') ||
        (github.repository == 'tsilva/waxon' && github.repository_id == '1252573192') ||
@@ -64,6 +65,7 @@ jobs:
             ["1194484994", "scummweb"],
             ["1185444888", "nesvibes"],
             ["1238743750", "modelviz"],
+            ["1126848827", "demosim"],
             ["1166859429", "minariviz"],
             ["1172540229", "dedrive"],
             ["1252573192", "waxon"],

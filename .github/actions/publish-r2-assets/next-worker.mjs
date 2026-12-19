@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { sampleType } from "./reshoot.mjs";
-import { assetLimit, nextType } from "./assets.mjs";
+import { assetLimit, demoImageType, nextType } from "./assets.mjs";
 
 export async function renderWorker(project, pin, mode = "legacy") {
   assert.ok(["legacy", "transition", "broker"].includes(mode));
-  if (["minariviz","dedrive","waxon","aipit"].includes(project)) assert.equal(mode, "broker");
+  if (["demosim","minariviz","dedrive","waxon","aipit"].includes(project)) assert.equal(mode, "broker");
   const id = new Map([
+    ["demosim","1126848827"],
     ["minariviz","1166859429"],
     ["dedrive","1172540229"],
     ["waxon","1252573192"],
@@ -38,6 +39,11 @@ export async function renderWorker(project, pin, mode = "legacy") {
   if (project === "curriculum-vitae") {
     worker = worker.replace("image\\/(?:png", "video\\/mp4|image\\/(?:png");
     assert.ok(worker.includes("video\\/mp4"));
+  }
+  if (project === "demosim") {
+    worker = worker.replace("export function nextType(key, llame = false) {", () =>
+      demoImageType.toString() + "\nexport function nextType(key, llame = false) {\n  const image = demoImageType(key);\n  if (image) return image;");
+    assert.ok(worker.includes("const image = demoImageType(key)"));
   }
   if (project === "llame") {
     worker = worker.replace("const limit = 16 * 1024 * 1024;", () => assetLimit.toString())

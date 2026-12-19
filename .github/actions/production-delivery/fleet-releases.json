@@ -1,7 +1,7 @@
 {
   "1126848827": {
-    "assets": false,
-    "digest": "100fc6064e9a20a6ebfcc6da858573d346f6d040adcf30b83043bc9ba78a99a0",
+    "assets": true,
+    "digest": "fa83923b736ba59bbe2dd8e2604ecc84899aa6f7336054cca6af70a6d7e12317",
     "node": "24",
     "operations": [
       "sync",

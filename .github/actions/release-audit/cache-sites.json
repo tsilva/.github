@@ -247,5 +247,18 @@
     "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
     "pageSources": [],
     "config": ".github/public-pages.json"
+  },
+  "demosim": {
+    "id": "1126848827",
+    "host": "demosim.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "next",
+    "config": "vercel.json",
+    "prefix": "https://assets-demosim.tsilva.eu/site-assets/next",
+    "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
+    "pageSources": []
   }
 }
