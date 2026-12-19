@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const next = new Map([["tsilva/reshoot",1317499522], ["tsilva/aigrounds",1176162073], ["tsilva/llame",1174573273],["tsilva/modelarchviz",1253290016],
+const next = new Map([
+  ["tsilva/minariviz",1166859429],
+  ["tsilva/dedrive",1172540229],
+  ["tsilva/waxon",1252573192],
+  ["tsilva/aipit",1176180208],
+  ["tsilva/reshoot",1317499522], ["tsilva/aigrounds",1176162073], ["tsilva/llame",1174573273],["tsilva/modelarchviz",1253290016],
   ["tsilva/curriculum-vitae",751968666]]);
 const projects = new Map([...next,["tsilva/scummweb",1194484994],["tsilva/yomiru",1462854175],["tsilva/riftburn",1499240245]]);
 

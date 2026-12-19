@@ -182,16 +182,15 @@ test("Riftburn requires the owner-only purge",()=>{
   assert.throws(()=>coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge.replace("riftburn.tsilva.eu","example.test")));
 });
 
-test("only existing sites accept the ordered EmbeddingViz transition in preflight",()=>{
+test("only existing sites can preflight an ordered rollout",()=>{
   const prior=example();
-  const previous=["b8748eca576a830125771bc00d861905c140e20185b53e0aa90d2c21d624801a",
-    "6fbf87f0dbb5b569c61c70bc05e1736fa6c6fe54f39eef7b2aa01d9b567486ce",
-    "e5b2b9b90f6b3f62abd18fffea69586290c5df84fd5b56957adc142496a2f270"];
-  for(let i=4;i>=2;i--){
-    prior.request[i].hash=previous[i-2];
-    assert.throws(()=>checkPolicy(site,prior));
-    assert.throws(()=>checkPolicy(sites.embeddingviz,prior,true));
-    for(const current of Object.values(sites)) if(current!==sites.embeddingviz) assert.equal(checkPolicy(current,prior,true),false);
+  for(const [phase,index,hash] of [["request", 4, "cf8a37d4f1a285017ed5433efab40a4f5c0d9e31ad59b86a5e66b5804bae6985"], ["response", 1, "b1a670b34c710c8b9726bf9a7ab9575931915a3d5528b2aa4caeb0a19dd01c0b"], ["request", 2, "52998a9a822a6e2f802574c7843d86298a4e609b421da56a60be4af5c4c9de56"]]){
+    prior[phase][index].hash=hash;
+    for(const current of Object.values(sites)){
+      assert.throws(()=>checkPolicy(current,prior));
+      if(["1166859429","1172540229","1252573192","1176180208","1501986294"].includes(current.id)) assert.throws(()=>checkPolicy(current,prior,true));
+      else assert.equal(checkPolicy(current,prior,true),false);
+    }
   }
   prior.request[4].hash=hashes.request[4];
   assert.throws(()=>checkPolicy(site,prior,true));
@@ -370,11 +369,11 @@ test("persistent observations still require a fresh browser HIT and never mask s
   await assert.rejects(verify(),/Missing browser HIT/);
 });
 
-test("require all three asset hosts and no-store for failed releases", async()=>{
+test("require all registered asset hosts and no-store for failed releases", async()=>{
   const {createHash}=await import("node:crypto");
   const digest=value=>createHash("sha256").update(value).digest("hex");
   const p=example();
-  const current='(http.host in {"assets-aigrounds.tsilva.eu" "assets-modelarchviz.tsilva.eu" "assets-llame.tsilva.eu"} and starts_with(http.request.uri.path, "/site-assets/") and http.response.code ge 400)';
+  const current='(http.host in {"assets-aigrounds.tsilva.eu" "assets-modelarchviz.tsilva.eu" "assets-llame.tsilva.eu" "assets-minariviz.tsilva.eu" "assets-dedrive.tsilva.eu" "assets-waxon.tsilva.eu" "assets-aipit.tsilva.eu" "assets-dontflinch.tsilva.eu"} and starts_with(http.request.uri.path, "/site-assets/") and http.response.code ge 400)';
   assert.equal(digest(current),p.response[1].hash);
   p.response[1].hash=digest(current.replace(' "assets-llame.tsilva.eu"',''));
   for(const entry of Object.values(sites)){

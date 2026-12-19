@@ -10,9 +10,21 @@ import {registered} from "./edge.mjs";
 // Existing sites can preflight during the ordered addition of the new host.
 // The new site and daily checks always require the complete reviewed policy.
 const previous = [
-  "b8748eca576a830125771bc00d861905c140e20185b53e0aa90d2c21d624801a",
-  "6fbf87f0dbb5b569c61c70bc05e1736fa6c6fe54f39eef7b2aa01d9b567486ce",
-  "e5b2b9b90f6b3f62abd18fffea69586290c5df84fd5b56957adc142496a2f270"
+  [
+    "request",
+    2,
+    "52998a9a822a6e2f802574c7843d86298a4e609b421da56a60be4af5c4c9de56"
+  ],
+  [
+    "response",
+    1,
+    "b1a670b34c710c8b9726bf9a7ab9575931915a3d5528b2aa4caeb0a19dd01c0b"
+  ],
+  [
+    "request",
+    4,
+    "cf8a37d4f1a285017ed5433efab40a4f5c0d9e31ad59b86a5e66b5804bae6985"
+  ]
 ];
 const byOrigin = {cache:true, edge:"bypass_by_default"};
 const requestSettings = [
@@ -28,12 +40,13 @@ const requestSettings = [
 
 export function checkPolicy(site, policy, transition=false) {
   assert.equal(hashes.request.length,requestSettings.length);
-  const rollout = transition && site.id !== "1228841811" && [0,1,2].some(n=>
-    previous.every((hash,i)=>policy.request[i+2]?.hash===(i<n?hashes.request[i+2]:hash)));
+  const rollout = transition && !["1166859429","1172540229","1252573192","1176180208","1501986294"].includes(site.id) &&
+    [0,1,2].some(n=>previous.every(([phase,index,hash],i)=>
+      policy[phase][index]?.hash===(i<n?hashes[phase][index]:hash)));
   for(const phase of ["request","response"]){
     assert.equal(policy[phase].length,hashes[phase].length,"Unexpected "+phase+" rule count");
     for(const [index,rule] of policy[phase].entries()){
-      const compatible = rollout && phase === "request" && index >= 2;
+      const compatible = rollout && previous.some(([p,i])=>phase===p && index===i);
       if (!compatible) assert.equal(rule.hash,hashes[phase][index],phase+" expression or order changed at "+(index+1));
       assert.equal(rule.active,true,phase+" rule disabled at "+(index+1));
     }
@@ -116,7 +129,8 @@ export function hostnameCoverage(site, caller) {
 export function coverage(site, source, purgeSource) {
   assert(source.includes("uses: "+site.purge),"Required immutable purge workflow missing");
   const urls=site.routes.map(route=>"https://"+site.host+route);
-  const hostnames={"1185444888":"nesvibes","1238743750":"modelviz","1228841811":"embeddingviz"};
+  const hostnames={"1185444888":"nesvibes","1238743750":"modelviz","1228841811":"embeddingviz",
+    "1166859429":"minariviz","1172540229":"dedrive","1252573192":"waxon","1176180208":"aipit","1501986294":"dontflinch"};
   if(Object.hasOwn(hostnames,site.id)){
     const name=hostnames[site.id];
     assert.equal(site.host,name+".tsilva.eu");

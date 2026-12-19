@@ -27,6 +27,11 @@ jobs:
     needs: evidence
     if: >-
       ((github.repository == 'tsilva/modelviz' && github.repository_id == '1238743750') || (github.repository == 'tsilva/embeddingviz' && github.repository_id == '1228841811') ||
+       (github.repository == 'tsilva/minariviz' && github.repository_id == '1166859429') ||
+       (github.repository == 'tsilva/dedrive' && github.repository_id == '1172540229') ||
+       (github.repository == 'tsilva/waxon' && github.repository_id == '1252573192') ||
+       (github.repository == 'tsilva/aipit' && github.repository_id == '1176180208') ||
+       (github.repository == 'tsilva/dontflinch' && github.repository_id == '1501986294') ||
        (github.repository == 'tsilva/nesvibes' && github.repository_id == '1185444888') ||
        (github.repository == 'tsilva/scummweb' && github.repository_id == '1194484994') ||
        (github.repository == 'tsilva/llame' && github.repository_id == '1174573273') ||
@@ -34,7 +39,7 @@ jobs:
        (github.repository == 'tsilva/modelarchviz' && github.repository_id == '1253290016')) &&
       github.ref == 'refs/heads/main' &&
       github.workflow_ref == format('{0}/.github/workflows/production-delivery.yml@refs/heads/main', github.repository) &&
-      (github.event_name == 'workflow_run' ||
+      ((github.event_name == 'workflow_run' && github.repository_id != '1501986294') ||
        (github.event_name == 'workflow_dispatch' && github.actor_id == '26742' && github.triggering_actor == 'tsilva'))
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -59,12 +64,17 @@ jobs:
             ["1194484994", "scummweb"],
             ["1185444888", "nesvibes"],
             ["1238743750", "modelviz"],
+            ["1166859429", "minariviz"],
+            ["1172540229", "dedrive"],
+            ["1252573192", "waxon"],
+            ["1176180208", "aipit"],
+            ["1501986294", "dontflinch"],
             ["1228841811", "embeddingviz"],
             ["1174573273", "llame"],
             ["1176162073", "aigrounds"],
             ["1253290016", "modelarchviz"],
           ]).get(env.GITHUB_REPOSITORY_ID);
-          if (!site || env.GITHUB_REPOSITORY !== "tsilva/" + site) throw Error("Unknown site");
+          if ((site === "dontflinch" && env.GITHUB_EVENT_NAME !== "workflow_dispatch") || !site || env.GITHUB_REPOSITORY !== "tsilva/" + site) throw Error("Unknown site");
           const hosts = [site + ".tsilva.eu"];
           let step = "GitHub OIDC";
           async function request(url, token, body) {

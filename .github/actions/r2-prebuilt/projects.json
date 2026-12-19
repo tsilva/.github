@@ -129,5 +129,59 @@
     ],
     "required": [],
     "forbidden": []
+  },
+  "1166859429": {
+    "repository": "tsilva/minariviz",
+    "project": "minariviz",
+    "projectId": "prj_5DAokXNN12fA1l2deCCQGcLZCCr8",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "staticRoutes": [
+      "index"
+    ],
+    "required": [],
+    "forbidden": []
+  },
+  "1172540229": {
+    "repository": "tsilva/dedrive",
+    "project": "dedrive",
+    "projectId": "prj_RWYGMgqwSR27K49CkXMtCwCtH9Pq",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "staticRoutes": [
+      "index"
+    ],
+    "required": [],
+    "forbidden": []
+  },
+  "1252573192": {
+    "repository": "tsilva/waxon",
+    "project": "waxon",
+    "projectId": "prj_wfpyQUxJK3cZKK3UbRmqnCAKfGrs",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "staticRoutes": [
+      "index",
+      "privacy-policy",
+      "terms-and-conditions"
+    ],
+    "required": [],
+    "forbidden": []
+  },
+  "1176180208": {
+    "repository": "tsilva/aipit",
+    "project": "aipit",
+    "projectId": "prj_IQMwNukbxGXroHZESU9IbDFJbkQN",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "legal.html",
+    "staticRoutes": [
+      "legal"
+    ],
+    "required": [],
+    "forbidden": []
   }
 }

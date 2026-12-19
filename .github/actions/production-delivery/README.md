@@ -604,3 +604,23 @@ from the reviewed checkout. Bind only the dedicated R2 bucket as `SITE_ASSETS`.
 The custom domain allows GET and HEAD from the production site. The asset job
 checks every manifest entry before promotion. The cache probe then requires
 the matching hostname purge, a fresh HTML HIT and the promoted browser bundle.
+
+### Public applications with a single hostname purge
+
+MinariViz, DeDrive, Waxon and The AI Pit use the registered Next.js broker
+with full asset verification. Only the exact public paths in
+`release-audit/cache-sites.json` are eligible. The AI Pit homepage sets a
+country cookie and stays private. Waxon's versioned brand fonts keep their
+application origin. Don't Flinch publishes only its public landing images
+through the owner-dispatched publisher. Its monitoring script is built
+separately on the application origin.
+
+Bind each publisher to its own `SITE_ASSETS` bucket. Render the Next.js
+publishers with `node next-worker.mjs PROJECT REVIEWED_SHA broker`, or the
+owner-only publisher with `node dontflinch-worker.mjs`, from
+`publish-r2-assets`. Verify public CORS for the registered site and reject
+unrelated origins. Roll out compatible verifier pins before applying the
+bypass, error no-store and anonymous HTML expressions in that order. Require
+the complete policy for new sites. A successful promotion must precede
+hostname invalidation and release verification. Roll back by releasing a
+tested revert through the same gates.

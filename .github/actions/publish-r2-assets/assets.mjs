@@ -35,7 +35,7 @@ export function nextType(key, llame = false) {
     const font = /^site-assets\/next\/_next\/static\/media\/KaTeX_[\w-]{3,48}\.[\w-]{8,60}\.(woff2?|ttf)$/.exec(key);
     if (font) return "font/" + font[1];
   }
-  if (!/^site-assets\/next\/_next\/static\/(?:chunks\/[\w-]{8,100}\.(?:js|css)|media\/[a-f0-9]{16}-s(?:\.p)?\.[\w-]{8,60}\.woff2|[\w-]{8,80}\/_(?:buildManifest|clientMiddlewareManifest|ssgManifest)\.js)$/.test(key)) return null;
+  if (!/^site-assets\/next\/_next\/static\/(?:chunks\/[\w-]{8,100}\.(?:js|css)|media\/(?:[a-f0-9]{16}-s|geist(?:_mono)?_latin_400_700|InterVariable_latin-s)(?:\.p)?\.[\w-]{8,60}\.woff2|[\w-]{8,80}\/_(?:buildManifest|clientMiddlewareManifest|ssgManifest)\.js)$/.test(key)) return null;
   return key.endsWith(".woff2") ? "font/woff2" : key.endsWith(".css") ? "text/css" : "text/javascript";
 }
 
