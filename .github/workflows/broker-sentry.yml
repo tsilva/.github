@@ -136,10 +136,29 @@ jobs:
         env:
           PROTECTED_PATHS: '{}'
 
+  paperclean-stage:
+    needs: [stage, assets]
+    if: >-
+      github.repository_id == '1334242277' && needs.stage.outputs.package != '' &&
+      needs.stage.outputs.manifest != '' && needs.assets.outputs.receipt != ''
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: stage
+      package: ${{ needs.stage.outputs.package }}
+      previous: ${{ needs.stage.outputs.previous }}
+      manifest: ${{ needs.stage.outputs.manifest }}
+
   promote:
-    needs: [stage, upload, upload-bodybeat, assets]
+    needs: [stage, upload, upload-bodybeat, assets, paperclean-stage]
     if: >-
       !cancelled() && inputs.promote && needs.stage.result == 'success' &&
+      ((github.repository_id == '1334242277' && needs.paperclean-stage.result == 'success' &&
+        needs.paperclean-stage.outputs.deployment != '' && needs.paperclean-stage.outputs.digest != '') ||
+       (github.repository_id != '1334242277' && needs.paperclean-stage.result == 'skipped')) &&
       ((needs.assets.result == 'success' && needs.stage.outputs.manifest != '') ||
        (needs.assets.result == 'skipped' && needs.stage.outputs.manifest == '' && !contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id))) &&
       (needs.upload.result == 'success' || needs.upload-bodybeat.result == 'success') && needs.stage.outputs.sentry_artifact != ''
@@ -150,8 +169,8 @@ jobs:
     uses: ./.github/workflows/vercel-fleet.yml
     with:
       operation: promote
-      deployment: ${{ needs.stage.outputs.staged_deployment }}
-      digest: ${{ needs.stage.outputs.digest }}
+      deployment: ${{ needs.paperclean-stage.outputs.deployment || needs.stage.outputs.staged_deployment }}
+      digest: ${{ needs.paperclean-stage.outputs.digest || needs.stage.outputs.digest }}
       previous: ${{ needs.stage.outputs.previous }}
       manifest: ${{ needs.stage.outputs.manifest }}
 
