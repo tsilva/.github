@@ -51,6 +51,19 @@ jobs:
           pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
           node --test ../modelviz.test.mjs
 
+      - name: Verify large Don’t Flinch documents with the locked release browser
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/dontflinch-large-page'
+        working-directory: .github/actions/release-audit/browser
+        env:
+          FRAMEWORK: dontflinch
+          SHARED_BROWSER: 'true'
+          DONTFLINCH_PUBLIC_PROBE: 'true'
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.27.0 --activate
+          pnpm install --ignore-scripts --frozen-lockfile --prefer-offline
+          node --test ../play.test.mjs
+
       - name: Check public NESVibes browser probes before rollout
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'codex/nesvibes-')
         env:
