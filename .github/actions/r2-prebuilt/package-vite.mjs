@@ -4,8 +4,22 @@ import { dirname, join, relative } from "node:path";
 import { immutableCacheControl as cacheControl, publicReleaseAsset, sha256Of, viteAddress } from "../publish-r2-assets/assets.mjs";
 import { projectFor } from "../publish-r2-assets/projects.mjs";
 
-// Vite uses relative imports. Keep the sealed module graph together and
-// change its directory when any final byte, including a Sentry ID, changes.
+// Only move self-contained media. Match the entire emitted module, with
+// or without the pinned Sentry injector. A new compiler or wrapper format
+// stays in the relative graph until covered by the packaging fixture.
+function riftburnMedia(data) {
+  let source = data.toString("utf8").trim();
+  const id = source.match(/\n\/\/# debugId=([a-f0-9-]{36})$/)?.[1];
+  if (id) {
+    const header = `!function(){try{var e="undefined"!=typeof window?window:"undefined"!=typeof global?global:"undefined"!=typeof globalThis?globalThis:"undefined"!=typeof self?self:{},n=(new e.Error).stack;n&&(e._sentryDebugIds=e._sentryDebugIds||{},e._sentryDebugIds[n]="${id}")}catch(e){}}();\n`;
+    if (!source.startsWith(header)) return false;
+    source = source.slice(header.length, source.lastIndexOf("\n"));
+  }
+  return /^var (\w+)=`data:(?:image\/webp|audio\/mpeg);base64,[A-Za-z0-9+/]+={0,2}`;export\{\1 as default\};$/.test(source);
+}
+
+// Relative imports share one directory. The import map also resolves the
+// graph-relative spelling of independent leaves to the exact published URL.
 export async function packageVite(root, directory, project, mode) {
   assert(project.allowVite && ["public", "all"].includes(mode));
   const htmlPath = join(root, "index.html");
@@ -43,8 +57,10 @@ export async function packageVite(root, directory, project, mode) {
     // both spellings to the same module to prevent duplicate React roots.
     const imports = {};
     for (const {path,data,digest} of chunks) {
-      const address = viteAddress("site-assets/vite/" + group + "/" + path, digest, project);
-      if (path.endsWith(".js")) imports[project.cdn + "/" + address.key] = address.url;
+      const separate = project.repository === "tsilva/riftburn" && path.endsWith(".js") && riftburnMedia(data);
+      const key = "site-assets/vite/" + (separate ? digest : group) + "/" + path;
+      const address = viteAddress(key, digest, project);
+      if (path.endsWith(".js")) imports[project.cdn + "/site-assets/vite/" + group + "/" + path] = address.url;
       html = html.replaceAll('"./' + path + '"', '"' + address.url + '"');
       await add(path, data, address, address.contentType);
     }

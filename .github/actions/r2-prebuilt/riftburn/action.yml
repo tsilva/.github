@@ -1,0 +1,10 @@
+name: Package Riftburn media
+description: Seal independent media and the executable Vite graph for the registered Riftburn release.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        [[ "$GITHUB_REPOSITORY" == tsilva/riftburn && "$GITHUB_REPOSITORY_ID" == 1499240245 ]]
+        node "$GITHUB_ACTION_PATH/../package-vite.mjs" "$RUNNER_TEMP/riftburn-release-assets" all

@@ -804,6 +804,13 @@ imports and old tabs. An import map resolves entry imports to the same
 versioned URL. Never include source maps or private configuration. Keep
 prior manifests for all retained deployments and rollback versions.
 
+For Riftburn, a module exporting only a WebP or MP3 data URL gets a
+directory named after its own final SHA-256. The packager recognizes the
+sealed Sentry wrapper and retains its exact bytes. Both responsive preloads
+and graph-relative imports resolve to the same immutable URL. Modules with
+dependencies or unrecognized wrappers stay with the graph. Test a code-only
+change and a media replacement before adopting a new compiler or injector.
+
 Yomiru uses owner-only dispatch. The last confirmed live commit supplies
 an optional cache hint. A partial retry sends complete bytes. Require
 each omitted file to match storage before publication. Keep the purge
