@@ -7,9 +7,9 @@ import {cacheTarget,readCache} from "./monitor-client.mjs";
 // or a browser cache. Never forward the monitor identity or execute site code.
 async function documentRead({browser,navigate},{target:{url,headers},kind}) {
   const context=await browser.createBrowserContext();
+  let timer;
   try {
     const page=await context.newPage();
-    await page.setJavaScriptEnabled(false);
     await page.setCacheEnabled(false);
     await page.setBypassServiceWorker(true);
     if(kind==="cookie") {
@@ -22,10 +22,6 @@ async function documentRead({browser,navigate},{target:{url,headers},kind}) {
     cdp.on("Network.responseReceivedExtraInfo",event=>{
       if(event.statusCode>=200)wireStatuses.push(event.statusCode);
     });
-    let documentId;
-    cdp.on("Network.requestWillBeSent",event=>{
-      if(event.type==="Document" && event.request.url===url)documentId=event.requestId;
-    });
     cdp.on("Network.requestWillBeSentExtraInfo",event=>{
       const fields=Object.entries(event.headers).filter(([name])=>!name.startsWith(":"));
       sent.set(event.requestId,new Headers(fields));
@@ -33,33 +29,27 @@ async function documentRead({browser,navigate},{target:{url,headers},kind}) {
     // Chromium may pause the same document GET twice before returning a
     // response. Permit only that navigation, never a redirect or a subresource.
     const {frameTree}=await cdp.send("Page.getFrameTree");
-    let pauses=0,received=false;
-    cdp.on("Network.responseReceived",event=>{
-      if(event.type==="Document" && event.response.url===url)received=true;
-    });
+    const pending=Promise.withResolvers();
+    timer=setTimeout(()=>pending.reject(Error("Timed out waiting for public document")),25000);
+    let pauses=0;
     cdp.on("Fetch.requestPaused",event=>{
       const {requestId,request}=event;
-      if(!received && event.resourceType==="Document" && event.frameId===frameTree.frame.id &&
-         request.method==="GET" && request.url===url && !event.redirectedRequestId && ++pauses<=2) {
-        return cdp.send("Fetch.continueRequest",{requestId});
-      }
-      return cdp.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
+      if(event.resourceType!=="Document" || event.frameId!==frameTree.frame.id ||
+         request.method!=="GET" || request.url!==url || event.redirectedRequestId) {
+        void cdp.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"}).catch(pending.reject);
+      } else if(event.responseStatusCode || event.responseErrorReason) {
+        pending.resolve(event);
+      } else if(++pauses<=2) {
+        void cdp.send("Fetch.continueRequest",{requestId,interceptResponse:true}).catch(pending.reject);
+      } else pending.reject(Error("Unexpected document restart"));
     });
     await cdp.send("Fetch.enable",{patterns:[{urlPattern:"*",requestStage:"Request"}]});
-    // Use the same locked desktop navigation and network gatherer as the
-    // release asset checks. A partial response need not finish rendering.
-    const firstResponse=page.waitForResponse(r=>r.url()===url && r.frame()===page.mainFrame() &&
-      r.request().resourceType()==="document" && r.statusText()!=="Internal Redirect",{timeout:18000});
-    const response=await Promise.race([firstResponse,navigate(page,url).then(()=>null)]);
-    assert(response && response.frame()===page.mainFrame() && response.url()===url,"Unexpected main document");
-    assert(!response.fromCache() && !response.fromServiceWorker(),"Expected an edge response");
-    // A Chrome-internal same-URL restart is not an HTTP redirect. Insist on
-    // exactly one on-wire response and reject any actual redirect status.
-    assert.deepEqual(wireStatuses,[response.status()],"Unexpected network response history");
-    for(const prior of response.request().redirectChain()){
-      assert(prior.url()===url && prior.response()?.statusText()==="Internal Redirect","Unexpected redirect");
-    }
-    const actual=sent.get(documentId);
+    // Lighthouse initializes on a blank page. Keep the public response paused
+    // until the context closes so no scripts run and no redirect is followed.
+    const response=await Promise.race([pending.promise,navigate(page,url).then(()=>null)]);
+    assert(response?.responseStatusCode,"Missing public document response");
+    assert.deepEqual(wireStatuses,[response.responseStatusCode],"Unexpected network response history");
+    const actual=sent.get(response.networkId);
     assert(actual,"Missing browser request evidence");
     for(const [name,value] of Object.entries(headers)) {
       if(name!=="Accept")assert(actual.get(name)===value,"Missing "+name+" probe header");
@@ -67,15 +57,17 @@ async function documentRead({browser,navigate},{target:{url,headers},kind}) {
     for(const name of ["Cookie","Authorization","Range","Sec-Purpose"]) {
       if(!headers[name])assert(!actual.has(name),"Unexpected "+name+" header");
     }
-    const result={status:response.status(),headers:response.headers()};
+    const result={status:response.responseStatusCode,headers:Object.fromEntries(
+      response.responseHeaders.map(({name,value})=>[name.toLowerCase(),value]))};
     assert(!("cf-mitigated" in result.headers),"Cloudflare challenge on "+kind+" probe, HTTP "+result.status);
     assert(!("set-cookie" in result.headers),"Response cookie on "+kind+" probe, HTTP "+result.status);
     assert(result.status===200 || (result.status===206 && kind==="range"),"Unexpected browser status "+result.status);
     if(kind!=="prefetch" && kind!=="public")return {...result,body:""};
-    const bytes=await response.buffer();
+    const {body,base64Encoded}=await cdp.send("Fetch.getResponseBody",{requestId:response.requestId});
+    const bytes=Buffer.from(body,base64Encoded?"base64":"utf8");
     assert(bytes.length>0 && bytes.length<=16*1024*1024,"Invalid document size");
     return {...result,body:bytes.toString("utf8")};
-  } finally {await context.close()}
+  } finally {clearTimeout(timer);await context.close()}
 }
 
 export async function withCacheReader(operation,primary=readCache,launch=start) {
