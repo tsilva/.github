@@ -110,3 +110,14 @@ test("PaperClean verifies assets before staging the sealed package", async()=>{
     assert(promote.includes("needs.paperclean-stage.outputs."+key+" || needs.stage.outputs."));
   }
 });
+
+test("the signed-out probe depends on successful promotion, including after optional skips", async()=>{
+  const workflow=await readFile(new URL("../../workflows/broker-sentry.yml",import.meta.url),"utf8");
+  const check=workflow.split("\n  protection:\n")[1];
+  assert.match(check,/^    needs: promote\n/);
+  const allowlist=check.match(/if: >-\s+!cancelled\(\) && inputs\.promote && needs\.promote\.result == 'success' &&\s+contains\(fromJSON\('([^']+)'\), github\.repository_id\)\n/);
+  assert(allowlist);
+  assert.deepEqual(JSON.parse(allowlist[1]).sort(),[...protectedSites.keys()].sort());
+  assert(check.includes("uses: $/.github/actions/r2-prebuilt/protected"));
+  assert(!check.includes("continue-on-error"));
+});

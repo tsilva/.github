@@ -176,7 +176,11 @@ jobs:
 
   protection:
     needs: promote
-    if: contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id)
+    # An optional upload or stage job is skipped on every delivery. Check the
+    # actual promotion result instead of inheriting the default success() test.
+    if: >-
+      !cancelled() && inputs.promote && needs.promote.result == 'success' &&
+      contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
