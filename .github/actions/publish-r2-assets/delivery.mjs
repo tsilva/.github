@@ -10,16 +10,22 @@ export async function pool(items, perform, concurrency = 4) {
   }));
 }
 
-export async function retryRequest(request, url, options, pause = sleep) {
+export async function retryRequest(request, url, options, pause = sleep, verifiedRead = false) {
   for (let attempt = 0; ; attempt++) {
+    let missing = false;
     try {
       const response = await request(url, options);
-      if (attempt === 2 || ![408, 429, 500, 502, 503, 504].includes(response.status)) return response;
+      // Only a public GET following an authenticated storage receipt can
+      // observe a just-published dependency that has not reached the edge.
+      missing = verifiedRead && response.status === 404 && !response.headers.has("cf-mitigated") &&
+        (options.method ?? "GET") === "GET" && options.redirect === "error";
+      if (attempt === 2 || (!missing && ![408, 429, 500, 502, 503, 504].includes(response.status))) return response;
       await response.body?.cancel();
     } catch (error) {
       if (attempt === 2 || !(error instanceof TypeError) || options.signal?.aborted) throw error;
     }
-    await pause(500 * 2 ** attempt + Math.floor(Math.random() * 250));
+    const delay = missing ? [2000, 6000][attempt] : 500 * 2 ** attempt;
+    await pause(delay + Math.floor(Math.random() * 250));
   }
 }
 
