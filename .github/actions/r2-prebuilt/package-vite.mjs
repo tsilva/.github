@@ -21,7 +21,8 @@ export async function packageVite(root, directory, project, mode) {
     await rm(join(root, path));
   }
   for (const [path, {url, contentType}] of Object.entries(descriptors)) {
-    assert.ok(/^\/?(?:assets\/)?[\w.-]+\.(?:png|webp|ico|json\.gz)$/.test(path) && !path.startsWith("/"));
+    const graph=project.repository==="tsilva/modelviz" && path==="distilgpt2-graph.json" && contentType==="application/json";
+    assert.ok(graph || /^(?:assets\/)?[\w.-]+\.(?:png|webp|ico|json\.gz)$/.test(path));
     const file = join(root, path);
     assert.ok((await lstat(file)).isFile());
     const bytes = await readFile(file);

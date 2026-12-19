@@ -124,6 +124,10 @@ export async function probe(page, url, prefix, deployment, collect, config) {
       manifest: document.querySelector('meta[name="release-manifest"]')?.content,
       refs: [...document.querySelectorAll('script[src],link[rel="stylesheet"][href]')].map(e => e.src || e.href),
     }));
+    if(url.origin==="https://modelviz.tsilva.eu"){
+      assert(mainResponse.headers().link?.includes("<https://assets-modelviz.tsilva.eu>; rel=preconnect; crossorigin"));
+      assert(html.includes('id="default-model-graph"'));
+    }
     await verifyVite({origin:url.origin, html, deployment, manifest, refs, prefix, log:artifacts.DevtoolsLog, read: href =>
       url.origin==="https://riftburn.tsilva.eu" ? readRiftburnManifest(href) :
       url.origin==="https://demolab.tsilva.eu" ? readGalleryManifest(href) :
@@ -330,7 +334,9 @@ async function publicManifest(site, label, href, request) {
 
 export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deployment,manifest,refs,prefix,log,read}) {
   const gallery=origin==="https://demolab.tsilva.eu";
-  if(gallery)assert.equal(prefix,"https://assets-demolab.tsilva.eu");
+  const modelviz=origin==="https://modelviz.tsilva.eu";
+  if(modelviz)assert.equal(prefix,"https://assets-modelviz.tsilva.eu");
+  else if(gallery)assert.equal(prefix,"https://assets-demolab.tsilva.eu");
   else if(origin==="https://riftburn.tsilva.eu")assert.equal(prefix,"https://assets-riftburn.tsilva.eu");
   else assert.equal(origin,"https://yomiru.tsilva.eu");
   assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],deployment,"Wrong HTML release");
@@ -363,7 +369,7 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
     if (!/\.(css|js)$/.test(url.pathname)) continue;
     if (cloudflareDetection(url,origin)) continue;
     if (url.origin !== prefix && url.origin !== origin) continue;
-    if(gallery)assert.equal(url.origin,prefix,"Same-origin gallery bundle");
+    if(gallery||modelviz)assert.equal(url.origin,prefix,"Same-origin bundle");
     assert(prefix && url.origin === prefix ? files.has(url.href) : url.pathname.startsWith("/assets/") &&
       ![...files].some(item=>item.includes("/site-assets/vite/")), "Foreign or mixed Vite asset");
     ids.add(params.requestId);
@@ -382,5 +388,6 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
   if(gallery)for(const name of ["app.js","catalog.js","hero.js","style.css"])
     assert(app.some(href=>new URL(href).pathname.endsWith("/"+name)), "Missing gallery entry "+name);
   for (const href of app) assert(seen.has(href),"Missing Vite response");
-  for (const ext of [".js",".css"]) assert(app.some(href=>new URL(href).pathname.endsWith(ext)));
+  const inlineCSS=modelviz && /<style>[^<]+<\/style>/.test(html);
+  for (const ext of inlineCSS?[".js"]:[".js",".css"]) assert(app.some(href=>new URL(href).pathname.endsWith(ext)));
 }

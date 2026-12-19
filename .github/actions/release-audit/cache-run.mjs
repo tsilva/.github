@@ -40,8 +40,17 @@ function setup(){
     caller+="\n"+execFileSync("gh",["api","repos/tsilva/.github/contents/.github/workflows/nesvibes.yml?ref="+pin,
       "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
   }
+  if(site.id==="1238743750"){
+    const pin=caller.match(/workflows\/modelviz\.yml@([a-f0-9]{40})/)[1];
+    const refs=[...caller.matchAll(/workflows\/(?:modelviz|cache-contract|refresh-public-pages|vercel-fleet)\.yml@([a-f0-9]{40})/g)];
+    assert.equal(refs.length,4);
+    assert(refs.every(m=>m[1]===pin),"Mixed ModelViz delivery revisions");
+    caller+="\n"+execFileSync("gh",["api","repos/tsilva/.github/contents/.github/workflows/modelviz.yml?ref="+pin,
+      "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
+  }
   assert(caller.includes("cache-contract: true") || caller.includes("mode: cache-gate"),"Missing promotion gate");
   const policySite=site.id==="1185444888" ? {...site,purge:site.purge.replace("@same-revision","@"+caller.match(/workflows\/nesvibes\.yml@([a-f0-9]{40})/)[1])} :
+    site.id==="1238743750" ? {...site,purge:site.purge.replace("@same-revision","@"+caller.match(/workflows\/modelviz\.yml@([a-f0-9]{40})/)[1])} :
     site.id==="751968666" ? cvRefresh(site,caller) :
     site.id==="1497743468" ? demoRefresh(site,caller) : site;
   const [path,revision]=policySite.purge.split("@");
@@ -145,6 +154,9 @@ await check(async (read,session,browserPrefetch)=>{
 if(mode==="before"){
   assert.equal(new Set(Object.values(records).map(r=>r.release)).size,1,"Mixed previous releases");
   writeFileSync(file,JSON.stringify({...records,enabled}));
+} else if(mode==="after" && site.id==="1238743750"){
+  await checkPages(urls.map(url=>new URL(url)),site.prefix,expected,true);
+  summary("Verified the promoted ModelViz page and immutable asset manifest.");
 } else if(mode==="daily"){
   if(config==="tsilva/yomiru"){
     assert.equal(env.CACHE_VERSION,expected,"Promotion changed during daily audit");

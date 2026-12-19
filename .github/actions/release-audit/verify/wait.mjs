@@ -7,7 +7,8 @@ import { promisify } from "node:util";
 const cv = process.env.GITHUB_REPOSITORY === "tsilva/curriculum-vitae";
 const uncachedNext = new Map([["tsilva/aigrounds","1176162073"],["tsilva/modelarchviz","1253290016"]]);
 const promotion = cv ? "Production / publish / promote" : "publish / promote";
-const purge = process.env.GITHUB_REPOSITORY === "tsilva/nesvibes" ? "invalidate / purge" : cv ? "refresh / purge" :
+const singlePurge = ["tsilva/nesvibes","tsilva/modelviz"].includes(process.env.GITHUB_REPOSITORY);
+const purge = singlePurge ? "invalidate / purge" : cv ? "refresh / purge" :
   process.env.GITHUB_REPOSITORY === "tsilva/llame" ? "publish / refresh-llame / purge" : "publish / refresh-pages / purge";
 
 function completed(jobs, name, run, attempt, sha) {
@@ -41,7 +42,7 @@ export async function inspect({run, attempt, sha, hostnamePurge=false}, get) {
   const needsPurge = !(process.env.NEXT_ORIGIN_ONLY === "true" &&
     uncachedNext.has(repo) && uncachedNext.get(repo) === id);
   if (!promoted) return;
-  const requireHost = hostnamePurge && repo !== "tsilva/nesvibes";
+  const requireHost = hostnamePurge && !singlePurge;
   const verifiedPurges = (snapshot, n) => {
     const refreshed = needsPurge ? completed(snapshot, purge, run, n, sha) : promoted;
     if (!refreshed) return false;
