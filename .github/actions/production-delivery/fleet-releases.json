@@ -299,7 +299,7 @@
   },
   "1399606887": {
     "assets": false,
-    "digest": "1b945b4eb7b28be3ac40d3d0888acf49e82f605b148625c019e67e7c036f5655",
+    "digest": "8320d301daea951bd9a4ee78dfb813a3bc034965f8b3741dfbc0ec31a3d6f55f",
     "node": "24",
     "operations": [
       "sync",
@@ -314,7 +314,6 @@
     ],
     "root": ".",
     "sync": [
-      "runtime",
       "ga4"
     ]
   },

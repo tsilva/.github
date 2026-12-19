@@ -29,6 +29,8 @@ Open the pull request’s **Checks** tab. The review compares the base and head 
 - [Lighthouse audits](docs/caller-guide.md#lighthouse-ci) and [README descriptions](docs/caller-guide.md#readme-tagline-syncing)
 - [Trusted production delivery](docs/caller-guide.md#trusted-production-delivery) and [release and cache requirements](docs/workflow-catalog.md#release-requirements)
 
+For Chatex, follow the [Worker delivery contract](.github/actions/production-delivery/README.md#chatex-worker) for the module handoff and runtime sync.
+
 Pin privileged calls to a reviewed full commit SHA. Keep the [PyPI Trusted Publishing job](docs/caller-guide.md#pypi-trusted-publishing) in the package’s own release workflow.
 
 ## License
