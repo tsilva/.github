@@ -38,6 +38,12 @@ jobs:
       - name: Test immutable R2 publication
         run: node --test .github/actions/nesvibes/*.test.mjs .github/actions/gallery-handoff/*.test.mjs .github/actions/publish-r2-assets/*.test.mjs .github/actions/r2-prebuilt/*.test.mjs
 
+      - name: Check public NESVibes browser probes before rollout
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'codex/nesvibes-')
+        env:
+          NESVIBES_PUBLIC_PROBES: "true"
+        run: node --test --test-name-pattern="hosted browser verifies the public NESVibes" .github/actions/nesvibes/cache-browser.test.mjs
+
       - name: Test release checks and daily Lighthouse selection
         run: |
           python3 -B -m unittest discover -s .github/actions/release-audit

@@ -41,13 +41,23 @@ export async function readPublic(url,variant="public") {
   return new Response(Buffer.concat(chunks),{status,headers});
 }
 
-export async function readCache(url,extra={}) {
+export function cacheTarget(url,extra={}) {
   const query=url.endsWith("?cache_probe=1");
   const variants={"{}":"public",'{"cookie":"cache_probe=1"}':"cookie",
     '{"authorization":"Bearer cache-probe"}':"authorization",'{"range":"bytes=0-242"}':"range",
     '{"Sec-Purpose":"prefetch"}':"prefetch"};
   const variant=variants[JSON.stringify(extra)];
   assert(variant && (!query || variant==="public"));
-  const r=await readPublic(query?url.split("?")[0]:url,query?"query":variant);
+  const address=query?url.slice(0,-"?cache_probe=1".length):url;
+  const kind=query?"query":variant;
+  const target=destination(address,kind);
+  assert(target && target.url===url && /^https:\/\/nesvibes\.tsilva\.eu\/(?:play\/[a-z0-9-]+)?$/.test(address),
+    "Unregistered cache probe");
+  return {address,kind,target};
+}
+
+export async function readCache(url,extra) {
+  const {address,kind}=cacheTarget(url,extra);
+  const r=await readPublic(address,kind);
   return {status:r.status,headers:Object.fromEntries(r.headers),body:await r.text()};
 }

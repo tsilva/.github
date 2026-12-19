@@ -82,7 +82,13 @@ The shared R2 verifier checks every observed object against the sealed
 manifest. Both the monitor and the runner identify public reads as
 `NESVibes-Release-Verification`. Only a confirmed Cloudflare challenge
 triggers an independent read of the same allowlisted target from the runner.
-Challenge pages, redirects, cookies and integrity failures never count as evidence.
+If both HTTP observers receive a challenge, the locked release browser checks
+the same HTML probe in a fresh context. It verifies the headers sent on the
+network and blocks redirects, scripts and subresources. The usual freshness,
+cache and bypass checks still apply. Same-repository pull requests on
+`codex/nesvibes-*` branches exercise the browser against the public homepage
+and sample game routes before rollout. Challenge pages, redirects, response
+cookies and integrity failures never count as evidence.
 Verify immutable bytes before promotion and check all published pages
 against the release marker after the hostname purge. A stage-only run
 uploads and verifies assets without promoting or invalidating the site.
