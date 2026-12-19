@@ -184,11 +184,11 @@ test("Riftburn requires the owner-only purge",()=>{
 
 test("only existing sites can preflight an ordered rollout",()=>{
   const prior=example();
-  for(const [phase,index,hash] of [["request", 4, "cf8a37d4f1a285017ed5433efab40a4f5c0d9e31ad59b86a5e66b5804bae6985"], ["response", 1, "b1a670b34c710c8b9726bf9a7ab9575931915a3d5528b2aa4caeb0a19dd01c0b"], ["request", 2, "52998a9a822a6e2f802574c7843d86298a4e609b421da56a60be4af5c4c9de56"]]){
+  for(const [phase,index,hash] of [["request", 4, "3f9d43f4fc6c69e88582a5a6223a803a1a6bb3f39942660c3a6d76bf1c6de890"], ["response", 1, "83608b3bfae36323e094f04335b597811f4d9c14a4adbc80366c4fd67567edae"], ["request", 2, "4f130df430535cf9bdd69e71642ba13f1b9016c9e10be13a59e69bd24bc021ef"]]){
     prior[phase][index].hash=hash;
     for(const current of Object.values(sites)){
       assert.throws(()=>checkPolicy(current,prior));
-      if(["1166859429","1172540229","1252573192","1176180208","1501986294"].includes(current.id)) assert.throws(()=>checkPolicy(current,prior,true));
+      if(["1126848827"].includes(current.id)) assert.throws(()=>checkPolicy(current,prior,true));
       else assert.equal(checkPolicy(current,prior,true),false);
     }
   }
@@ -373,7 +373,7 @@ test("require all registered asset hosts and no-store for failed releases", asyn
   const {createHash}=await import("node:crypto");
   const digest=value=>createHash("sha256").update(value).digest("hex");
   const p=example();
-  const current='(http.host in {"assets-aigrounds.tsilva.eu" "assets-modelarchviz.tsilva.eu" "assets-llame.tsilva.eu" "assets-minariviz.tsilva.eu" "assets-dedrive.tsilva.eu" "assets-waxon.tsilva.eu" "assets-aipit.tsilva.eu" "assets-dontflinch.tsilva.eu"} and starts_with(http.request.uri.path, "/site-assets/") and http.response.code ge 400)';
+  const current='(http.host in {"assets-aigrounds.tsilva.eu" "assets-modelarchviz.tsilva.eu" "assets-llame.tsilva.eu" "assets-minariviz.tsilva.eu" "assets-dedrive.tsilva.eu" "assets-waxon.tsilva.eu" "assets-aipit.tsilva.eu" "assets-dontflinch.tsilva.eu" "assets-demosim.tsilva.eu"} and starts_with(http.request.uri.path, "/site-assets/") and http.response.code ge 400)';
   assert.equal(digest(current),p.response[1].hash);
   p.response[1].hash=digest(current.replace(' "assets-llame.tsilva.eu"',''));
   for(const entry of Object.values(sites)){

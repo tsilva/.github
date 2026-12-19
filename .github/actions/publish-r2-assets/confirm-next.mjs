@@ -6,7 +6,7 @@ import { projectFor } from "./projects.mjs";
 import { validateAddress } from "./publish.mjs";
 
 export function identity(run, name, id, sha, waiting = false) {
-  assert(/^(minariviz|dedrive|waxon|aipit|reshoot|aigrounds|modelarchviz|llame|curriculum-vitae)$/.test(name) && /^[1-9]\d*$/.test(id) && /^[a-f0-9]{40}$/.test(sha));
+  assert(/^(demosim|minariviz|dedrive|waxon|aipit|reshoot|aigrounds|modelarchviz|llame|curriculum-vitae)$/.test(name) && /^[1-9]\d*$/.test(id) && /^[a-f0-9]{40}$/.test(sha));
   const repo = "tsilva/" + name;
   assert(run.id === Number(id) && run.head_sha === sha && run.head_branch === "main" &&
     run.repository.full_name === repo && run.head_repository.full_name === repo &&

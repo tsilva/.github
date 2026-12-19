@@ -38,6 +38,7 @@ permissions: {}
 jobs:
   stage:
     if: >-
+      (github.repository_id == '1126848827' && github.repository == 'tsilva/demosim' && inputs.cache-contract && !inputs.purge-homepage && inputs.full-handoff) ||
       (github.repository_id == '1166859429' && github.repository == 'tsilva/minariviz' && inputs.cache-contract && !inputs.purge-homepage && inputs.full-handoff) ||
       (github.repository_id == '1172540229' && github.repository == 'tsilva/dedrive' && inputs.cache-contract && !inputs.purge-homepage && inputs.full-handoff) ||
       (github.repository_id == '1252573192' && github.repository == 'tsilva/waxon' && inputs.cache-contract && !inputs.purge-homepage && inputs.full-handoff) ||
@@ -65,7 +66,7 @@ jobs:
       public_environment: ${{ inputs.public_environment }}
       sentry_handoff: true
       sentry_inject_browser_maps: true
-      sentry_next_server_maps: ${{ github.repository_id != '1172540229' }}
+      sentry_next_server_maps: ${{ github.repository_id != '1126848827' && github.repository_id != '1172540229' }}
 
   handoff:
     runs-on: ubuntu-24.04
@@ -257,7 +258,7 @@ jobs:
 
   verify-pages:
     needs: [stage, handoff, upload, assets]
-    if: inputs.promote && !contains(fromJSON('["1166859429","1172540229","1252573192","1176180208"]'), github.repository_id) && github.repository_id != '751968666' && github.repository_id != '1317499522'
+    if: inputs.promote && !contains(fromJSON('["1126848827","1166859429","1172540229","1252573192","1176180208"]'), github.repository_id) && github.repository_id != '751968666' && github.repository_id != '1317499522'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, realpath, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { nextType, immutableCacheControl, nextAddress, sha256Of } from "../publish-r2-assets/assets.mjs";
+import { projectNextType, immutableCacheControl, nextAddress, sha256Of } from "../publish-r2-assets/assets.mjs";
 
 const prefix = "site-assets/next/_next/static/";
 
@@ -22,7 +22,7 @@ export async function externalizeNext(output, directory, project) {
     assert.ok(dir.isDirectory(), "Unexpected Next asset directory entry: " + dir.name);
     for (const entry of await readdir(join(base, dir.name), { withFileTypes: true })) {
       const name = dir.name + "/" + entry.name;
-      assert.ok(entry.isFile() && nextType(prefix + name, project.repository === "tsilva/llame"), "Unexpected Next asset: " + name);
+      assert.ok(entry.isFile() && projectNextType(prefix + name, project.repository), "Unexpected Next asset: " + name);
       names.push(name);
     }
   }

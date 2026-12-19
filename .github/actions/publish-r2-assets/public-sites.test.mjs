@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { renderWorker as next } from "./next-worker.mjs";
 import { renderWorker as images } from "./dontflinch-worker.mjs";
 import { projectFor } from "./projects.mjs";
-import { nextType } from "./assets.mjs";
+import { nextType, projectNextType } from "./assets.mjs";
 
 const sha="a".repeat(40);
 const load=source=>import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
@@ -14,7 +14,7 @@ const env=(name,id)=>({
   GITHUB_EVENT_NAME:"workflow_run",
 });
 test("public Next publishers trust only their caller and the broker revision",async()=>{
-  for (const [name,id] of Object.entries({"minariviz":"1166859429","dedrive":"1172540229","waxon":"1252573192","aipit":"1176180208"})) {
+  for (const [name,id] of Object.entries({"demosim":"1126848827","minariviz":"1166859429","dedrive":"1172540229","waxon":"1252573192","aipit":"1176180208"})) {
     const project=projectFor(env(name,id));
     assert.equal(project.cdn,"https://assets-"+name+".tsilva.eu");
     assert.throws(()=>projectFor(env(name,"1")));
@@ -23,6 +23,15 @@ test("public Next publishers trust only their caller and the broker revision",as
     assert(source.includes("broker-next.yml@"+sha) && source.includes(id) && source.includes(project.publisher));
     assert(!source.includes("next-release.yml"));
     const worker=await load(source);
+    for (const [file, type] of [
+      ["pyramid.2tdpa8qa08iuy.png","image/png"],["sorbet.f0248a3c.webp","image/webp"],
+      ["private.2tdpa8qa08iuy.png",null],["pyramid.2tdpa8qa08iuy.webp",null],["sorbet.webp",null],
+    ]) {
+      const key = "site-assets/next/_next/static/media/" + file;
+      const expected = name === "demosim" ? type : null;
+      assert.equal(worker.nextType(key),expected);
+      assert.equal(projectNextType(key,"tsilva/"+name),expected);
+    }
     for(const font of ["geist_mono_latin_400_700.p.2uq1z72n_bhro.woff2","geist_latin_400_700.p.3hx9oux06s_ai.woff2","InterVariable_latin-s.p.1d7f-fbgqktro.woff2","private.p.1d7f-fbgqktro.woff2"]){
       const key="site-assets/next/_next/static/media/"+font;
       assert.equal(worker.nextType(key),nextType(key));

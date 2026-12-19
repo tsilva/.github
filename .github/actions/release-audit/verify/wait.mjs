@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 const cv = process.env.GITHUB_REPOSITORY === "tsilva/curriculum-vitae";
 const uncachedNext = new Map([["tsilva/aigrounds","1176162073"],["tsilva/modelarchviz","1253290016"]]);
 const promotion = cv ? "Production / publish / promote" : "publish / promote";
-const singlePurge = ["tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch","tsilva/nesvibes","tsilva/modelviz","tsilva/embeddingviz"].includes(process.env.GITHUB_REPOSITORY);
+const singlePurge = ["tsilva/demosim","tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch","tsilva/nesvibes","tsilva/modelviz","tsilva/embeddingviz"].includes(process.env.GITHUB_REPOSITORY);
 const purge = singlePurge ? "invalidate / purge" : cv ? "refresh / purge" :
   process.env.GITHUB_REPOSITORY === "tsilva/llame" ? "publish / refresh-llame / purge" : "publish / refresh-pages / purge";
 

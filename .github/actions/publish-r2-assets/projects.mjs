@@ -3,6 +3,14 @@ import assert from "node:assert/strict";
 // Each origin pair must own an isolated site-assets/ namespace. The Worker
 // independently verifies the signed repository, environment, caller and job.
 const projects = new Map([
+  ["1126848827", {
+    repository: "tsilva/demosim",
+    publisher: "https://demosim-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://demosim.tsilva.eu",
+    cdn: "https://assets-demosim.tsilva.eu",
+    allowNext: true,
+    minObjects: 3,
+  }],
   ["1166859429", {
     repository: "tsilva/minariviz",
     publisher: "https://minariviz-site-asset-publisher.eng-tiago-silva.workers.dev",
