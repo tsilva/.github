@@ -4,7 +4,7 @@ import { appendFile, lstat, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { assetLimit, isRecording, immutableCacheControl, publicReleaseAsset, nextAddress, viteAddress, sha256Of } from "./assets.mjs";
 import { findMissing, pool, retryRequest, verifyDelivery } from "./delivery.mjs";
-import {bundleType,validateBundle} from "./unfinished/policy.mjs";
+import {bundleType,validateBundle,bundleURL} from "./unfinished/policy.mjs";
 import { sampleType } from "./reshoot.mjs";
 import { projectFor } from "./projects.mjs";
 
@@ -32,7 +32,7 @@ export function validateAddress(asset, project) {
     if (!project.allowNext) {
       assert.match(asset.sha256,/^[a-f0-9]{64}$/);
       assert.equal(bundleType(project.repository,asset.key),asset.contentType,"Disallowed public file");
-      assert.equal(asset.url,project.cdn+"/"+asset.key);
+      assert.equal(asset.url,bundleURL(project,asset.key,asset.sha256));
       return;
     }
   }

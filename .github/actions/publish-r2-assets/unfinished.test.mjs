@@ -121,3 +121,37 @@ test("the signed-out probe depends on successful promotion, including after opti
   assert(check.includes("uses: $/.github/actions/r2-prebuilt/protected"));
   assert(!check.includes("continue-on-error"));
 });
+
+test("version model URLs with the immutable graph and QR imports with the file digest", async t=>{
+  const {bundleURL}=await import("./unfinished/policy.mjs");
+  const project=protectedSites.get("1428799442");
+  const id="c".repeat(64),sha256="b".repeat(64);
+  for(const name of ["hands/vision_wasm_internal.wasm","hands/vision_wasm_nosimd_internal.wasm",
+    "hands/hand_landmarker.task","movenet/model.json","movenet/group1-shard1of2.bin","movenet/group1-shard2of2.bin"]) {
+    const key="site-assets/bundle/"+id+"/models/"+name;
+    const url=bundleURL(project,key,sha256);
+    assert.equal(url,project.cdn+"/"+key+"?v="+id);
+    const item={url,key,sha256,size:10,cacheControl:"",contentType:bundleType(project.repository,key)};
+    validateAddress(item,project);
+    for(const bad of [url.split("?")[0],url+"&v="+id,url.replace("?v="+id,"?v="+sha256)])
+      assert.throws(()=>validateAddress({...item,url:bad},project));
+  }
+  const qr=protectedSites.get("1399606887");
+  const root=await mkdtemp(join(await realpath(tmpdir()),"module-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await writeFile(join(root,"qr.mjs"),"export default 1");
+  await writeFile(join(root,"style.css"),"html{}");
+  await writeFile(join(root,"index.html"),'<head><link href="/style.css"><script src="/app.js"></script></head>');
+  for(const suffix of ["","?v="+sha256]) {
+    await writeFile(join(root,"app.js"),"import qrcode from './qr.mjs"+suffix+"';");
+    await assert.rejects(collect(root,join(root,"bad"),qr),/Incorrect QR import/);
+  }
+  const version=sha256Of("export default 1");
+  await writeFile(join(root,"app.js"),"import qrcode from './qr.mjs?v="+version+"';");
+  const entries=await collect(root,join(root,"out"),qr);
+  validateBundle(entries,qr);
+  for(const item of entries) {
+    validateAddress(item,qr);
+    assert.equal(item.url,qr.cdn+"/"+item.key+(item.key.endsWith(".mjs") ? "?v="+version : ""));
+  }
+});

@@ -45,3 +45,18 @@ export function validateBundle(objects,project) {
   const digest = bundleDigest(objects.map(({key,sha256})=>({name:key.split("/").slice(3).join("/"),sha256})));
   assert(objects.every(({key})=>key.startsWith("site-assets/bundle/"+digest+"/")), "Changed public file set");
 }
+
+// Cloudflare's version rule covers extensions outside its default cache list.
+// TensorFlow.js copies the model query to each shard. Use one graph digest.
+export function bundleURL(project,key,sha256) {
+  const url=project.cdn+"/"+key;
+  const [,digest,path]=/^site-assets\/bundle\/([a-f0-9]{64})\/(.+)$/.exec(key);
+  if(project.repository==="tsilva/bodybeat" && /^models\/.*\.(?:wasm|task|json|bin)$/.test(path))
+    return url+"?v="+digest;
+  if(project.repository==="tsilva/chatex" && path==="qr.mjs") return url+"?v="+sha256;
+  return url;
+}
+
+export function needsEdgeHit(asset) {
+  return asset.key.startsWith("site-assets/bundle/") && asset.url.includes("?v=");
+}
