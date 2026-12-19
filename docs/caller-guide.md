@@ -355,7 +355,13 @@ performs the frozen install without lifecycle scripts. The browser can
 start early. It receives the release ID only after the status reader
 confirms both successful jobs in order for this run, attempt and commit.
 Partial retries trace copied promotion timestamps back up to ten attempts.
-Missing evidence times out after eleven minutes. Two isolated desktop
+Missing evidence times out after eleven minutes by default. ScummWEB's
+release cache probe allows twenty minutes for promotion, page purge and
+hostname purge in order, within a 27-minute job. Its daily audit keeps
+the normal job timeout. If a probe-only retry shows both purge workflows
+as skipped wrappers, ScummWEB requires the matching promotion timestamps
+and both ordered purge receipts in the original attempt.
+Two isolated desktop
 collectors run concurrently, with shorter quiet periods after load and
 independent retries. Check the startup, wait, navigation and asset timings
 in the job log. Omit the option for sequential checks after the purge.
