@@ -85,8 +85,8 @@ async function drain(tasks) {
 // wait. Browsers can silently route consecutive navigations to different PoPs.
 const wire=site.framework==="static" || (mode==="after" && ["tsilva/llame","tsilva/curriculum-vitae"].includes(config))
   ? wireReader(site) : undefined;
-const monitor=site.id==="1185444888" ? await import("../nesvibes/monitor-client.mjs") : null;
-const check=monitor ? fn=>fn(monitor.readCache,async()=>monitor.readCache) : browserCheck;
+const monitor=site.id==="1185444888" ? await import("../nesvibes/cache-browser.mjs") : null;
+const check=monitor ? monitor.withCacheReader : browserCheck;
 try {
 await check(async (read,session)=>{
   const observers={};
@@ -130,7 +130,7 @@ await check(async (read,session)=>{
     const sample="https://"+site.host+site.samples[0];
     await variants(read,sample,site.framework);
     if(mode==="daily" || baseline.enabled){
-      const hit=await verifyPrefetch(site,expected,monitor ? ()=>({read:monitor.readCache,close(){}}) : undefined);
+      const hit=await verifyPrefetch(site,expected,monitor ? ()=>({read,close(){}}) : undefined);
       summary("- "+sample+" prefetch "+hit.pop+" HIT "+hit.release);
     }else{
       summary("Previous page rule active. Run the cache audit after enabling browser prefetch.");
