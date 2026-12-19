@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {PublicAssetChallenge} from "../publish-r2-assets/assets.mjs";
+import {inspectHTML,verifyPrefetch} from "../release-audit/edge.mjs";
 import {start} from "../publish-r2-assets/observer.mjs";
 import {cacheTarget,readCache} from "./monitor-client.mjs";
 
@@ -72,15 +73,39 @@ async function documentRead({browser,navigate},{target:{url,headers},kind}) {
 
 export async function withCacheReader(operation,primary=readCache,launch=start) {
   let runtime;
+  const browserRead=async(url,extra)=>{
+    const probe=cacheTarget(url,extra);
+    runtime??=launch();
+    return documentRead(await runtime,probe);
+  };
   const read=async(url,extra)=>{
     try {return await primary(url,extra)}
     catch(error) {
       if(!(error instanceof PublicAssetChallenge))throw error;
-      const probe=cacheTarget(url,extra);
-      runtime??=launch();
-      return documentRead(await runtime,probe);
+      return browserRead(url,extra);
     }
   };
-  try {return await operation(read,async()=>read)}
+  // Speed Brain can refuse speculative requests from the Worker even when
+  // a normal fetch hits. Measure both halves of this pair in the browser.
+  const prefetch=(site,release)=>verifyPrefetch(site,release,()=>({read:browserRead,close(){}}));
+  try {return await operation(read,async()=>read,prefetch)}
   finally {if(runtime)await (await runtime).close()}
+}
+
+// Called only after wait.mjs confirms the exact promotion and hostname purge.
+// A partial retry can verify freshness, but cannot observe the original eviction.
+export async function verifyPriorPromotion({entries,contexts},url,expected,env) {
+  const match=/^gha-([1-9]\d*)-([1-9]\d*)$/.exec(expected);
+  assert(match && match[1]===env.GITHUB_RUN_ID && Number(match[2])<Number(env.GITHUB_RUN_ATTEMPT),
+    "Expected a confirmed earlier attempt of this run");
+  assert(entries.length && entries.every(entry=>entry.cache==="HIT" && entry.release===expected),
+    "Unexpected retry baseline");
+  assert.equal(contexts.length,2);
+  const hits=await Promise.allSettled(contexts.map(async read=>{
+    const current=inspectHTML(await read(url),expected);
+    assert.equal(current.cache,"HIT","Expected a fresh cache HIT on retry");
+    return current;
+  }));
+  for(const hit of hits)if(hit.status==="rejected")throw hit.reason;
+  return {current:hits[0].value};
 }

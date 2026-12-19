@@ -88,7 +88,7 @@ const wire=site.framework==="static" || (mode==="after" && ["tsilva/llame","tsil
 const monitor=site.id==="1185444888" ? await import("../nesvibes/cache-browser.mjs") : null;
 const check=monitor ? monitor.withCacheReader : browserCheck;
 try {
-await check(async (read,session)=>{
+await check(async (read,session,browserPrefetch)=>{
   const observers={};
   if(mode==="after"){
     // Run alongside the credentialed evidence waiter in its own process.
@@ -99,8 +99,11 @@ await check(async (read,session)=>{
     }));
     expected=await confirmed();
   }
+  const priorPromotion=monitor && mode==="after" && expected!=="gha-"+env.GITHUB_RUN_ID+"-"+env.GITHUB_RUN_ATTEMPT;
+  if(priorPromotion)summary("Rechecking "+expected+" after its confirmed promotion and purge. No new eviction was measured.");
   await drain(urls.map(async url=>{
     const [{current:now,before,previousLocations},count]=await drain([
+      priorPromotion?monitor.verifyPriorPromotion(observers[url],url,expected,env):
       mode==="after"?replacement(observers[url],url,expected,site.ttl):
         warm(read,url,expected).then(current=>({current})),
       mode==="before"?0:variants(read,url,site.framework),
@@ -130,7 +133,8 @@ await check(async (read,session)=>{
     const sample="https://"+site.host+site.samples[0];
     await variants(read,sample,site.framework);
     if(mode==="daily" || baseline.enabled){
-      const hit=await verifyPrefetch(site,expected,monitor ? ()=>({read,close(){}}) : undefined);
+      const hit=await (monitor ? browserPrefetch : verifyPrefetch)(site,expected);
+      console.log("Prefetch",sample,hit.release,hit.cache,hit.pop);
       summary("- "+sample+" prefetch "+hit.pop+" HIT "+hit.release);
     }else{
       summary("Previous page rule active. Run the cache audit after enabling browser prefetch.");
