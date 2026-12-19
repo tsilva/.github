@@ -116,8 +116,9 @@ export async function prepareDocument(page, href) {
   // Response.text() reads from Puppeteer's own CDP session. A second
   // session would leave that session's per-resource limit unchanged.
   await page._client().send("Network.enable", {
-    maxResourceBufferSize: playLimit,
-    maxTotalBufferSize: 2 * playLimit,
+    // The inspector may store a decoded string using two bytes per character.
+    maxResourceBufferSize: 2 * playLimit,
+    maxTotalBufferSize: 3 * playLimit,
   });
 }
 

@@ -14,7 +14,7 @@ test("only the two play documents receive the bounded response budget", async ()
   }
   const limit = 16 * 1024 * 1024;
   assert.deepEqual(calls, urls.map(() => ["Network.enable", {
-    maxResourceBufferSize: limit, maxTotalBufferSize: 2 * limit,
+    maxResourceBufferSize: 2 * limit, maxTotalBufferSize: 3 * limit,
   }]));
   await assert.rejects(readDocument({
     url: () => urls[0], text: async () => "x".repeat(limit) + "x",
