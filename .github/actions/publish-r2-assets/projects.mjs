@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 
 // Each origin pair must own an isolated site-assets/ namespace. The Worker
 // independently verifies the signed repository, environment, caller and job.
+import {protectedSites} from "./unfinished/policy.mjs";
 const projects = new Map([
+  ...protectedSites,
   ["1126848827", {
     repository: "tsilva/demosim",
     publisher: "https://demosim-site-asset-publisher.eng-tiago-silva.workers.dev",
@@ -87,6 +89,7 @@ const projects = new Map([
     site: "https://reshoot.tsilva.eu",
     cdn: "https://assets-reshoot.tsilva.eu",
     allowNext: true,
+    publicBundles: true,
     minObjects: 117,
   }],
   ["1176162073", {

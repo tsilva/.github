@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import {sha256Of} from "../assets.mjs";
+
+export const protectedSites = new Map([
+  ["1334242277","paperclean-web"], ["1428799442","bodybeat"],
+  ["1453828526","scummbench"], ["1399606887","chatex"],
+  ["1411588422","tubescribe"], ["1420482088","shelfer"],
+  ["1427252678","waldofinder"], ["1325113680","biginjapan"],
+].map(([id,name])=>{
+  const host = name === "paperclean-web" ? "paperclean" : name;
+  return [id,{
+    repository:"tsilva/"+name, protectedAssets:true, allowNext:name==="paperclean-web",
+    site:"https://"+host+".tsilva.eu", cdn:"https://assets-"+host+".tsilva.eu",
+    publisher:"https://"+host+"-site-asset-publisher.eng-tiago-silva.workers.dev",
+    minObjects:name==="biginjapan" ? 1 : 2,
+  }];
+}));
+
+// This function is also embedded verbatim in each isolated publisher.
+export function bundleType(repository, key) {
+  const match = /^site-assets\/bundle\/[a-f0-9]{64}\/([a-zA-Z0-9._/-]+)$/.exec(key);
+  if (!match) return null;
+  const path = match[1];
+  const files = {
+    "tsilva/scummbench": /^(?:(?:app|chart|results-model|live-results|sample-data)\.js|styles\.css|fonts\/inter-variable\.woff2)$/,
+    "tsilva/chatex": /^(?:app\.js|qr\.mjs|style\.css)$/,
+    "tsilva/tubescribe": /^(?:app\.js|realtime\.js|style\.css)$/,
+    "tsilva/shelfer": /^(?:(?:app|comparison|core|library|locations|prompts|workflow)\.js|styles\.css)$/,
+    "tsilva/waldofinder": /^(?:app\.js|hosted\.js|style\.css)$/,
+    "tsilva/biginjapan": /^assets\/(?:index-[\w-]{8,64}\.css|(?:inter|libre-baskerville)-latin-[\w-]+-[\w-]{8,64}\.woff2?)$/,
+    "tsilva/bodybeat": /^(?:assets\/index-[\w-]{8,64}\.css|models\/(?:hands\/(?:vision_bundle\.js|vision_wasm(?:_nosimd)?_internal\.(?:wasm|js)|hand_landmarker\.task)|movenet\/(?:model\.json|group1-shard[12]of2\.bin)))$/,
+  };
+  if (!Object.hasOwn(files,repository) || !files[repository].test(path)) return null;
+  return ({js:"text/javascript",mjs:"text/javascript",css:"text/css",woff:"font/woff",woff2:"font/woff2",
+    task:"application/octet-stream",bin:"application/octet-stream",json:"application/json",wasm:"application/wasm"})[path.split(".").pop()];
+}
+
+export function bundleDigest(entries) {
+  const pairs = entries.map(({name,sha256})=>[name,sha256]);
+  return sha256Of(JSON.stringify(pairs.sort(([a],[b])=>a<b ? -1 : a>b ? 1 : 0)));
+}
+
+export function validateBundle(objects,project) {
+  if (!project.protectedAssets || project.allowNext) return;
+  const digest = bundleDigest(objects.map(({key,sha256})=>({name:key.split("/").slice(3).join("/"),sha256})));
+  assert(objects.every(({key})=>key.startsWith("site-assets/bundle/"+digest+"/")), "Changed public file set");
+}

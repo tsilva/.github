@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createRequire} from "node:module";
 import {fileURLToPath,pathToFileURL} from "node:url";
+import {protectedSites} from "./unfinished/policy.mjs";
 import {navigationConfig} from "../release-audit/verify/pages.mjs";
 
 export async function start() {
@@ -128,7 +129,7 @@ export async function withObserver({site,cdn},operation,open=start) {
   let runtime, queue=Promise.resolve(), probes=0;
   const read=async(url,options)=>{
     const dest=new URL(url);
-    assert(!cdn && site==="https://reshoot.tsilva.eu" && dest.origin===site &&
+    assert(!cdn && (site==="https://reshoot.tsilva.eu" || ([...protectedSites.values()].some(p=>p.site===site) && dest.href===site+"/")) && dest.origin===site &&
       options.redirect==="manual" && !dest.username && !dest.password && !dest.hash);
     probes++;
     runtime ??=open();

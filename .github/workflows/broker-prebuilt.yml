@@ -119,8 +119,8 @@ jobs:
     timeout-minutes: 30
     outputs:
       protected_paths: ${{ steps.package.outputs.protected_paths }}
-      manifest: ${{ steps.modelviz.outputs.manifest || steps.nesvibes.outputs.manifest || steps.gallery.outputs.manifest || steps.package.outputs.manifest }}
-      public_artifact: ${{ steps.modelviz-assets.outputs.artifact-id || steps.nes-assets.outputs.artifact-id || steps.assets.outputs.artifact-id }}
+      manifest: ${{ steps.early-files.outputs.manifest || steps.public-files.outputs.manifest || steps.modelviz.outputs.manifest || steps.nesvibes.outputs.manifest || steps.gallery.outputs.manifest || steps.package.outputs.manifest }}
+      public_artifact: ${{ steps.protected-assets.outputs.artifact-id || steps.modelviz-assets.outputs.artifact-id || steps.nes-assets.outputs.artifact-id || steps.assets.outputs.artifact-id }}
       incremental: ${{ steps.package.outputs.incremental }}
       package: ${{ steps.archive.outputs.artifact-id }}
       sentry_artifact: ${{ steps.handoff.outputs.artifact-id }}
@@ -317,6 +317,12 @@ jobs:
           test "$APP_ROOT" = .
           bash scripts/build-runvault-for-vercel
 
+      # TubeScribe serves its document from the Python package. Bind its
+      # immutable dependency URLs after instrumentation and before packaging.
+      - id: early-files
+        if: inputs.sentry_handoff && github.repository_id == '1411588422'
+        uses: $/.github/actions/publish-r2-assets/unfinished
+
       - name: Build the deployment artifact
         env:
           VERCEL: '1'
@@ -325,7 +331,7 @@ jobs:
           VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
           VERCEL_GIT_COMMIT_REF: ${{ github.ref_name }}
           VERCEL_DEPLOYMENT_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
-          NEXT_R2: ${{ inputs.next_r2 }}
+          NEXT_R2: ${{ inputs.next_r2 || github.repository_id == '1334242277' }}
           VERCEL_SKEW_PROTECTION_ENABLED: '1'
           REQUIRE_SOURCE_MAPS: ${{ inputs.source_maps && inputs.sentry_browser_sources == '' }}
           SENTRY_MAP_HANDOFF: ${{ inputs.sentry_handoff }}
@@ -450,6 +456,18 @@ jobs:
           name: nesvibes-public-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.nesvibes.outputs.manifest }}
           if-no-files-found: error
           retention-days: 1
+      - id: public-files
+        if: inputs.sentry_handoff && github.repository_id != '1411588422' && contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id)
+        uses: $/.github/actions/publish-r2-assets/unfinished
+      - id: protected-assets
+        if: steps.early-files.outputs.manifest || steps.public-files.outputs.manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/protected-public/
+          name: public-assets-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.early-files.outputs.manifest || steps.public-files.outputs.manifest }}
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Hand off only the sealed Build Output API directory
         run: |
           set -euo pipefail

@@ -8,7 +8,7 @@ const prefix = "site-assets/next/_next/static/";
 // Run after the encrypted source-map handoff. Keep the framework's own
 // chunk names and deployment query for the runtime and dynamic imports.
 export async function externalizeNext(output, directory, project) {
-  assert.notEqual(project.repository, "tsilva/reshoot", "Protected Next bundles must stay on Vercel");
+  if (!project.publicBundles) assert.notEqual(project.repository, "tsilva/reshoot", "Protected Next bundles must stay on Vercel");
   const configPath = join(output, "config.json");
   const config = JSON.parse(await readFile(configPath, "utf8"));
   assert.equal(config.deploymentId, project.deploymentId, "Wrong build attempt");
@@ -65,10 +65,23 @@ export async function externalizeNext(output, directory, project) {
     await stage(name, bytes);
   }
   assert.equal(fonts.size, 0, "Unreferenced fonts");
-  const html = await readFile(join(root, project.entry ?? "index.html"), "utf8").catch(error => {
-    if (error.code !== "ENOENT" || !["index.html","legal.html"].includes(project.entry)) throw error;
-    return readFile(join(output, "functions/"+project.entry.replace(".html",".prerender-fallback.html")), "utf8");
-  });
+  const entries = project.publicBundles ?
+    ["static/public-home.html.html","static/public-home.html","functions/public-home.html.prerender-fallback.html"] :
+    project.protectedAssets ? ["static/index.html","functions/index.prerender-fallback.html","static/404.html",
+      "static/_not-found.html","functions/_not-found.prerender-fallback.html"] : ["static/"+(project.entry ?? "index.html")];
+  if (["index.html","legal.html"].includes(project.entry)) {
+    entries.push("functions/"+project.entry.replace(".html",".prerender-fallback.html"));
+  }
+  let html;
+  for (const entry of entries) {
+    try {
+      html = await readFile(join(output,entry),"utf8");
+      break;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  assert(html, "No build document for Next dependency validation");
   if (["index.html","legal.html"].includes(project.entry)) {
     assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1], config.deploymentId,
       "Homepage does not match the staged release");

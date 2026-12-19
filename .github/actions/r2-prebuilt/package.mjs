@@ -35,13 +35,13 @@ export async function packageNext(output, directory, env) {
   assert.ok(Array.isArray(plan.objects) && (plan.objects.length || !policy.runtime), "Missing base manifest");
   await mkdir(directory, { recursive: true });
   const protectedSite = project.repository === "tsilva/reshoot";
-  const next = protectedSite ? [] : await externalizeNext(output, directory, { ...project, entry: policy.entry });
+  const next = await externalizeNext(output, directory, { ...project, entry: policy.entry });
   if (["reshoot", "aigrounds", "modelarchviz", "llame", "curriculum-vitae"].includes(policy.project)) {
     assert.equal(plan.objects.length, 0);
     plan.objects.push(...await externalizePublic(output, directory, project));
   }
-  if (protectedSite) await checkProtectedBuild(output, project, plan.objects, env.GITHUB_OUTPUT);
   plan.objects.push(...next);
+  if (protectedSite) await checkProtectedBuild(output, project, plan.objects, env.GITHUB_OUTPUT);
   if (policy.project === "llame") await checkInference(directory, plan.objects);
   assert.equal(new Set(plan.objects.map(file => file.key)).size, plan.objects.length, "Duplicate file");
   await writeFile(path, JSON.stringify(plan, null, 2) + "\n");

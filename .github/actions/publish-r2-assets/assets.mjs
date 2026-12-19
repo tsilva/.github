@@ -46,13 +46,29 @@ export function demoImageType(key) {
   return null;
 }
 
+export function protectedNextType(key,repository) {
+  if (repository === "tsilva/paperclean-web") {
+    const media = /^site-assets\/next\/_next\/static\/media\/(paperclean-mark|document-cleaning-comparison|document-cleaning-(?:384|576|660|768|1024|1320|1600))\.[\w-]{8,60}\.(png|avif)$/.exec(key);
+    if (media) return "image/"+media[2];
+    if (/^site-assets\/next\/_next\/static\/media\/inter[-_]ui[-_]latin(?:-s)?(?:\.p)?\.[\w-]{8,60}\.woff2$/.test(key))
+      return "font/woff2";
+  }
+  if (repository === "tsilva/reshoot" || repository === "tsilva/paperclean-web") {
+    if (/^site-assets\/next\/_next\/static\/media\/[a-f0-9]{16}(?:-s)?(?:\.p)?\.[\w-]{8,60}\.woff2$/.test(key))
+      return "font/woff2";
+  }
+  return null;
+}
+
 export function projectNextType(key, repository) {
+  const extra = protectedNextType(key,repository);
+  if(extra) return extra;
   return nextType(key, repository === "tsilva/llame") ??
     (repository === "tsilva/demosim" ? demoImageType(key) : null);
 }
 
-export function nextAddress(key, sha256, { deploymentId, cdn, allowNext, repository }) {
-  const contentType = allowNext && repository !== "tsilva/reshoot" && projectNextType(key, repository);
+export function nextAddress(key, sha256, { deploymentId, cdn, allowNext, repository, publicBundles }) {
+  const contentType = allowNext && (repository !== "tsilva/reshoot" || publicBundles) && projectNextType(key, repository);
   assert.ok(contentType && /^[a-f0-9]{64}$/.test(sha256), "Invalid Next asset");
   assert.match(deploymentId, /^gha-\d+-\d+$/);
   const query = contentType.startsWith("font/") ? "v=" + sha256 : "dpl=" + deploymentId;
