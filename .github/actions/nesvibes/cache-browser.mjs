@@ -5,7 +5,7 @@ import {cacheTarget,readCache} from "./monitor-client.mjs";
 
 // A separate context for every observation prevents probes from sharing cookies
 // or a browser cache. Never forward the monitor identity or execute site code.
-async function documentRead(browser,{target:{url,headers},kind}) {
+async function documentRead({browser,navigate},{target:{url,headers},kind}) {
   const context=await browser.createBrowserContext();
   try {
     const page=await context.newPage();
@@ -35,7 +35,7 @@ async function documentRead(browser,{target:{url,headers},kind}) {
     const {frameTree}=await cdp.send("Page.getFrameTree");
     let pauses=0,received=false;
     cdp.on("Network.responseReceived",event=>{
-      if(event.type==="Document")received=true;
+      if(event.type==="Document" && event.response.url===url)received=true;
     });
     cdp.on("Fetch.requestPaused",event=>{
       const {requestId,request}=event;
@@ -46,7 +46,11 @@ async function documentRead(browser,{target:{url,headers},kind}) {
       return cdp.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
     });
     await cdp.send("Fetch.enable",{patterns:[{urlPattern:"*",requestStage:"Request"}]});
-    const response=await page.goto(url,{waitUntil:"domcontentloaded",timeout:18000});
+    // Use the same locked desktop navigation and network gatherer as the
+    // release asset checks. A partial response need not finish rendering.
+    const firstResponse=page.waitForResponse(r=>r.url()===url && r.frame()===page.mainFrame() &&
+      r.request().resourceType()==="document" && r.statusText()!=="Internal Redirect",{timeout:18000});
+    const response=await Promise.race([firstResponse,navigate(page,url).then(()=>null)]);
     assert(response && response.frame()===page.mainFrame() && response.url()===url,"Unexpected main document");
     assert(!response.fromCache() && !response.fromServiceWorker(),"Expected an edge response");
     // A Chrome-internal same-URL restart is not an HTTP redirect. Insist on
@@ -64,8 +68,10 @@ async function documentRead(browser,{target:{url,headers},kind}) {
       if(!headers[name])assert(!actual.has(name),"Unexpected "+name+" header");
     }
     const result={status:response.status(),headers:response.headers()};
-    assert(!("cf-mitigated" in result.headers || "set-cookie" in result.headers),"Challenge or cookie on "+url);
+    assert(!("cf-mitigated" in result.headers),"Cloudflare challenge on "+kind+" probe, HTTP "+result.status);
+    assert(!("set-cookie" in result.headers),"Response cookie on "+kind+" probe, HTTP "+result.status);
     assert(result.status===200 || (result.status===206 && kind==="range"),"Unexpected browser status "+result.status);
+    if(kind!=="prefetch" && kind!=="public")return {...result,body:""};
     const bytes=await response.buffer();
     assert(bytes.length>0 && bytes.length<=16*1024*1024,"Invalid document size");
     return {...result,body:bytes.toString("utf8")};
@@ -80,7 +86,7 @@ export async function withCacheReader(operation,primary=readCache,launch=start) 
       if(!(error instanceof PublicAssetChallenge))throw error;
       const probe=cacheTarget(url,extra);
       runtime??=launch();
-      return documentRead((await runtime).browser,probe);
+      return documentRead(await runtime,probe);
     }
   };
   try {return await operation(read,async()=>read)}
