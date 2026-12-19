@@ -27,20 +27,24 @@ async function documentRead(browser,{target:{url,headers},kind}) {
       const fields=Object.entries(event.headers).filter(([name])=>!name.startsWith(":"));
       sent.set(event.requestId,new Headers(fields));
     });
-    const {frameTree}=await cdp.send("Page.getFrameTree");
+    // A new, empty context has no child frames. Resolve the first navigation
+    // against its exact request URL, not the pre-navigation about:blank frame.
     let initial=true;
     cdp.on("Fetch.requestPaused",event=>{
       const {requestId,request}=event;
-      if(initial && event.resourceType==="Document" && event.frameId===frameTree.frame.id &&
+      if(initial && event.resourceType==="Document" &&
          request.method==="GET" && request.url===url && !event.redirectedRequestId) {
         initial=false;
         return cdp.send("Fetch.continueRequest",{requestId});
       }
+      if(event.resourceType==="Document" || request.url===url)
+        console.log("Blocked navigation",kind,event.resourceType,{initial,match:request.url===url,
+          get:request.method==="GET",redirect:!!event.redirectedRequestId});
       return cdp.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
     });
     await cdp.send("Fetch.enable",{patterns:[{urlPattern:"*",requestStage:"Request"}]});
     const response=await page.goto(url,{waitUntil:"domcontentloaded",timeout:18000});
-    assert(response && response.url()===url && !response.fromCache() && !response.fromServiceWorker());
+    assert(response && response.frame()===page.mainFrame() && response.url()===url && !response.fromCache() && !response.fromServiceWorker());
     const actual=sent.get(documentId);
     assert(actual,"Missing browser request evidence");
     for(const [name,value] of Object.entries(headers)) {
