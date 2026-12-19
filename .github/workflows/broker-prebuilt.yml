@@ -317,10 +317,10 @@ jobs:
           test "$APP_ROOT" = .
           bash scripts/build-runvault-for-vercel
 
-      # TubeScribe serves its document from the Python package. Bind its
+      # TubeScribe and WaldoFinder package their pages in Python functions. Bind
       # immutable dependency URLs after instrumentation and before packaging.
       - id: early-files
-        if: inputs.sentry_handoff && github.repository_id == '1411588422'
+        if: inputs.sentry_handoff && contains(fromJSON('["1411588422","1427252678"]'), github.repository_id)
         uses: $/.github/actions/publish-r2-assets/unfinished
 
       - name: Build the deployment artifact
@@ -457,7 +457,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - id: public-files
-        if: inputs.sentry_handoff && github.repository_id != '1411588422' && contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id)
+        if: inputs.sentry_handoff && contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1420482088","1325113680"]'), github.repository_id)
         uses: $/.github/actions/publish-r2-assets/unfinished
       - id: protected-assets
         if: steps.early-files.outputs.manifest || steps.public-files.outputs.manifest
