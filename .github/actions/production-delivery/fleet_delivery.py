@@ -149,9 +149,12 @@ def public_settings(cfg, policy):
     settings = {k: meta.get(k) for k in fields}
     rows = api.vercel_request(cfg, "GET", "/v10/projects/" + project + "/env")["envs"]
     overrides = json.loads(os.getenv("PUBLIC_OVERRIDES") or "{}")
+    clerk_verified = False
     if cfg["repository"] == "tsilva/reshoot":
         binding, = [r for r in rows if r["key"] == "CLERK_SECRET_KEY" and "production" in r["target"]]
         require(binding["type"] == "sensitive" and binding["target"] == ["production"] and not binding.get("gitBranch"))
+        require(not binding.get("customEnvironmentIds"))
+        clerk_verified = True
     if policy.get("framework"):
         require(settings["framework"] == policy["framework"])
     values = {}
@@ -181,7 +184,10 @@ def public_settings(cfg, policy):
             elif key == "VITE_GA_MEASUREMENT_ID":
                 require(re.fullmatch("G-[A-Z0-9]+", value))
         values[key] = value
-    return base64.b64encode(json.dumps(dict(settings=settings, public=values)).encode()).decode()
+    result = dict(settings=settings, public=values)
+    if clerk_verified:
+        result["clerkRuntimeVerified"] = True
+    return base64.b64encode(json.dumps(result).encode()).decode()
 
 
 def package_id():

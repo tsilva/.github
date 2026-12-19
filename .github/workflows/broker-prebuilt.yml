@@ -254,6 +254,11 @@ jobs:
               app = dict(orgId=org, id=project, name=name, directory=root)
               (path / "repo.json").write_text(json.dumps(dict(remoteName="origin", projects=[app])))
           with open(os.environ["GITHUB_ENV"], "a") as out:
+              if os.environ["GITHUB_REPOSITORY_ID"] == "1317499522":
+                  if (os.environ["GITHUB_REPOSITORY"] != "tsilva/reshoot" or
+                          data.get("clerkRuntimeVerified") is not True):
+                      raise ValueError("Missing Production Clerk binding verification")
+                  print("VERCEL_PREBUILT_CLERK_RUNTIME_VERIFIED=1", file=out)
               for key, value in data["public"].items():
                   print(f"{key}={value}", file=out)
 
