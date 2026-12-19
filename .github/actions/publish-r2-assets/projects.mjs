@@ -58,6 +58,14 @@ const projects = new Map([
     allowVite: true,
     minObjects: 4,
   }],
+  ["1238743750", {
+    repository: "tsilva/modelviz",
+    publisher: "https://modelviz-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://modelviz.tsilva.eu",
+    cdn: "https://assets-modelviz.tsilva.eu",
+    allowVite: true,
+    minObjects: 8,
+  }],
   ["1499240245", {
     repository: "tsilva/riftburn",
     publisher: "https://riftburn-site-asset-publisher.eng-tiago-silva.workers.dev",
@@ -78,7 +86,9 @@ const projects = new Map([
 
 export function projectFor(env) {
   const project = projects.get(env.GITHUB_REPOSITORY_ID);
-  assert.ok(project && (!project.allowVite || (env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
+  assert.ok(project && (!project.allowVite ||
+    (project.repository === "tsilva/modelviz" && env.GITHUB_EVENT_NAME === "workflow_run") ||
+    (env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
     env.GITHUB_ACTOR_ID === "26742" && env.GITHUB_TRIGGERING_ACTOR === "tsilva")) && env.GITHUB_REPOSITORY === project.repository &&
     env.GITHUB_REF === "refs/heads/main" &&
     env.GITHUB_WORKFLOW_REF === project.repository + "/.github/workflows/production-delivery.yml@refs/heads/main" &&

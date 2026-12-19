@@ -119,8 +119,8 @@ jobs:
     timeout-minutes: 30
     outputs:
       protected_paths: ${{ steps.package.outputs.protected_paths }}
-      manifest: ${{ steps.nesvibes.outputs.manifest || steps.gallery.outputs.manifest || steps.package.outputs.manifest }}
-      public_artifact: ${{ steps.nes-assets.outputs.artifact-id || steps.assets.outputs.artifact-id }}
+      manifest: ${{ steps.modelviz.outputs.manifest || steps.nesvibes.outputs.manifest || steps.gallery.outputs.manifest || steps.package.outputs.manifest }}
+      public_artifact: ${{ steps.modelviz-assets.outputs.artifact-id || steps.nes-assets.outputs.artifact-id || steps.assets.outputs.artifact-id }}
       incremental: ${{ steps.package.outputs.incremental }}
       package: ${{ steps.archive.outputs.artifact-id }}
       sentry_artifact: ${{ steps.handoff.outputs.artifact-id }}
@@ -421,6 +421,17 @@ jobs:
           digest=$(python3 -B tools/package_gallery.py .vercel/output "$RUNNER_TEMP/gallery-public" "gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
           [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
           echo "manifest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: $/.github/actions/modelviz
+        id: modelviz
+        if: github.repository_id == '1238743750'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: modelviz-assets
+        if: github.repository_id == '1238743750'
+        with:
+          path: ${{ runner.temp }}/modelviz-public/
+          name: modelviz-public-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.modelviz.outputs.manifest }}
+          if-no-files-found: error
+          retention-days: 1
       - uses: $/.github/actions/nesvibes
         id: nesvibes
         if: github.repository_id == '1185444888'

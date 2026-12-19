@@ -580,3 +580,17 @@ with audience `https://vercel.com/dontflinch-config`. Bind the provider policy
 to the exact shared workflow revision, caller, owner, branch and environment.
 The pinned Vercel project stays disconnected from Git. Its separate deployment
 policy cannot grant configuration writes.
+
+### ModelViz
+
+Use the same reviewed revision of `vercel-fleet.yml`, `cache-contract.yml`,
+`modelviz.yml` and `refresh-public-pages.yml` in the registered caller.
+Set `stage-only: true` for prebuilt staging without promotion or invalidation.
+The public artifact contains only the sealed Vite graph, pinned DistilGPT2
+metadata and selected brand files. Local model input stays in the browser.
+
+Render the publisher with `node .github/actions/modelviz/worker.mjs <reviewed-commit-sha>`
+from the reviewed checkout. Bind only the dedicated R2 bucket as `SITE_ASSETS`.
+The custom domain allows GET and HEAD from the production site. The asset job
+checks every manifest entry before promotion. The cache probe then requires
+the matching hostname purge, a fresh HTML HIT and the promoted browser bundle.

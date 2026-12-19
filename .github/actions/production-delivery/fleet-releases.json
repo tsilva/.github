@@ -165,8 +165,8 @@
     }
   },
   "1238743750": {
-    "assets": false,
-    "digest": "0e924a9912246a63cc7180b5f7f2ce16ce172b00de5d3de20547951d99bda6aa",
+    "assets": true,
+    "digest": "98d6267a177a44087ad6ab5e5c938bbc6611354f9163d8d16d6fc0744b107dfe",
     "node": "24",
     "operations": [
       "sync",

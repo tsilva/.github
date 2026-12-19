@@ -152,5 +152,18 @@
       "/play/air-hockey-nes-black-box",
       "/play/wavy"
     ]
+  },
+  "modelviz": {
+    "id": "1238743750",
+    "host": "modelviz.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "vite",
+    "config": "vercel.json",
+    "prefix": "https://assets-modelviz.tsilva.eu",
+    "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
+    "pageSources": []
   }
 }

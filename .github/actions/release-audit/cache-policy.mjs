@@ -10,9 +10,9 @@ import {registered} from "./edge.mjs";
 // Existing sites can preflight during the ordered addition of the new host.
 // The new site and daily checks always require the complete reviewed policy.
 const previous = [
-  "5ceb2e27f41e574146199db8cd8354991a780afaa9114ee43617a1e906e4ef7e",
-  "5b89293292c6d09e671fbaa298e4244dd390bfdddf6122fb26263998a4ade4d8",
-  "6d527b137318c21c34d201020d838fc392fd2a6c114bce28bd2cd44cdc230a63"
+  "8f088d18c78e186f07cb72dcd28f1d5124e157f8efcb17799c047f6bb811a1d4",
+  "6182f449221a543ac5a9847a214503c422821e2626fabe46f68500f270beecfc",
+  "59c576f820338c8b948b994b0e3cacced145094c2e4ac0c238af64f725553c15"
 ];
 const byOrigin = {cache:true, edge:"bypass_by_default"};
 const requestSettings = [
@@ -28,7 +28,7 @@ const requestSettings = [
 
 export function checkPolicy(site, policy, transition=false) {
   assert.equal(hashes.request.length,requestSettings.length);
-  const rollout = transition && site.id !== "1185444888" && [0,1,2].some(n=>
+  const rollout = transition && site.id !== "1238743750" && [0,1,2].some(n=>
     previous.every((hash,i)=>policy.request[i+2]?.hash===(i<n?hashes.request[i+2]:hash)));
   for(const phase of ["request","response"]){
     assert.equal(policy[phase].length,hashes[phase].length,"Unexpected "+phase+" rule count");
@@ -116,9 +116,10 @@ export function hostnameCoverage(site, caller) {
 export function coverage(site, source, purgeSource) {
   assert(source.includes("uses: "+site.purge),"Required immutable purge workflow missing");
   const urls=site.routes.map(route=>"https://"+site.host+route);
-  if(site.id==="1185444888"){
-    assert.equal(site.host,"nesvibes.tsilva.eu");
-    assert(purgeSource.includes('["1185444888", "nesvibes"]'));
+  if(["1185444888","1238743750"].includes(site.id)){
+    const name=site.id==="1185444888"?"nesvibes":"modelviz";
+    assert.equal(site.host,name+".tsilva.eu");
+    assert(purgeSource.includes('["'+site.id+'", "'+name+'"]'));
     assert(purgeSource.includes('const hosts = [site + ".tsilva.eu"];'));
     assert(purgeSource.includes('await request(endpoint, secret.secretValue, { hosts })'));
     assert(!purgeSource.includes("const files ="));

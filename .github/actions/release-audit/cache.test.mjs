@@ -182,16 +182,16 @@ test("Riftburn requires the owner-only purge",()=>{
   assert.throws(()=>coverage(sites.riftburn,"uses: "+sites.riftburn.purge,purge.replace("riftburn.tsilva.eu","example.test")));
 });
 
-test("only existing sites accept the ordered NESVibes transition in preflight",()=>{
+test("only existing sites accept the ordered ModelViz transition in preflight",()=>{
   const prior=example();
-  const previous=["5ceb2e27f41e574146199db8cd8354991a780afaa9114ee43617a1e906e4ef7e",
-    "5b89293292c6d09e671fbaa298e4244dd390bfdddf6122fb26263998a4ade4d8",
-    "6d527b137318c21c34d201020d838fc392fd2a6c114bce28bd2cd44cdc230a63"];
+  const previous=["8f088d18c78e186f07cb72dcd28f1d5124e157f8efcb17799c047f6bb811a1d4",
+    "6182f449221a543ac5a9847a214503c422821e2626fabe46f68500f270beecfc",
+    "59c576f820338c8b948b994b0e3cacced145094c2e4ac0c238af64f725553c15"];
   for(let i=4;i>=2;i--){
     prior.request[i].hash=previous[i-2];
     assert.throws(()=>checkPolicy(site,prior));
-    assert.throws(()=>checkPolicy(sites.nesvibes,prior,true));
-    assert.equal(checkPolicy(site,prior,true),false);
+    assert.throws(()=>checkPolicy(sites.modelviz,prior,true));
+    for(const current of Object.values(sites)) if(current!==sites.modelviz) assert.equal(checkPolicy(current,prior,true),false);
   }
   prior.request[4].hash=hashes.request[4];
   assert.throws(()=>checkPolicy(site,prior,true));
@@ -416,4 +416,18 @@ test("CV rejects unapproved contract, release and purge combinations",()=>{
   const isolated=source.replace(pin,"62e48784a13aab649caa93a3581aa035a0741e65");
   assert.throws(()=>cvRefresh(cv,isolated.replace(pin,"f".repeat(40))));
   assert.throws(()=>cvRefresh(site,source));
+});
+
+test("ModelViz requires a matched cache verifier and post-promotion hostname purge",()=>{
+  const pin="a".repeat(40);
+  const uses=name=>"    uses: tsilva/.github/.github/workflows/"+name+".yml@"+pin+"\n";
+  const caller="  cache:\n"+uses("cache-contract")+"  invalidate:\n    needs: publish\n"+uses("refresh-public-pages");
+  const mv=sites.modelviz;
+  hostnameCoverage(mv,caller);
+  assert.throws(()=>hostnameCoverage(mv,caller.replace("needs: publish","needs: stage")));
+  assert.throws(()=>hostnameCoverage(mv,caller.replace(pin,"b".repeat(40))));
+  const policy={...mv,purge:mv.purge.replace("same-revision",pin)};
+  const purge=readFileSync(new URL("../../workflows/refresh-public-pages.yml",import.meta.url),"utf8");
+  coverage(policy,caller,purge);
+  assert.throws(()=>coverage(policy,caller,purge.replace('["1238743750", "modelviz"]','["1238743750", "other"]')));
 });

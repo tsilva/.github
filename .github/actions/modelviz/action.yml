@@ -1,0 +1,15 @@
+name: Package ModelViz
+description: Externalize the sealed Vite graph and the allowlisted public files
+outputs:
+  manifest:
+    description: Hash of the publication manifest
+    value: ${{ steps.pack.outputs.manifest }}
+runs:
+  using: composite
+  steps:
+    - id: pack
+      shell: bash
+      run: |
+        set -euo pipefail
+        node "$GITHUB_ACTION_PATH/package.mjs"
+        echo "manifest=$(sha256sum "$RUNNER_TEMP/modelviz-public/publication.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
