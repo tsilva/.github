@@ -22,9 +22,28 @@ approved repository, triggered by successful `workflow_run` completion of main-p
 Every job is gated before runner allocation on a successful push CI from the same
 immutable repository, the `ci.yml` path and the delivery run's exact SHA. The caller
 keeps its secret-scanning prerequisite and concurrency group. Its reusable job
-grants `contents: read`, `actions: read`, and `id-token: write`, and passes only
-`VERCEL_TOKEN` (plus `CLOUDFLARE_API_TOKEN` for Chatex). The shared job uses the
-`Production` environment on a fresh GitHub-hosted Ubuntu runner.
+grants `contents: read`, `actions: read` and `id-token: write`. The fleet broker
+uses GitHub OIDC on a fresh Production runner to read the registered deployment
+credential. Keep deployment credentials out of application jobs.
+
+### Chatex Worker
+
+The owner-only `chatex-worker-import.yml` transfer requires the exact temporary
+caller, successful main CI and an empty dedicated Production source. Grant
+write access only during import. Remove the caller and import trust, and leave
+the reader with Viewer access after verifying the in-memory comparison.
+
+The pinned `chatex-worker.yml` job accepts the artifact ID and SHA-256 digest
+of a single compiled module from the current run. It validates the caller,
+Worker configuration, run, attempt and module before reading the registered
+Cloudflare token. It sends the module as data to the existing Worker. Only
+the synchronization step reads the separate application key. Both operations
+check the Worker bindings and health. Keep the prior version and its Durable
+Object namespaces available for rollback. Configuration changes require
+reviewing the matching `chatex-worker.json`. Stage-only requests skip both
+operations. The Vercel sync for Chatex handles only public analytics configuration.
+
+### Commit checks
 
 The helper checks the event's repository IDs, workflow path, main branch, success,
 run ID and attempt against GitHub's current CI metadata. `workflow_run` uses the
