@@ -128,7 +128,7 @@ test("ScummWEB can wait for a late hostname purge but never accept missing or fa
   }));
   env.GITHUB_REPOSITORY = "tsilva/scummweb";
   env.GITHUB_REPOSITORY_ID = "1194484994";
-  const release = { ...id, hostnamePurge: true };
+  const release = { ...id, hostnamePurge: true, cacheProbe: true };
   const host = { ...purge, name: "invalidate / purge", started_at: "11:06", completed_at: "11:07" };
   let clock = 0;
   const wait = snapshot => {
@@ -138,12 +138,12 @@ test("ScummWEB can wait for a late hostname purge but never accept missing or fa
   const late = () => clock < 13 * 60_000 ? list(promote, purge) : list(promote, purge, host);
   assert.equal(await wait(late), "gha-44-1");
   await assert.rejects(wait(() => list(promote, purge)), /Timed out/);
-  assert(clock >= 20 * 60_000 && clock < 20 * 60_000 + 5000);
+  assert.equal(clock, 30 * 60_000);
   await assert.rejects(wait(() => list(promote, purge, { ...host, conclusion: "failure" })), /did not succeed/);
   await assert.rejects(wait(() => list(promote, purge, { ...host, started_at: "11:01" })), /predates/);
   env.GITHUB_REPOSITORY_ID = "1";
-  await assert.rejects(wait(late), /Timed out/);
-  assert(clock >= 11 * 60_000 && clock < 11 * 60_000 + 5000);
+  await assert.rejects(wait(late), /Unregistered/);
+  assert.equal(clock, 0);
 });
 
 test("ScummWEB probe retries require the original ordered purge pair", async t => {
@@ -193,7 +193,7 @@ test("AIGrounds keeps the hostname purge independent of browser verification", a
   let clock;
   function wait(snapshot, hostnamePurge = true) {
     clock = 0;
-    return waitForPurge({ ...id, hostnamePurge }, path => get(snapshot())(path),
+    return waitForPurge({ ...id, hostnamePurge, cacheProbe: hostnamePurge }, path => get(snapshot())(path),
       async ms => { clock += ms; }, () => clock);
   }
   const delayed = () => clock < 12 * 60_000 ? list(promote) :
@@ -201,7 +201,7 @@ test("AIGrounds keeps the hostname purge independent of browser verification", a
   assert.equal(await wait(delayed), "gha-44-1");
   assert(clock >= 15 * 60_000);
   await assert.rejects(wait(() => list(promote, purge)), /Timed out/);
-  assert(clock >= 25 * 60_000 && clock < 25 * 60_000 + 5000);
+  assert.equal(clock, 30 * 60_000);
   await assert.rejects(wait(() => list(promote, host)), /Timed out/);
   await assert.rejects(wait(() => list(purge, host)), /Timed out/);
   await assert.rejects(wait(() => list(promote, purge, { ...host, conclusion: "failure" })), /did not succeed/);
@@ -209,18 +209,64 @@ test("AIGrounds keeps the hostname purge independent of browser verification", a
   await assert.rejects(wait(() => list(promote, purge, { ...host, started_at: "11:02" })), /predates/);
   await assert.rejects(wait(delayed, false), /Timed out/);
   process.env.GITHUB_REPOSITORY_ID = "1";
-  await assert.rejects(wait(delayed), /Timed out/);
+  await assert.rejects(wait(delayed), /Unregistered/);
 
   const workflow = name => readFileSync(new URL("../../workflows/" + name + ".yml", import.meta.url), "utf8");
   const checks = workflow("cache-contract");
-  const pages = checks.slice(checks.indexOf("\n  verify-pages:"));
-  assert.match(checks, /!inputs.audit && github.repository == 'tsilva\/aigrounds' && github.repository_id == '1176162073' && 32/);
-  assert.match(checks, /REQUIRE_HOSTNAME_PURGE: .*"tsilva\/aigrounds"/);
-  assert.match(pages, /needs: probe\s+if: >-\s+!cancelled\(\) && !inputs.audit && github.repository == 'tsilva\/aigrounds' &&\s+github.repository_id == '1176162073' && needs.probe.result == 'success'/);
+  const pages = checks.slice(checks.indexOf("\n  bundle-check:"));
+  for (const source of [checks, workflow("nesvibes-cache")]) {
+    assert.match(source, /timeout-minutes: \$\{\{ inputs.audit && 18 \|\| 38 \}\}/);
+    assert.match(source, /if: \$\{\{ !inputs.audit \}\}[\s\S]*?wait.mjs" --cache-probe \| env -u GH_TOKEN/);
+  }
+  assert.match(pages, /needs: probe\s+if: >-\s+!cancelled\(\) && !inputs.audit && needs.probe.result == 'success'/);
+  for (const [site, repoId] of [["aigrounds", "1176162073"], ["modelarchviz", "1253290016"], ["llame", "1174573273"]]) {
+    assert(checks.split("REQUIRE_HOSTNAME_PURGE: ")[1].split("\n")[0].includes('"tsilva/' + site + '"'));
+    assert(pages.includes("github.repository == 'tsilva/" + site + "' && github.repository_id == '" + repoId + "'"));
+    assert(workflow("broker-next").split("\n  verify-pages:")[1].split("!contains(fromJSON(")[1].split(")")[0].includes(repoId));
+  }
   assert.match(pages, /release-audit\/verify@[0-9a-f]{40}/);
-  assert.match(pages, /pages: https:\/\/aigrounds\.tsilva\.eu\/\s+asset-prefix: https:\/\/assets-aigrounds\.tsilva\.eu\/site-assets\/next\s+wait-for-purge: true/);
+  assert(pages.includes("pages: https://${{ github.event.repository.name }}.tsilva.eu/"));
+  assert(pages.includes("asset-prefix: https://assets-${{ github.event.repository.name }}.tsilva.eu/site-assets/next"));
+  assert.match(pages, /wait-for-purge: true/);
   assert.doesNotMatch(pages, /id-token: write|secrets\.|checkout@/);
-  assert.match(workflow("broker-next"), /\n  verify-pages:[\s\S]*?if: inputs.promote && github.repository_id != '1176162073'/);
+  assert.match(workflow("refresh-cv"), /verify-pages:\s+needs: purge/);
+});
+
+test("every registered release can queue without weakening receipt checks", async t => {
+  const sites = JSON.parse(readFileSync(new URL("./cache-sites.json", import.meta.url), "utf8"));
+  const saved = process.env;
+  t.after(() => { process.env = saved; });
+  for (const [name, site] of Object.entries(sites)) {
+    process.env = { ...saved, GITHUB_REPOSITORY: "tsilva/" + name, GITHUB_REPOSITORY_ID: site.id };
+    delete process.env.NEXT_ORIGIN_ONLY;
+    const { waitForPurge } = await import("./verify/wait.mjs?site=" + name);
+    const cv = name === "curriculum-vitae";
+    const single = site.purge.includes("/refresh-public-pages.yml@");
+    const dual = ["aigrounds", "modelarchviz", "llame", "scummweb"].includes(name);
+    const release = { ...id, attempt: 1, cacheProbe: true, hostnamePurge: single || dual };
+    const first = { ...promote, run_attempt: 1, name: cv ? "Production / publish / promote" : promote.name };
+    const page = { ...purge, run_attempt: 1, name: cv ? "refresh / purge" :
+      name === "llame" ? "publish / refresh-llame / purge" : purge.name };
+    const host = { ...page, name: "invalidate / purge", started_at: "11:05", completed_at: "11:06" };
+    const receipts = [first, ...single ? [] : [page], ...single || dual ? [host] : []];
+    let clock;
+    function run(jobs) {
+      clock = 0;
+      const lookup = path => path.includes("/jobs?") ? list(...jobs()) : { run_started_at: "10:59" };
+      return waitForPurge(release, lookup, async ms => { clock += ms; }, () => clock);
+    }
+    assert.equal(await run(() => clock < 15 * 60_000 ? [] :
+      clock < 28 * 60_000 ? receipts.slice(0, -1) : receipts), "gha-44-1", name);
+    assert(clock >= 28 * 60_000);
+    await assert.rejects(run(() => receipts.slice(0, -1)), /Timed out/);
+    assert.equal(clock, 30 * 60_000);
+    for (const [change, error] of [[{ head_sha: "other" }, /Wrong release/],
+      [{ run_attempt: 2 }, /Wrong release/], [{ conclusion: "cancelled" }, /did not succeed/],
+      [{ started_at: "10:59" }, /predates/]]) {
+      await assert.rejects(run(() => [...receipts.slice(0, -1), { ...receipts.at(-1), ...change }]), error);
+      assert.equal(clock, 0);
+    }
+  }
 });
 
 test("DemoLab waits through queued delivery but still requires the matching page purge", async t => {
@@ -236,21 +282,18 @@ test("DemoLab waits through queued delivery but still requires the matching page
   let clock;
   function wait(snapshot) {
     clock = 0;
-    return waitForPurge(id, path => get(snapshot())(path), async ms => { clock += ms; }, () => clock);
+    return waitForPurge({ ...id, cacheProbe: true }, path => get(snapshot())(path), async ms => { clock += ms; }, () => clock);
   }
   // Promotion completed 10m43s after the preflight and purge completed at 11m09s.
   const delayed = () => clock < 643_000 ? list() : clock < 669_000 ? list(promote) : list(promote, purge);
   assert.equal(await wait(delayed), "gha-44-1");
   assert(clock >= 669_000);
   await assert.rejects(wait(() => list(promote)), /Timed out/);
-  assert(clock >= 20 * 60_000 && clock < 20 * 60_000 + 5000);
+  assert.equal(clock, 30 * 60_000);
   await assert.rejects(wait(() => list(promote, { ...purge, conclusion: "failure" })), /did not succeed/);
   await assert.rejects(wait(() => list(promote, { ...purge, head_sha: "other" })), /Wrong release/);
   await assert.rejects(wait(() => list(promote, { ...purge, started_at: "11:01" })), /predates/);
   process.env.GITHUB_REPOSITORY_ID = "1";
-  await assert.rejects(wait(delayed), /Timed out/);
-  assert(clock >= 11 * 60_000 && clock < 11 * 60_000 + 5000);
-
-  const workflow = readFileSync(new URL("../../workflows/cache-contract.yml", import.meta.url), "utf8");
-  assert.match(workflow, /!inputs.audit && github.repository == 'tsilva\/demolab' && github.repository_id == '1497743468' && 27/);
+  await assert.rejects(wait(delayed), /Unregistered/);
+  assert.equal(clock, 0);
 });

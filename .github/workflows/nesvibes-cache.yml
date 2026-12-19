@@ -19,7 +19,8 @@ jobs:
     needs: rules
     if: github.repository == 'tsilva/nesvibes' && github.repository_id == '1185444888' && !inputs.verify-only
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    # Allow 30 minutes for queued release evidence plus setup and live checks.
+    timeout-minutes: ${{ inputs.audit && 18 || 38 }}
     permissions:
       actions: read
       contents: read
@@ -43,7 +44,7 @@ jobs:
           TOOLS: ${{ steps.tools.outputs.tools }}
           REQUIRE_HOSTNAME_PURGE: 'true'
         shell: bash
-        run: node "$TOOLS/verify/wait.mjs" | env -u GH_TOKEN node "$TOOLS/cache-run.mjs" after
+        run: node "$TOOLS/verify/wait.mjs" --cache-probe | env -u GH_TOKEN node "$TOOLS/cache-run.mjs" after
   pages:
     if: github.repository == 'tsilva/nesvibes' && github.repository_id == '1185444888' && inputs.verify-only && !inputs.audit
     runs-on: ubuntu-24.04

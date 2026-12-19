@@ -14,7 +14,7 @@ inputs:
     description: Confirmed promotion ID, preserved across post-promotion retries
     default: ''
   wait-for-purge:
-    description: Prepare alongside publish / promote and wait for publish / refresh-pages / purge in this run
+    description: Confirm successful promotion and ordered purge evidence in this run before navigation
     default: 'false'
   asset-prefix:
     description: Absolute Next asset prefix, empty for same-origin assets

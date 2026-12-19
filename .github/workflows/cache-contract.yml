@@ -46,10 +46,8 @@ jobs:
     needs: [registered-rules, rules, riftburn-rules, demolab-rules, llame-rules]
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
-    timeout-minutes: >-
-      ${{ !inputs.audit && github.repository == 'tsilva/aigrounds' && github.repository_id == '1176162073' && 32 ||
-          !inputs.audit && github.repository == 'tsilva/demolab' && github.repository_id == '1497743468' && 27 ||
-          !inputs.audit && github.repository == 'tsilva/scummweb' && github.repository_id == '1194484994' && 27 || 18 }}
+    # Allow 30 minutes for queued release evidence plus setup and live checks.
+    timeout-minutes: ${{ inputs.audit && 18 || 38 }}
     permissions:
       contents: read
       actions: read
@@ -109,16 +107,19 @@ jobs:
           TOOLS: ${{ steps.tools.outputs.tools }}
           REQUIRE_HOSTNAME_PURGE: ${{ contains(fromJSON('["tsilva/demosim","tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch", "tsilva/embeddingviz","tsilva/modelviz","tsilva/nesvibes","tsilva/scummweb","tsilva/aigrounds","tsilva/modelarchviz","tsilva/llame"]'), github.repository) }}
         shell: bash
-        run: node "$TOOLS/verify/wait.mjs" | env -u GH_TOKEN node "$TOOLS/cache-run.mjs" after
+        run: node "$TOOLS/verify/wait.mjs" --cache-probe | env -u GH_TOKEN node "$TOOLS/cache-run.mjs" after
 
   # The caller runs hostname invalidation after publish finishes. A browser
   # job inside publish could time out waiting for the first purge and prevent
   # the second one. The probe already requires both receipts in order.
-  verify-pages:
+  bundle-check:
+    name: ${{ contains(fromJSON('["1176162073","1253290016","1174573273"]'), github.repository_id) && 'verify-pages' || 'bundle-check' }}
     needs: probe
     if: >-
-      !cancelled() && !inputs.audit && github.repository == 'tsilva/aigrounds' &&
-      github.repository_id == '1176162073' && needs.probe.result == 'success'
+      !cancelled() && !inputs.audit && needs.probe.result == 'success' &&
+      ((github.repository == 'tsilva/aigrounds' && github.repository_id == '1176162073') ||
+       (github.repository == 'tsilva/modelarchviz' && github.repository_id == '1253290016') ||
+       (github.repository == 'tsilva/llame' && github.repository_id == '1174573273'))
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
@@ -128,6 +129,6 @@ jobs:
       - uses: tsilva/.github/.github/actions/release-audit/verify@b3c0395ce6f4641d3199f2e4fc09a3d5e19d11a3
         with:
           shared-browser: true
-          pages: https://aigrounds.tsilva.eu/
-          asset-prefix: https://assets-aigrounds.tsilva.eu/site-assets/next
+          pages: https://${{ github.event.repository.name }}.tsilva.eu/
+          asset-prefix: https://assets-${{ github.event.repository.name }}.tsilva.eu/site-assets/next
           wait-for-purge: true

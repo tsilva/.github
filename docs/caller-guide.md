@@ -341,29 +341,25 @@ depending on both jobs with only
     asset-prefix: https://cdn.example.com/site-assets/next
 ```
 
-To overlap setup with promotion, give the browser job the same prerequisites
-and condition as `promote`. Replace the `deployment` input above with
-`wait-for-purge: 'true'` and grant the job only `actions: read` and
-`contents: read`. Keep the job independent of Production secrets. Allow
-16 minutes for setup, promotion, purge and retries. The verifier expects
-unique `publish / promote` and `publish / refresh-pages / purge` jobs
-in a run with at most 100 jobs. Keep the purge dependent on successful
-promotion. Rerun both checks after any new promotion.
+Make the standalone browser job depend on the successful page purge so
+queued promotions and purges do not consume its navigation budget. To
+verify the receipts independently, replace the `deployment` input with
+`wait-for-purge: 'true'` and grant only `actions: read` and `contents: read`.
+Keep Production secrets out of the browser. The reader requires unique
+promotion and purge jobs in order for this run, attempt and commit, with
+at most 100 jobs. Partial retries trace the original promotion timestamps
+back up to ten attempts. Standalone checks allow up to eleven minutes for
+receipts, subject to the browser job timeout.
 
-This option restores pnpm downloads keyed by the lockfile and still
-performs the frozen install without lifecycle scripts. The browser can
-start early. It receives the release ID only after the status reader
-confirms both successful jobs in order for this run, attempt and commit.
-Partial retries trace copied promotion timestamps back up to ten attempts.
-Missing evidence times out after eleven minutes by default. For AIGrounds,
-the release probe waits up to 25 minutes within a 32-minute job for the
-promotion, homepage purge and hostname purge in order. The public bundle
-check runs after the successful probe, outside the publishing workflow.
-This lets the hostname purge proceed even when browser jobs queue. A
-read-only audit still checks the live pages directly. ScummWEB's
-release cache probe allows twenty minutes for promotion, page purge and
-hostname purge in order, within a 27-minute job. Its daily audit keeps
-the normal job timeout. If a probe-only retry shows both purge workflows
+The registered cache probe starts before promotion to check the previous
+release. Both cache workflows allow 30 minutes for ordered receipts within
+a 38-minute job, including setup and live checks. Independent audits keep
+their 18-minute limit and do not wait for promotions. AIGrounds,
+ModelArchViz and LLAME run their separate bundle checks after the probe
+so browser scheduling cannot block hostname invalidation. Rerun the
+checks after every new promotion.
+
+If a probe-only retry shows both purge workflows
 as skipped wrappers, ScummWEB requires the matching promotion timestamps
 and both ordered purge receipts in the original attempt.
 Two isolated desktop
