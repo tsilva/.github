@@ -10,9 +10,9 @@ import {registered} from "./edge.mjs";
 // Existing sites can preflight during the ordered addition of the new host.
 // The new site and daily checks always require the complete reviewed policy.
 const previous = [
-  "8f088d18c78e186f07cb72dcd28f1d5124e157f8efcb17799c047f6bb811a1d4",
-  "6182f449221a543ac5a9847a214503c422821e2626fabe46f68500f270beecfc",
-  "59c576f820338c8b948b994b0e3cacced145094c2e4ac0c238af64f725553c15"
+  "b8748eca576a830125771bc00d861905c140e20185b53e0aa90d2c21d624801a",
+  "6fbf87f0dbb5b569c61c70bc05e1736fa6c6fe54f39eef7b2aa01d9b567486ce",
+  "e5b2b9b90f6b3f62abd18fffea69586290c5df84fd5b56957adc142496a2f270"
 ];
 const byOrigin = {cache:true, edge:"bypass_by_default"};
 const requestSettings = [
@@ -28,7 +28,7 @@ const requestSettings = [
 
 export function checkPolicy(site, policy, transition=false) {
   assert.equal(hashes.request.length,requestSettings.length);
-  const rollout = transition && site.id !== "1238743750" && [0,1,2].some(n=>
+  const rollout = transition && site.id !== "1228841811" && [0,1,2].some(n=>
     previous.every((hash,i)=>policy.request[i+2]?.hash===(i<n?hashes.request[i+2]:hash)));
   for(const phase of ["request","response"]){
     assert.equal(policy[phase].length,hashes[phase].length,"Unexpected "+phase+" rule count");
@@ -116,8 +116,9 @@ export function hostnameCoverage(site, caller) {
 export function coverage(site, source, purgeSource) {
   assert(source.includes("uses: "+site.purge),"Required immutable purge workflow missing");
   const urls=site.routes.map(route=>"https://"+site.host+route);
-  if(["1185444888","1238743750"].includes(site.id)){
-    const name=site.id==="1185444888"?"nesvibes":"modelviz";
+  const hostnames={"1185444888":"nesvibes","1238743750":"modelviz","1228841811":"embeddingviz"};
+  if(Object.hasOwn(hostnames,site.id)){
+    const name=hostnames[site.id];
     assert.equal(site.host,name+".tsilva.eu");
     assert(purgeSource.includes('["'+site.id+'", "'+name+'"]'));
     assert(purgeSource.includes('const hosts = [site + ".tsilva.eu"];'));

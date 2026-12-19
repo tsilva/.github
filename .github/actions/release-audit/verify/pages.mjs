@@ -124,11 +124,16 @@ export async function probe(page, url, prefix, deployment, collect, config) {
       manifest: document.querySelector('meta[name="release-manifest"]')?.content,
       refs: [...document.querySelectorAll('script[src],link[rel="stylesheet"][href]')].map(e => e.src || e.href),
     }));
+    if(url.origin==="https://embeddingviz.tsilva.eu"){
+      assert(mainResponse.headers().link?.includes("<https://assets-embeddingviz.tsilva.eu>; rel=preconnect; crossorigin"));
+      assert(html.includes('id="root"'));
+    }
     if(url.origin==="https://modelviz.tsilva.eu"){
       assert(mainResponse.headers().link?.includes("<https://assets-modelviz.tsilva.eu>; rel=preconnect; crossorigin"));
       assert(html.includes('id="default-model-graph"'));
     }
     await verifyVite({origin:url.origin, html, deployment, manifest, refs, prefix, log:artifacts.DevtoolsLog, read: href =>
+      url.origin==="https://embeddingviz.tsilva.eu" ? readViteManifest("embeddingviz","EmbeddingViz",href,releaseRequest,()=>isolatedManifest(page.browser(),href,url.origin)) :
       url.origin==="https://modelviz.tsilva.eu" ? readModelVizManifest(href,releaseRequest,()=>isolatedManifest(page.browser(),href)) :
       url.origin==="https://riftburn.tsilva.eu" ? readRiftburnManifest(href) :
       url.origin==="https://demolab.tsilva.eu" ? readGalleryManifest(href) :
@@ -310,11 +315,11 @@ async function releaseRequest(href, options) {
 // As in the asset publisher, a confirmed edge challenge can be checked in
 // a separate anonymous browser context. Serve only a fixed empty HTML page
 // and allow exactly one GET to the already validated manifest, with no redirects.
-async function isolatedManifest(browser,href) {
+async function isolatedManifest(browser,href,origin="https://modelviz.tsilva.eu") {
   const context=await browser.createBrowserContext();
   try {
     const page=await context.newPage();
-    const fixture="https://modelviz.tsilva.eu/__release_check__";
+    const fixture=origin+"/__release_check__";
     let reply,requested=false;
     await page.setCacheEnabled(false);
     await page.setRequestInterception(true);
@@ -349,7 +354,11 @@ async function isolatedManifest(browser,href) {
 }
 
 export function readModelVizManifest(href,request=releaseRequest,observer) {
-  return publicManifest("modelviz", "ModelViz", href, async (url,options)=>{
+  return readViteManifest("modelviz","ModelViz",href,request,observer);
+}
+
+function readViteManifest(site,label,href,request,observer) {
+  return publicManifest(site,label,href,async (url,options)=>{
     const res=await request(url,options);
     if(observer && res.status===403 && res.headers.get("cf-mitigated")==="challenge")return observer();
     return res;
@@ -384,8 +393,10 @@ async function publicManifest(site, label, href, request) {
 
 export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deployment,manifest,refs,prefix,log,read}) {
   const gallery=origin==="https://demolab.tsilva.eu";
+  const embeddingviz=origin==="https://embeddingviz.tsilva.eu";
   const modelviz=origin==="https://modelviz.tsilva.eu";
-  if(modelviz)assert.equal(prefix,"https://assets-modelviz.tsilva.eu");
+  if(embeddingviz)assert.equal(prefix,"https://assets-embeddingviz.tsilva.eu");
+  else if(modelviz)assert.equal(prefix,"https://assets-modelviz.tsilva.eu");
   else if(gallery)assert.equal(prefix,"https://assets-demolab.tsilva.eu");
   else if(origin==="https://riftburn.tsilva.eu")assert.equal(prefix,"https://assets-riftburn.tsilva.eu");
   else assert.equal(origin,"https://yomiru.tsilva.eu");
@@ -424,7 +435,7 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
     if (!/\.(css|js)$/.test(url.pathname)) continue;
     if (cloudflareDetection(url,origin)) continue;
     if (url.origin !== prefix && url.origin !== origin) continue;
-    if(gallery||modelviz)assert.equal(url.origin,prefix,"Same-origin bundle");
+    if(gallery||modelviz||embeddingviz)assert.equal(url.origin,prefix,"Same-origin bundle");
     assert(prefix && url.origin === prefix ? files.has(url.href) : url.pathname.startsWith("/assets/") &&
       ![...files].some(item=>item.includes("/site-assets/vite/")), "Foreign or mixed Vite asset");
     ids.add(params.requestId);
@@ -436,6 +447,7 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
   }
   const app = refs.filter(href => {
     // Navigation deliberately blocks analytics. Require every application response.
+    if(embeddingviz && href==="https://www.googletagmanager.com/gtag/js?id=G-H6E3NG7PP5")return false;
     if(modelviz && href==="https://www.googletagmanager.com/gtag/js?id=G-JV1DRFZCL6")return false;
     const url = new URL(href);
     if (url.origin === "https://static.cloudflareinsights.com" &&

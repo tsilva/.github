@@ -165,5 +165,18 @@
     "prefix": "https://assets-modelviz.tsilva.eu",
     "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
     "pageSources": []
+  },
+  "embeddingviz": {
+    "id": "1228841811",
+    "host": "embeddingviz.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "vite",
+    "config": "vercel.json",
+    "prefix": "https://assets-embeddingviz.tsilva.eu",
+    "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
+    "pageSources": []
   }
 }
