@@ -90,8 +90,10 @@ export async function inspect({run, attempt, sha, hostnamePurge=false}, get) {
 
 export async function waitForPurge(identity, get, pause = sleep, now = Date.now) {
   const start = now();
-  // ScummWEB queues a second, hostname-wide purge after the page purge.
-  const timeout = (scummweb(identity.hostnamePurge) ? 20 : 11) * 60_000;
+  // Both jobs can queue after promotion. Keep the two-purge checks mandatory.
+  const aigrounds = identity.hostnamePurge && process.env.GITHUB_REPOSITORY === "tsilva/aigrounds" &&
+    process.env.GITHUB_REPOSITORY_ID === "1176162073";
+  const timeout = (aigrounds ? 25 : scummweb(identity.hostnamePurge) ? 20 : 11) * 60_000;
   let polls = 0;
   while (now() - start < timeout) {
     polls++;
