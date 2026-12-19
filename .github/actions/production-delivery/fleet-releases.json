@@ -17,8 +17,8 @@
     "sync": []
   },
   "1166859429": {
-    "assets": false,
-    "digest": "6c09e406857ec2a94cacea410ac7776bfb39a3f4c3254baf9c5552e7325c5a89",
+    "assets": true,
+    "digest": "a110687a7eacf4e976023ea9cd8079c1ad861033ef85941f25403346c7475783",
     "node": "24",
     "operations": [
       "sync",
@@ -40,8 +40,8 @@
     ]
   },
   "1172540229": {
-    "assets": false,
-    "digest": "84a076c42c318dc4927b8897e9a24ce2675a4cedee81e7e608f606f3f049e925",
+    "assets": true,
+    "digest": "cf44662bff49e9c324c2d1c46fc30e03aeb00184d52b19b9ed1c72bcd7b4f6e3",
     "node": "24",
     "operations": [
       "sync",
@@ -101,8 +101,8 @@
     ]
   },
   "1176180208": {
-    "assets": false,
-    "digest": "e23b6d462cdd9d0f784be67d9b8d95b475f50a2b0845b6452f40e61558858f11",
+    "assets": true,
+    "digest": "f4df63f9303a6d88ab5f898de2b3d5f28dc520ec4d003f3c026bed6ec3e50b9b",
     "node": "24",
     "operations": [
       "sync",
@@ -185,8 +185,8 @@
     ]
   },
   "1252573192": {
-    "assets": false,
-    "digest": "2288d759e53da5c6598bd497f95c04011cdd856d2a5083f2d632074a64924ecf",
+    "assets": true,
+    "digest": "e4bdb0dc64164ac4856f40bfe745e6ecbb24b7e060c9a163547de89f554f8c4d",
     "node": "24",
     "operations": [
       "sync",

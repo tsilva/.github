@@ -3,6 +3,45 @@ import assert from "node:assert/strict";
 // Each origin pair must own an isolated site-assets/ namespace. The Worker
 // independently verifies the signed repository, environment, caller and job.
 const projects = new Map([
+  ["1166859429", {
+    repository: "tsilva/minariviz",
+    publisher: "https://minariviz-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://minariviz.tsilva.eu",
+    cdn: "https://assets-minariviz.tsilva.eu",
+    allowNext: true,
+    minObjects: 3,
+  }],
+  ["1172540229", {
+    repository: "tsilva/dedrive",
+    publisher: "https://dedrive-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://dedrive.tsilva.eu",
+    cdn: "https://assets-dedrive.tsilva.eu",
+    allowNext: true,
+    minObjects: 3,
+  }],
+  ["1252573192", {
+    repository: "tsilva/waxon",
+    publisher: "https://waxon-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://waxon.tsilva.eu",
+    cdn: "https://assets-waxon.tsilva.eu",
+    allowNext: true,
+    minObjects: 3,
+  }],
+  ["1176180208", {
+    repository: "tsilva/aipit",
+    publisher: "https://aipit-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://aipit.tsilva.eu",
+    cdn: "https://assets-aipit.tsilva.eu",
+    allowNext: true,
+    minObjects: 3,
+  }],
+  ["1501986294", {
+    repository: "tsilva/dontflinch",
+    publisher: "https://dontflinch-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://dontflinch.tsilva.eu",
+    cdn: "https://assets-dontflinch.tsilva.eu",
+    minObjects: 6,
+  }],
   ["751968666", {
     repository: "tsilva/curriculum-vitae",
     publisher: "https://curriculum-vitae-site-asset-publisher.eng-tiago-silva.workers.dev",
@@ -94,7 +133,7 @@ const projects = new Map([
 
 export function projectFor(env) {
   const project = projects.get(env.GITHUB_REPOSITORY_ID);
-  assert.ok(project && (!project.allowVite ||
+  assert.ok(project && ((!project.allowVite && project.repository !== "tsilva/dontflinch") ||
     (["tsilva/modelviz","tsilva/embeddingviz"].includes(project.repository) && env.GITHUB_EVENT_NAME === "workflow_run") ||
     (env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
     env.GITHUB_ACTOR_ID === "26742" && env.GITHUB_TRIGGERING_ACTOR === "tsilva")) && env.GITHUB_REPOSITORY === project.repository &&

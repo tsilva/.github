@@ -119,6 +119,17 @@ export async function probe(page, url, prefix, deployment, collect, config) {
   assert.equal(mainResponse.url(), url.href, "Unexpected redirect");
   assert.equal(page.url(), url.href, "Unexpected navigation");
   const html = await mainResponse.text();
+  if (process.env.FRAMEWORK === "dontflinch") {
+    assert.equal(url.origin,"https://dontflinch.tsilva.eu");
+    assert.equal(prefix,"https://assets-dontflinch.tsilva.eu");
+    assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],deployment);
+    assert(mainResponse.headers().link?.includes("<"+prefix+">; rel=preconnect; crossorigin"));
+    if (url.pathname === "/") {
+      const images = new Set([...html.matchAll(/https:\/\/assets-dontflinch\.tsilva\.eu\/site-assets\/([a-f0-9]{64})\/([\w.-]+\.(?:png|ico|webp))\?v=\1"/g)].map(m=>m[2]));
+      assert.deepEqual(images,new Set(["favicon.ico","logo.png","apple-touch-icon.png","tarantula.webp","icon-1024.png","og-image-1200x630.png"]));
+    }
+    return;
+  }
   if (["vite","static"].includes(process.env.FRAMEWORK)) {
     const {manifest, refs} = await page.evaluate(() => ({
       manifest: document.querySelector('meta[name="release-manifest"]')?.content,

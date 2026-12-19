@@ -7,7 +7,13 @@ import { assetLimit, nextType } from "./assets.mjs";
 
 export async function renderWorker(project, pin, mode = "legacy") {
   assert.ok(["legacy", "transition", "broker"].includes(mode));
-  const id = new Map([["curriculum-vitae","751968666"], ["llame","1174573273"], ["reshoot","1317499522"], ["aigrounds","1176162073"], ["modelarchviz","1253290016"]]).get(project);
+  if (["minariviz","dedrive","waxon","aipit"].includes(project)) assert.equal(mode, "broker");
+  const id = new Map([
+    ["minariviz","1166859429"],
+    ["dedrive","1172540229"],
+    ["waxon","1252573192"],
+    ["aipit","1176180208"],
+    ["curriculum-vitae","751968666"], ["llame","1174573273"], ["reshoot","1317499522"], ["aigrounds","1176162073"], ["modelarchviz","1253290016"]]).get(project);
   assert.ok(id && /^[a-f0-9]{40}$/.test(pin));
   const source = await readFile(new URL("yomiru-worker.mjs", import.meta.url), "utf8");
   let worker = source.replaceAll("1462854175", id).replaceAll("yomiru", project)

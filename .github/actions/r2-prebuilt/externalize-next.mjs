@@ -49,6 +49,11 @@ export async function externalizeNext(output, directory, project) {
     let bytes = await readFile(join(base, name));
     if (name.endsWith(".css")) {
       bytes = Buffer.from(bytes.toString().replace(/url\(([^)]*\.(?:woff2?|ttf)[^)]*)\)/g, (_, url) => {
+        // Waxon's versioned brand fonts remain on the application hostname.
+        if (project.repository === "tsilva/waxon" &&
+            /^\/fonts\/(?:BradfordLLWeb-(?:Regular|Bold)|RedHatMono-(?:Regular|Medium))(?:-ascii)?\.[a-f0-9]{12}\.woff2$/.test(url)) {
+          return "url(https://waxon.tsilva.eu" + url + ")";
+        }
         const [font, query] = url.split("?");
         const target = font.slice(3);
         assert.ok(font.startsWith("../media/") && files.has(target) &&
@@ -61,10 +66,10 @@ export async function externalizeNext(output, directory, project) {
   }
   assert.equal(fonts.size, 0, "Unreferenced fonts");
   const html = await readFile(join(root, project.entry ?? "index.html"), "utf8").catch(error => {
-    if (error.code !== "ENOENT" || project.entry !== "index.html") throw error;
-    return readFile(join(output, "functions/index.prerender-fallback.html"), "utf8");
+    if (error.code !== "ENOENT" || !["index.html","legal.html"].includes(project.entry)) throw error;
+    return readFile(join(output, "functions/"+project.entry.replace(".html",".prerender-fallback.html")), "utf8");
   });
-  if (project.entry === "index.html") {
+  if (["index.html","legal.html"].includes(project.entry)) {
     assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1], config.deploymentId,
       "Homepage does not match the staged release");
   }

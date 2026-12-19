@@ -178,5 +178,74 @@
     "prefix": "https://assets-embeddingviz.tsilva.eu",
     "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
     "pageSources": []
+  },
+  "minariviz": {
+    "id": "1166859429",
+    "host": "minariviz.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "next",
+    "config": "vercel.json",
+    "prefix": "https://assets-minariviz.tsilva.eu/site-assets/next",
+    "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
+    "pageSources": []
+  },
+  "dedrive": {
+    "id": "1172540229",
+    "host": "dedrive.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "next",
+    "config": "vercel.json",
+    "prefix": "https://assets-dedrive.tsilva.eu/site-assets/next",
+    "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
+    "pageSources": []
+  },
+  "waxon": {
+    "id": "1252573192",
+    "host": "waxon.tsilva.eu",
+    "routes": [
+      "/",
+      "/privacy-policy",
+      "/terms-and-conditions"
+    ],
+    "ttl": 86400,
+    "framework": "next",
+    "config": "vercel.json",
+    "prefix": "https://assets-waxon.tsilva.eu/site-assets/next",
+    "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
+    "pageSources": []
+  },
+  "aipit": {
+    "id": "1176180208",
+    "host": "aipit.tsilva.eu",
+    "routes": [
+      "/legal"
+    ],
+    "ttl": 86400,
+    "framework": "next",
+    "config": "vercel.json",
+    "prefix": "https://assets-aipit.tsilva.eu/site-assets/next",
+    "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
+    "pageSources": []
+  },
+  "dontflinch": {
+    "id": "1501986294",
+    "host": "dontflinch.tsilva.eu",
+    "routes": [
+      "/",
+      "/play/",
+      "/play/index.html"
+    ],
+    "ttl": 86400,
+    "framework": "dontflinch",
+    "prefix": "https://assets-dontflinch.tsilva.eu",
+    "purge": "tsilva/.github/.github/workflows/refresh-public-pages.yml@same-revision",
+    "pageSources": [],
+    "config": ".github/public-pages.json"
   }
 }
