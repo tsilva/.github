@@ -1,5 +1,5 @@
-name: Verify protected Reshoot delivery
-description: Require anonymous SSO on both production hosts with uncached redirects.
+name: Verify protected delivery
+description: Require anonymous SSO on registered hosts with uncached redirects.
 runs:
   using: composite
   steps:

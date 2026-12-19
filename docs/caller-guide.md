@@ -882,18 +882,36 @@ For Yomiru, name the publisher's verification step
 manifest read requires that successful step in the exact original attempt
 and a matching index digest. Check each application response live.
 
+### Protected sites with public dependencies
+
+Keep unfinished sites behind Vercel Authentication on production and preview.
+Never enable shared HTML caching, public page probes or purges on those hosts.
+Use the registered broker with the same full revision for sync, staging and
+promotion. Register the repository ID, exact caller digest and assets flag.
+Use broker-sentry for the protected projects in
+\`publish-r2-assets/unfinished/policy.mjs\` and broker-next for Reshoot.
+
+Provision a separate public site-assets bucket with a custom domain and GET
+and HEAD CORS for that application origin. Bind only that bucket as SITE_ASSETS.
+Render the publisher with \`node .github/actions/publish-r2-assets/unfinished/worker.mjs REPOSITORY_NAME SHARED_COMMIT\`.
+Keep its exact OIDC revision paired with the broker. Never bind customer storage.
+Use Next's production asset prefix or a digest of the complete reviewed module
+and stylesheet dependency set. Preserve same-origin worker entries. Exclude
+pages, server code, private data, bundles containing it, user uploads and maps.
+Verify anonymous SSO before and after the broker-sentry promotion, verify
+signed-in rendering and CDN hits, and retain immutable objects for rollback.
+Removing SSO requires explicit launch approval.
+
 ### Protected Reshoot delivery
 
 Use parallel preparation, Clerk runtime verification, encrypted Sentry maps and
 the existing Production sync. Leave HTML cache and purge inputs disabled.
-Only the 117 approved static gallery images and their digest manifest may enter
-the public bucket. The app, scripts, stylesheets, fonts, source photography and
-unrelated static files stay behind Vercel authentication. Never bind customer storage.
+Allow the 117 approved static gallery images and release-bound Next scripts,
+stylesheets and fonts. Keep source photography and unrelated files private.
 
-Render the isolated Worker with `next-worker.mjs reshoot SHARED_COMMIT`.
 When changing the gallery, update the exact path and type allowlist, minimum
 object count, fixtures and Worker together. Require a matching hosted verification result.
-Verify signed-out HTML, same-origin dependencies and CDN references before
+Verify signed-out HTML, release-bound dependencies and CDN references before
 promotion. After alias confirmation, verify the expected SSO response on both
 pages and the actual JS, CSS and font paths. Keep the separately pinned,
 authenticated Lighthouse audit enabled.

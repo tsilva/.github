@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 
 const alias = "https://reshoot-tsilvas-projects.vercel.app";
-const site = "https://reshoot.tsilva.eu";
+const reshootSite = "https://reshoot.tsilva.eu";
 
 export async function checkProtection(paths, deployment, request = fetch, independent) {
   assert.match(deployment, /^gha-[1-9]\d*-[1-9]\d*$/);
@@ -16,6 +16,12 @@ export async function checkProtection(paths, deployment, request = fetch, indepe
       path.endsWith("." + type + "?dpl=" + deployment), "Invalid protected dependency");
     routes.push(path);
   }
+  await verifyRoutes(reshootSite, [alias,reshootSite], routes, request, independent);
+  console.log("Verified protected routes on both production hosts");
+  return true;
+}
+
+export async function verifyRoutes(site, origins, routes, request, independent) {
   async function probe(origin, route, send = request) {
     const url = origin + route;
     const response = await send(url, {
@@ -42,15 +48,20 @@ export async function checkProtection(paths, deployment, request = fetch, indepe
       !mitigated && /\bno-store\b/i.test(response.headers.get("cache-control")),
     "Expected an uncached Vercel SSO redirect for " + url + ", got HTTP " + response.status);
   }
-  await Promise.all([alias,site].flatMap(origin => routes.map(route => probe(origin,route))));
-  console.log("Verified both pages, JS, CSS and font on the protected alias and canonical hostname");
-  return true;
+  await Promise.all(origins.flatMap(origin => routes.map(route => probe(origin,route))));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  assert.equal(process.env.GITHUB_REPOSITORY, "tsilva/reshoot");
-  assert.equal(process.env.GITHUB_REPOSITORY_ID, "1317499522");
-  const paths = JSON.parse(process.env.PROTECTED_PATHS);
-  const deployment = "gha-" + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
-  await withObserver({site}, read => checkProtection(paths, deployment, fetch, read));
+  const {projectFor} = await import("../../publish-r2-assets/projects.mjs");
+  const {site,protectedAssets} = projectFor(process.env);
+  if (protectedAssets) {
+    await withObserver({site}, read=>verifyRoutes(site,[site],["/"],fetch,read));
+    console.log("Verified anonymous SSO and cache bypass",site);
+  } else {
+    assert.equal(process.env.GITHUB_REPOSITORY, "tsilva/reshoot");
+    assert.equal(process.env.GITHUB_REPOSITORY_ID, "1317499522");
+    const paths = JSON.parse(process.env.PROTECTED_PATHS);
+    const deployment = "gha-" + process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
+    await withObserver({site}, read => checkProtection(paths, deployment, fetch, read));
+  }
 }

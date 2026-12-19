@@ -4,6 +4,7 @@ import { appendFile, lstat, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { assetLimit, isRecording, immutableCacheControl, publicReleaseAsset, nextAddress, viteAddress, sha256Of } from "./assets.mjs";
 import { findMissing, pool, retryRequest, verifyDelivery } from "./delivery.mjs";
+import {bundleType,validateBundle} from "./unfinished/policy.mjs";
 import { sampleType } from "./reshoot.mjs";
 import { projectFor } from "./projects.mjs";
 
@@ -26,7 +27,16 @@ export function validateAddress(asset, project) {
   const tail = asset.key?.match(/^site-assets\/[a-f0-9]{64}(\/.+)$/)?.[1];
   assert.deepEqual(Object.keys(asset).sort(), ["cacheControl", "contentType", "key", "sha256", "size", "url"]);
   assert.match(asset.contentType, /^[a-z0-9.+-]+\/[a-z0-9.+-]+(?:; charset=utf-8)?$/i);
-  if (project.repository === "tsilva/reshoot") {
+  if (project.protectedAssets) {
+    assert(!tail, "Unregistered public file");
+    if (!project.allowNext) {
+      assert.match(asset.sha256,/^[a-f0-9]{64}$/);
+      assert.equal(bundleType(project.repository,asset.key),asset.contentType,"Disallowed public file");
+      assert.equal(asset.url,project.cdn+"/"+asset.key);
+      return;
+    }
+  }
+  if (project.repository === "tsilva/reshoot" && (tail || !project.publicBundles)) {
     assert(tail && sampleType(tail.slice(1)) === asset.contentType, "Only Reshoot gallery images are public");
   }
   const address = tail ? publicReleaseAsset(tail, asset.sha256, project.cdn) :
@@ -57,6 +67,7 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
   assert.deepEqual(Object.keys(plan), ["objects"]);
   const { objects } = plan;
   assert.ok(Array.isArray(objects) && objects.length >= minObjects && objects.length <= 1024, "Invalid release asset count");
+  validateBundle(objects,project);
   const seen = new Set();
   for (const asset of objects) {
     validateAddress(asset, project);
@@ -165,12 +176,13 @@ async function checkPublication(publication, objects, project, request, started,
 
 // Only this second step, after validated storage, can issue the public receipt.
 export async function finishPublication(bytes, stored, digest, project, independent, request = fetch) {
-  assert((project.allowVite || project.allowNext));
+  assert(project.allowVite || project.allowNext || project.protectedAssets);
   assert.equal(sha256Of(bytes), digest, "Changed publication manifest");
   assert.equal(stored.manifestSha256, digest);
   assert.equal(stored.mode, "storage");
   const {objects} = JSON.parse(bytes);
   assert(Array.isArray(objects) && objects.length >= project.minObjects && objects.length <= 1024);
+  validateBundle(objects,project);
   assert.equal(stored.assets, objects.length);
   for (const count of [stored.uploaded, stored.reused]) assert(Number.isSafeInteger(count) && count >= 0);
   assert.equal(stored.uploaded + stored.reused, objects.length);

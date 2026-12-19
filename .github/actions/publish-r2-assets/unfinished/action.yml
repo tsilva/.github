@@ -1,0 +1,12 @@
+name: Prepare public assets for a protected site
+description: Bind reviewed public dependencies to the staged build without exporting private pages.
+outputs:
+  manifest:
+    description: SHA-256 of the public inventory
+    value: ${{ steps.collect.outputs.manifest }}
+runs:
+  using: composite
+  steps:
+    - id: collect
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/build.mjs"

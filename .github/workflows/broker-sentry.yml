@@ -94,10 +94,54 @@ jobs:
     with:
       artifact_id: ${{ needs.stage.outputs.sentry_artifact }}
 
+  assets:
+    needs: stage
+    if: contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    environment:
+      name: Production
+      deployment: false
+    outputs:
+      receipt: ${{ steps.verify.outputs.receipt }}
+    steps:
+      - name: Publish and verify immutable storage
+        uses: $/.github/actions/publish-r2-assets
+        id: store
+        with:
+          artifact-id: ${{ needs.stage.outputs.public_artifact }}
+          manifest: ${{ needs.stage.outputs.manifest }}
+          verification: storage
+      - name: Verify the exact public manifest and files
+        uses: $/.github/actions/publish-r2-assets/verify-public
+        id: verify
+        with:
+          manifest: ${{ needs.stage.outputs.manifest }}
+          manifest-path: ${{ steps.store.outputs.manifest-path }}
+          storage: ${{ steps.store.outputs.receipt }}
+
+      - name: Check publication receipt before promotion
+        env:
+          RECEIPT: ${{ steps.verify.outputs.receipt }}
+          EXPECTED: ${{ needs.stage.outputs.manifest }}
+        run: |
+          jq -e --arg manifest "$EXPECTED" '.manifestSha256 == $manifest and .mode == "full" and
+            .assets > 0 and .publicChecks == .assets and .uploaded + .reused == .assets' <<< "$RECEIPT"
+      - name: Verify the existing authentication boundary
+        uses: $/.github/actions/r2-prebuilt/protected
+        env:
+          PROTECTED_PATHS: '{}'
+
   promote:
-    needs: [stage, upload, upload-bodybeat]
+    needs: [stage, upload, upload-bodybeat, assets]
     if: >-
       !cancelled() && inputs.promote && needs.stage.result == 'success' &&
+      ((needs.assets.result == 'success' && needs.stage.outputs.manifest != '') ||
+       (needs.assets.result == 'skipped' && needs.stage.outputs.manifest == '' && !contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id))) &&
       (needs.upload.result == 'success' || needs.upload-bodybeat.result == 'success') && needs.stage.outputs.sentry_artifact != ''
     permissions:
       contents: read
@@ -110,3 +154,16 @@ jobs:
       digest: ${{ needs.stage.outputs.digest }}
       previous: ${{ needs.stage.outputs.previous }}
       manifest: ${{ needs.stage.outputs.manifest }}
+
+  protection:
+    needs: promote
+    if: contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Verify uncached Vercel Authentication after promotion
+        uses: $/.github/actions/r2-prebuilt/protected
+        env:
+          PROTECTED_PATHS: '{}'
