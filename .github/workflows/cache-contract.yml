@@ -46,7 +46,9 @@ jobs:
     needs: [registered-rules, rules, riftburn-rules, demolab-rules, llame-rules]
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ !inputs.audit && github.repository == 'tsilva/scummweb' && github.repository_id == '1194484994' && 27 || 18 }}
+    timeout-minutes: >-
+      ${{ !inputs.audit && github.repository == 'tsilva/aigrounds' && github.repository_id == '1176162073' && 32 ||
+          !inputs.audit && github.repository == 'tsilva/scummweb' && github.repository_id == '1194484994' && 27 || 18 }}
     permissions:
       contents: read
       actions: read
@@ -107,3 +109,24 @@ jobs:
           REQUIRE_HOSTNAME_PURGE: ${{ contains(fromJSON('["tsilva/demosim","tsilva/minariviz","tsilva/dedrive","tsilva/waxon","tsilva/aipit","tsilva/dontflinch", "tsilva/embeddingviz","tsilva/modelviz","tsilva/nesvibes","tsilva/scummweb","tsilva/aigrounds","tsilva/modelarchviz","tsilva/llame"]'), github.repository) }}
         shell: bash
         run: node "$TOOLS/verify/wait.mjs" | env -u GH_TOKEN node "$TOOLS/cache-run.mjs" after
+
+  # The caller runs hostname invalidation after publish finishes. A browser
+  # job inside publish could time out waiting for the first purge and prevent
+  # the second one. The probe already requires both receipts in order.
+  verify-pages:
+    needs: probe
+    if: >-
+      !cancelled() && !inputs.audit && github.repository == 'tsilva/aigrounds' &&
+      github.repository_id == '1176162073' && needs.probe.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: tsilva/.github/.github/actions/release-audit/verify@b3c0395ce6f4641d3199f2e4fc09a3d5e19d11a3
+        with:
+          shared-browser: true
+          pages: https://aigrounds.tsilva.eu/
+          asset-prefix: https://assets-aigrounds.tsilva.eu/site-assets/next
+          wait-for-purge: true

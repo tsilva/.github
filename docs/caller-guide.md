@@ -355,7 +355,12 @@ performs the frozen install without lifecycle scripts. The browser can
 start early. It receives the release ID only after the status reader
 confirms both successful jobs in order for this run, attempt and commit.
 Partial retries trace copied promotion timestamps back up to ten attempts.
-Missing evidence times out after eleven minutes by default. ScummWEB's
+Missing evidence times out after eleven minutes by default. For AIGrounds,
+the release probe waits up to 25 minutes within a 32-minute job for the
+promotion, homepage purge and hostname purge in order. The public bundle
+check runs after the successful probe, outside the publishing workflow.
+This lets the hostname purge proceed even when browser jobs queue. A
+read-only audit still checks the live pages directly. ScummWEB's
 release cache probe allows twenty minutes for promotion, page purge and
 hostname purge in order, within a 27-minute job. Its daily audit keeps
 the normal job timeout. If a probe-only retry shows both purge workflows
