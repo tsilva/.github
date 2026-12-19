@@ -24,6 +24,28 @@ class FleetDelivery(unittest.TestCase):
         self.cfg = dict(repository="tsilva/demosim", githubRepositoryId=1126848827, vercelProjectId="prj_1")
         self.policy = {"assets": False}
 
+    def test_reshoot_build_receives_only_verified_clerk_status(self):
+        meta = dict(name="reshoot", nodeVersion="24.x")
+        cfg = dict(self.cfg, repository="tsilva/reshoot", vercelProjectName="reshoot", githubRepositoryId=1317499522)
+        binding = dict(key="CLERK_SECRET_KEY", type="sensitive", target=["production"], value="private-fixture")
+        policy = dict(node="24", root=".", public=[])
+
+        def settings(rows, config=cfg):
+            with patch.object(d.api, "vercel_request", side_effect=[meta, {"envs": rows}]):
+                return json.loads(base64.b64decode(d.public_settings(config, policy)))
+
+        result = settings([binding])
+        self.assertIs(result["clerkRuntimeVerified"], True)
+        self.assertEqual(result["public"], {})
+        self.assertNotIn("private-fixture", json.dumps(result))
+        self.assertNotIn("clerkRuntimeVerified", settings([], dict(cfg, repository="tsilva/other")))
+        for invalid in ([], [binding, binding], [dict(binding, target=["preview"])],
+                        [dict(binding, type="plain")], [dict(binding, gitBranch="feature")],
+                        [dict(binding, target=["production", "preview"])],
+                        [dict(binding, customEnvironmentIds=["other"])]):
+            with self.assertRaises(ValueError):
+                settings(invalid)
+
     def test_hint_requires_the_same_successful_owner_stage(self):
         cfg = dict(repository="tsilva/yomiru", githubRepositoryId=1462854175)
         repo = {"id": 1462854175}

@@ -4,7 +4,7 @@ import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
 import {registered,browserCheck,warm,variants,prepareObservers,replacement,wireReader,wireVariants,verifyRiftburnOrigin,verifyPrefetch} from "./edge.mjs";
-import {cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
+import {nextPublisher,cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
 const env=process.env;
@@ -31,8 +31,8 @@ function setup(){
   if(localAdapter(caller))caller+="\n"+read(".github/workflows/prebuilt-delivery.yml");
   if(site.purge.includes("/refresh-next.") || site.purge.includes("/refresh-llame.")){
     assert(caller.includes("purge-homepage: true"));
-    const pin=caller.match(/workflows\/next-release\.yml@([a-f0-9]{40})/)[1];
-    caller+="\n"+execFileSync("gh",["api","repos/tsilva/.github/contents/.github/workflows/next-release.yml?ref="+pin,
+    const {publisher,pin}=nextPublisher(site,caller);
+    caller+="\n"+execFileSync("gh",["api","repos/tsilva/.github/contents/.github/workflows/"+publisher+".yml?ref="+pin,
       "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
   }
   if(site.id==="1185444888"){

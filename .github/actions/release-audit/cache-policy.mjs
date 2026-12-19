@@ -86,13 +86,26 @@ export function localAdapter(caller) {
 }
 
 // Keep the isolated reader pinned while the caller and cache contract advance together.
+export function nextPublisher(site, caller) {
+  assert(["1176162073","1253290016","1174573273"].includes(site.id));
+  const refs = [...caller.matchAll(/^    uses: tsilva\/\.github\/\.github\/workflows\/(next-release|broker-next|cache-contract)\.yml@([^\s]+) *$/gm)];
+  const publisher = refs[1]?.[1];
+  assert(["next-release","broker-next"].includes(publisher));
+  assert.deepEqual(refs.map(m=>m[1]),["cache-contract",publisher]);
+  for (const ref of refs) assert.match(ref[2],/^[a-f0-9]{40}$/);
+  if (publisher==="broker-next") assert.equal(refs[0][2],refs[1][2],"Mixed broker and cache revisions");
+  return {publisher,pin:refs[1][2]};
+}
+
 export function cvRefresh(site, caller) {
   assert.equal(site.id,"751968666");
-  const matches = [...caller.matchAll(/^ +uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|cv-next|refresh-cv)\.yml@([0-9a-f]{40}) *$/gm)];
-  assert.deepEqual(matches.map(m=>m[1]).sort(),["cache-contract","cv-next","refresh-cv"]);
+  const matches = [...caller.matchAll(/^ +uses: tsilva\/\.github\/\.github\/workflows\/(cache-contract|cv-next|broker-cv|refresh-cv)\.yml@([^\s]+) *$/gm)];
+  for (const ref of matches) assert.match(ref[2],/^[a-f0-9]{40}$/);
   const pins=Object.fromEntries(matches.map(m=>[m[1],m[2]]));
-  assert(pins["cache-contract"]===pins["cv-next"] &&
-    [pins["cv-next"],"62e48784a13aab649caa93a3581aa035a0741e65"].includes(pins["refresh-cv"]),"Mixed CV delivery revisions");
+  const publisher=pins["broker-cv"] ? "broker-cv" : "cv-next";
+  assert.deepEqual(matches.map(m=>m[1]).sort(),["cache-contract",publisher,"refresh-cv"].sort());
+  assert(pins["cache-contract"]===pins[publisher] &&
+    [pins[publisher],"62e48784a13aab649caa93a3581aa035a0741e65"].includes(pins["refresh-cv"]),"Mixed CV delivery revisions");
   return {...site, purge:site.purge.replace("@same-revision","@"+pins["refresh-cv"])};
 }
 

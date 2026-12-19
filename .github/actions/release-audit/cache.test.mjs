@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import sites from "./cache-sites.json" with {type:"json"};
 import hashes from "./cache-expressions.json" with {type:"json"};
-import {cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
+import {nextPublisher,cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
 import {registered,transition,inspectHTML,bypass,warm,verifyRiftburnOrigin} from "./edge.mjs";
 const site=sites.scummweb;
 const env={GITHUB_REPOSITORY:"tsilva/scummweb",GITHUB_REPOSITORY_ID:site.id,GITHUB_RUN_ID:"7",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:"abc"};
@@ -456,4 +456,30 @@ test("the reviewed anonymous page expression fits the Cloudflare dashboard", asy
   }
   assert(rule.includes('http.host eq "aipit.tsilva.eu" and http.request.uri.path eq "/legal"'));
   assert(rule.includes('http.cookie eq ""') && rule.includes('http.request.uri.query eq ""'));
+});
+
+test("Next brokers match the cache verifier and keep their pinned purge targets",()=>{
+  const pin="a".repeat(40);
+  const use=(name,rev=pin)=>"    uses: tsilva/.github/.github/workflows/"+name+".yml@"+rev+"\n";
+  const caller=use("cache-contract")+use("broker-next")+"      purge-homepage: true\n";
+  const read=name=>readFileSync(new URL("../../workflows/"+name+".yml",import.meta.url),"utf8");
+  for (const name of ["aigrounds","modelarchviz","llame"]) {
+    const project=sites[name];
+    const ref=nextPublisher(project,caller);
+    assert.deepEqual(ref,{publisher:"broker-next",pin});
+    coverage(project,caller+read(ref.publisher),read(name==="llame"?"refresh-llame":"refresh-next"));
+    assert.equal(nextPublisher(project,use("cache-contract")+use("next-release","b".repeat(40))).publisher,"next-release");
+    for (const bad of [caller.replace(pin,"main"),caller.replace(pin,"b".repeat(40)),
+      caller+use("next-release"),caller+use("broker-next","main"),caller.replace("broker-next","other")]) {
+      assert.throws(()=>nextPublisher(project,bad));
+    }
+  }
+  assert.throws(()=>nextPublisher(sites["curriculum-vitae"],caller));
+  const cv=sites["curriculum-vitae"];
+  const refresh="62e48784a13aab649caa93a3581aa035a0741e65";
+  const source=use("cache-contract")+use("broker-cv")+use("refresh-cv",refresh);
+  assert.equal(cvRefresh(cv,source).purge,"tsilva/.github/.github/workflows/refresh-cv.yml@"+refresh);
+  for (const bad of [source+use("cv-next"),source.replace(pin,"b".repeat(40)),source.replace(refresh,"main")]) {
+    assert.throws(()=>cvRefresh(cv,bad));
+  }
 });
