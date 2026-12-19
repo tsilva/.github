@@ -38,7 +38,7 @@ permissions:
 
 jobs:
   deliver:
-    uses: tsilva/.github/.github/workflows/vercel-prebuilt.yml@1a7fd79ff9cb8c0a1b7c0d6583930db85162116e
+    uses: tsilva/.github/.github/workflows/vercel-prebuilt.yml@51b89bf6b3ae310773b7c017c2870aefb75db331
     with:
       project_id: ${{ inputs.project_id }}
       project_name: ${{ inputs.project_name }}
