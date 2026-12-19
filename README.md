@@ -6,6 +6,12 @@
   <!-- repo-tagline:end -->
 </p>
 
+<p align="center">
+  <a href="https://github.com/tsilva/.github/actions/workflows/test-shared-workflows.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/tsilva/.github/test-shared-workflows.yml?branch=main&amp;label=CI" alt="Shared workflow tests status on main" /></a>
+  <a href="https://github.com/tsilva/.github/releases/latest"><img src="https://img.shields.io/github/v/release/tsilva/.github?label=Release" alt="Latest GitHub release" /></a>
+  <a href="https://github.com/tsilva/.github/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT license" /></a>
+</p>
+
 Use these GitHub Actions workflows to run CI, review dependencies, publish releases and audit live sites. Your repository chooses when the workflow runs and which permissions it grants.
 
 ## Usage
