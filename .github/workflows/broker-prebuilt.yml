@@ -80,6 +80,8 @@ on:
         value: ${{ jobs.deliver.outputs.protected_paths }}
       manifest:
         value: ${{ jobs.deliver.outputs.manifest }}
+      package:
+        value: ${{ jobs.deliver.outputs.package }}
       public_artifact:
         value: ${{ jobs.deliver.outputs.public_artifact }}
       incremental:
@@ -490,6 +492,9 @@ jobs:
           if-no-files-found: error
 
   stage:
+    # PaperClean's Next.js deployment may request assets as soon as it exists.
+    # Its Sentry broker stages the same sealed package after public verification.
+    if: github.repository_id != '1334242277'
     needs: [settings, deliver]
     permissions:
       contents: read
