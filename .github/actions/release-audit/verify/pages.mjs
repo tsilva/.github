@@ -129,6 +129,7 @@ export async function probe(page, url, prefix, deployment, collect, config) {
       assert(html.includes('id="default-model-graph"'));
     }
     await verifyVite({origin:url.origin, html, deployment, manifest, refs, prefix, log:artifacts.DevtoolsLog, read: href =>
+      url.origin==="https://modelviz.tsilva.eu" ? readModelVizManifest(href) :
       url.origin==="https://riftburn.tsilva.eu" ? readRiftburnManifest(href) :
       url.origin==="https://demolab.tsilva.eu" ? readGalleryManifest(href) :
       process.env.YOMIRU_DAILY_VERSION===deployment ? import("../vite-evidence.mjs").then(m=>m.readDailyManifest(href,deployment)) :
@@ -298,12 +299,16 @@ async function releaseRequest(href, options) {
   let length = 0;
   for await (const chunk of reply) {
     length += chunk.length;
-    assert(length <= 1048576, "Oversized Riftburn manifest");
+    assert(length <= 1048576, "Oversized public manifest");
     chunks.push(chunk);
   }
-  assert(reply.complete, "Incomplete Riftburn manifest");
+  assert(reply.complete, "Incomplete public manifest");
   return {status:reply.statusCode, headers:new Headers(reply.headers),
     arrayBuffer:async()=>Buffer.concat(chunks)};
+}
+
+export function readModelVizManifest(href,request=releaseRequest) {
+  return publicManifest("modelviz", "ModelViz", href, request);
 }
 
 export function readRiftburnManifest(href,request=releaseRequest) {
@@ -380,6 +385,8 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
     seen.add(url.href);
   }
   const app = refs.filter(href => {
+    // Navigation deliberately blocks analytics. Require every application response.
+    if(modelviz && href==="https://www.googletagmanager.com/gtag/js?id=G-JV1DRFZCL6")return false;
     const url = new URL(href);
     if (url.origin === "https://static.cloudflareinsights.com" &&
         url.pathname.startsWith("/beacon.min.js/")) return false;
