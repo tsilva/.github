@@ -18,7 +18,10 @@ async function documentRead(browser,{target:{url,headers},kind}) {
 
     const cdp=await page.createCDPSession();
     await cdp.send("Network.enable");
-    const sent=new Map();
+    const sent=new Map(),wireStatuses=[];
+    cdp.on("Network.responseReceivedExtraInfo",event=>{
+      if(event.statusCode>=200)wireStatuses.push(event.statusCode);
+    });
     let documentId;
     cdp.on("Network.requestWillBeSent",event=>{
       if(event.type==="Document" && event.request.url===url)documentId=event.requestId;
@@ -44,7 +47,14 @@ async function documentRead(browser,{target:{url,headers},kind}) {
     });
     await cdp.send("Fetch.enable",{patterns:[{urlPattern:"*",requestStage:"Request"}]});
     const response=await page.goto(url,{waitUntil:"domcontentloaded",timeout:18000});
-    assert(response && !response.request().redirectChain().length && response.frame()===page.mainFrame() && response.url()===url && !response.fromCache() && !response.fromServiceWorker());
+    assert(response && response.frame()===page.mainFrame() && response.url()===url,"Unexpected main document");
+    assert(!response.fromCache() && !response.fromServiceWorker(),"Expected an edge response");
+    // A Chrome-internal same-URL restart is not an HTTP redirect. Insist on
+    // exactly one on-wire response and reject any actual redirect status.
+    assert.deepEqual(wireStatuses,[response.status()],"Unexpected network response history");
+    for(const prior of response.request().redirectChain()){
+      assert(prior.url()===url && prior.response()?.statusText()==="Internal Redirect","Unexpected redirect");
+    }
     const actual=sent.get(documentId);
     assert(actual,"Missing browser request evidence");
     for(const [name,value] of Object.entries(headers)) {
