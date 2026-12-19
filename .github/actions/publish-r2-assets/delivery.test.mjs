@@ -126,3 +126,28 @@ test("only verified public reads retry transient missing keys, retaining all byt
     assert.equal(calls,1);
   }
 });
+
+test("require a validated edge hit and repeat only cold versioned dependencies", async()=>{
+  const {requireEdgeHits}=await import("./delivery.mjs");
+  const site="https://chatex.tsilva.eu",key="site-assets/bundle/"+"d".repeat(64)+"/qr.mjs";
+  const sha256=sha256Of("qr");
+  const asset={key,url:"https://assets-chatex.tsilva.eu/"+key+"?v="+sha256,
+    contentType:"text/javascript",size:2,sha256};
+  const reply=(status,body="qr")=>new Response(body,{headers:{
+    "cf-cache-status":status,"content-type":asset.contentType,"access-control-allow-origin":site,
+    "cache-control":"public, max-age=31536000, immutable"}});
+  let calls=0;
+  await verifyDelivery([asset],()=>reply(++calls===1?"MISS":"HIT"),null,site);
+  assert.equal(calls,2);
+  calls=0;
+  await assert.rejects(verifyDelivery([asset],()=>{calls++;return reply("DYNAMIC")},null,site),/Missing Cloudflare HIT/);
+  assert.equal(calls,4);
+  calls=0;
+  await assert.rejects(verifyDelivery([asset],()=>++calls===1?reply("MISS"):reply("HIT","xx"),null,site),/Incorrect bytes/);
+  const groups=[];
+  await requireEdgeHits([{asset},{asset:{key:"other",url:"other"}}],async checks=>{
+    groups.push(checks.length);
+    return new Map([[asset.url,reply(groups.length===1?"MISS":"HIT").headers]]);
+  });
+  assert.deepEqual(groups,[2,1]);
+});

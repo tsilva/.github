@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {appendFile,lstat,mkdir,readFile,readdir,realpath,writeFile} from "node:fs/promises";
 import {dirname,join,resolve} from "node:path";
-import {bundleType,bundleDigest} from "./policy.mjs";
+import {bundleType,bundleDigest,bundleURL} from "./policy.mjs";
 import {projectFor} from "../projects.mjs";
 import {sha256Of,immutableCacheControl} from "../assets.mjs";
 import {externalizeNext} from "../../r2-prebuilt/externalize-next.mjs";
@@ -43,7 +43,13 @@ export async function collect(root,dir,project) {
   const paths=new Set(files.map(x=>x.name));
   assert(files.some(f=>f.contentType==="text/css") && (vite || paths.has("app.js")),"Incomplete public entry");
   if(repository==="tsilva/bodybeat") assert.equal(files.filter(f=>f.name.startsWith("models/")).length,9);
-  if(repository==="tsilva/chatex") assert(paths.has("qr.mjs"));
+  if(repository==="tsilva/chatex") {
+    const qr=files.find(f=>f.name==="qr.mjs");
+    assert(qr,"Missing QR module");
+    const app=files.find(f=>f.name==="app.js").bytes.toString();
+    const imports=[...app.matchAll(/from\s*["'](\.\/qr\.mjs[^"']*)["']/g)];
+    assert.deepEqual(imports.map(m=>m[1]),["./qr.mjs?v="+qr.sha256],"Incorrect QR import");
+  }
   if(repository==="tsilva/waldofinder") assert(paths.has("hosted.js"));
   if(tube) assert(paths.has("realtime.js"));
   for(const {name,bytes,contentType} of files) {
@@ -81,7 +87,7 @@ export async function collect(root,dir,project) {
     const key=prefix+name;
     await mkdir(dirname(join(dir,key)),{recursive:true});
     await writeFile(join(dir,key),bytes,{flag:"wx"});
-    objects.push({key,contentType,sha256,size:bytes.length,url:base+name,cacheControl:immutableCacheControl});
+    objects.push({key,contentType,sha256,size:bytes.length,url:bundleURL(project,key,sha256),cacheControl:immutableCacheControl});
   }
   return objects;
 }

@@ -1,3 +1,4 @@
+import {requireEdgeHits} from "./delivery.mjs";
 import {verifyHeaders} from "./assets.mjs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
@@ -122,6 +123,7 @@ async function observeBatch({browser,navigate},checks,site,cdn,anonymous) {
     await navigate(page,fixture);
     assert.equal(page.url(),fixture);
     verifyMeasured(checks,await page.evaluate(()=>window.checks),responses,site);
+    return new Map([...responses].map(([url,replies])=>[url,replies[0].headers]));
   } finally {await context.close()}
 }
 
@@ -148,7 +150,8 @@ export async function withObserver({site,cdn},operation,open=start) {
     for(const anonymous of [false,true]) {
       const group=checks.filter(check=>check.anonymous===anonymous);
       for(let i=0;i<group.length;i+=48) {
-        await observeBatch(await runtime,group.slice(i,i+48),site,cdn,anonymous);
+        await requireEdgeHits(group.slice(i,i+48),async pending=>
+          observeBatch(await runtime,pending,site,cdn,anonymous));
       }
     }
   };
