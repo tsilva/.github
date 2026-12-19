@@ -27,16 +27,18 @@ async function documentRead(browser,{target:{url,headers},kind}) {
       const fields=Object.entries(event.headers).filter(([name])=>!name.startsWith(":"));
       sent.set(event.requestId,new Headers(fields));
     });
-    await page.setRequestInterception(true);
+    const {frameTree}=await cdp.send("Page.getFrameTree");
     let initial=true;
-    page.on("request",request=>{
-      if(initial && request.url()===url && request.method()==="GET" &&
-         request.isNavigationRequest() && request.frame()===page.mainFrame() && !request.redirectChain().length) {
+    cdp.on("Fetch.requestPaused",event=>{
+      const {requestId,request}=event;
+      if(initial && event.resourceType==="Document" && event.frameId===frameTree.frame.id &&
+         request.method==="GET" && request.url===url && !event.redirectedRequestId) {
         initial=false;
-        return request.continue();
+        return cdp.send("Fetch.continueRequest",{requestId});
       }
-      return request.abort();
+      return cdp.send("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
     });
+    await cdp.send("Fetch.enable",{patterns:[{urlPattern:"*",requestStage:"Request"}]});
     const response=await page.goto(url,{waitUntil:"domcontentloaded",timeout:18000});
     assert(response && response.url()===url && !response.fromCache() && !response.fromServiceWorker());
     const actual=sent.get(documentId);
