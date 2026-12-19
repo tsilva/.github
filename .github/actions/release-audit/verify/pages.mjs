@@ -391,6 +391,9 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
   else assert.equal(origin,"https://yomiru.tsilva.eu");
   assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],deployment,"Wrong HTML release");
   const files = new Set();
+  const inlineStyle=modelviz && html.match(/<style>([\s\S]+?)<\/style>/)?.[1];
+  const inlineDigest=inlineStyle && createHash("sha256").update(inlineStyle).digest("hex");
+  let inlineCSS=false;
   if (prefix) {
     const digest = new URL(manifest).searchParams.get("v");
     assert.match(digest,/^[0-9a-f]{64}$/);
@@ -401,6 +404,8 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
     for (const file of JSON.parse(bytes).objects) {
       assert.equal(file.url,prefix + "/" + file.key + "?v=" + file.sha256);
       files.add(file.url);
+      if(inlineDigest && file.contentType==="text/css" && file.key.endsWith(".css") &&
+        file.sha256===inlineDigest)inlineCSS=true;
       if (gallery) {
         assert.match(file.sha256,/^[a-f0-9]{64}$/);
         assert(file.key.startsWith("site-assets/"+file.sha256+"/"));
@@ -440,6 +445,6 @@ export async function verifyVite({origin="https://yomiru.tsilva.eu",html,deploym
   if(gallery)for(const name of ["app.js","catalog.js","hero.js","style.css"])
     assert(app.some(href=>new URL(href).pathname.endsWith("/"+name)), "Missing gallery entry "+name);
   for (const href of app) assert(seen.has(href),"Missing Vite response");
-  const inlineCSS=modelviz && /<style>[^<]+<\/style>/.test(html);
+  if(inlineStyle)assert(inlineCSS,"Inline ModelViz CSS does not match the manifest");
   for (const ext of inlineCSS?[".js"]:[".js",".css"]) assert(app.some(href=>new URL(href).pathname.endsWith(ext)));
 }
