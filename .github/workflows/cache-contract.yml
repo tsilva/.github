@@ -37,7 +37,7 @@ jobs:
     needs: [nesvibes-rules, rules, riftburn-rules, demolab-rules, llame-rules]
     if: always() && !cancelled()
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: ${{ !inputs.audit && github.repository == 'tsilva/scummweb' && github.repository_id == '1194484994' && 27 || 18 }}
     permissions:
       contents: read
       actions: read

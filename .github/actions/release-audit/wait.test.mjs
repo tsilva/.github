@@ -117,3 +117,64 @@ test("expanded page caching also requires this release's successful hostname pur
     await assert.rejects(inspect(identity,get(list(promote,purge,{...host,...change}))));
   }
 });
+
+test("ScummWEB can wait for a late hostname purge but never accept missing or failed evidence", async t => {
+  const env = process.env;
+  const keys = ["GITHUB_REPOSITORY", "GITHUB_REPOSITORY_ID"];
+  const saved = keys.map(key => env[key]);
+  t.after(() => keys.forEach((key, i) => {
+    if (saved[i] === undefined) delete env[key];
+    else env[key] = saved[i];
+  }));
+  env.GITHUB_REPOSITORY = "tsilva/scummweb";
+  env.GITHUB_REPOSITORY_ID = "1194484994";
+  const release = { ...id, hostnamePurge: true };
+  const host = { ...purge, name: "invalidate / purge", started_at: "11:06", completed_at: "11:07" };
+  let clock = 0;
+  const wait = snapshot => {
+    clock = 0;
+    return waitForPurge(release, path => get(snapshot())(path), async ms => { clock += ms; }, () => clock);
+  };
+  const late = () => clock < 13 * 60_000 ? list(promote, purge) : list(promote, purge, host);
+  assert.equal(await wait(late), "gha-44-1");
+  await assert.rejects(wait(() => list(promote, purge)), /Timed out/);
+  assert(clock >= 20 * 60_000 && clock < 20 * 60_000 + 5000);
+  await assert.rejects(wait(() => list(promote, purge, { ...host, conclusion: "failure" })), /did not succeed/);
+  await assert.rejects(wait(() => list(promote, purge, { ...host, started_at: "11:01" })), /predates/);
+  env.GITHUB_REPOSITORY_ID = "1";
+  await assert.rejects(wait(late), /Timed out/);
+  assert(clock >= 11 * 60_000 && clock < 11 * 60_000 + 5000);
+});
+
+test("ScummWEB probe retries require the original ordered purge pair", async t => {
+  const keys = ["GITHUB_REPOSITORY", "GITHUB_REPOSITORY_ID"];
+  const saved = keys.map(key => process.env[key]);
+  t.after(() => keys.forEach((key, i) => {
+    if (saved[i] === undefined) delete process.env[key];
+    else process.env[key] = saved[i];
+  }));
+  process.env.GITHUB_REPOSITORY = "tsilva/scummweb";
+  process.env.GITHUB_REPOSITORY_ID = "1194484994";
+  const host = { ...purge, name: "invalidate / purge", started_at: "11:05", completed_at: "11:06" };
+  const skipped = ["publish / refresh-pages", "invalidate"].map(name =>
+    ({ ...promote, name, conclusion: "skipped" }));
+  const current = [promote, ...skipped];
+  const check = (original, retry = current) => inspect({ ...id, hostnamePurge: true }, path => {
+    if (path.endsWith("/1/jobs?per_page=100")) return list(...original.map(job => ({ ...job, run_attempt: 1 })));
+    if (path.endsWith("/2/jobs?per_page=100")) return list(...retry);
+    return { run_started_at: path.endsWith("/1") ? "10:59" : "11:10" };
+  });
+  const complete = [promote, purge, host];
+  assert.equal(await check(complete), "gha-44-1");
+  assert.equal(await check([promote, purge]), undefined);
+  assert.equal(await check(complete, [promote, skipped[0]]), undefined);
+  assert.equal(await check(complete, [...current, { ...purge, status: "in_progress" }]), undefined);
+  assert.equal(await check(complete, [promote, skipped[0], { ...skipped[1], head_sha: "other" }]), undefined);
+  await assert.rejects(check([promote, purge, { ...host, conclusion: "failure" }]), /did not succeed/);
+  await assert.rejects(check([{ ...promote, started_at: "10:58" }, purge, host]), /Unconfirmed/);
+  await assert.rejects(check([promote, purge, { ...host, head_sha: "other" }]), /Wrong release/);
+  await assert.rejects(check([promote, purge, { ...host, started_at: "11:03" }]), /predates/);
+  await assert.rejects(check(complete, [...current, { ...purge, conclusion: "failure" }]), /did not succeed/);
+  process.env.GITHUB_REPOSITORY_ID = "1";
+  assert.equal(await check(complete), undefined);
+});

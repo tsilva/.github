@@ -22,6 +22,11 @@ function completed(jobs, name, run, attempt, sha) {
   return job;
 }
 
+function scummweb(hostnamePurge) {
+  return hostnamePurge && process.env.GITHUB_REPOSITORY === "tsilva/scummweb" &&
+    process.env.GITHUB_REPOSITORY_ID === "1194484994";
+}
+
 export async function inspect({run, attempt, sha, hostnamePurge=false}, get) {
   const base = "runs/" + run + "/attempts/";
   const list = async n => {
@@ -35,35 +40,59 @@ export async function inspect({run, attempt, sha, hostnamePurge=false}, get) {
   const {GITHUB_REPOSITORY: repo, GITHUB_REPOSITORY_ID: id} = process.env;
   const needsPurge = !(process.env.NEXT_ORIGIN_ONLY === "true" &&
     uncachedNext.has(repo) && uncachedNext.get(repo) === id);
-  const refreshed = needsPurge ? completed(jobs, purge, run, attempt, sha) : promoted;
-  if (!promoted || !refreshed) return;
-  if (needsPurge) assert(refreshed.started_at >= promoted.completed_at, "Purge predates promotion");
-  if (hostnamePurge && repo !== "tsilva/nesvibes") {
-    const invalidated = completed(jobs, "invalidate / purge", run, attempt, sha);
-    if (!invalidated) return;
-    assert(invalidated.started_at >= refreshed.completed_at, "Hostname purge predates the page purge");
-  }
-  // Partial retries copy already successful jobs into the new attempt.
-  // Match their actual execution times before accepting an older version.
+  if (!promoted) return;
+  const requireHost = hostnamePurge && repo !== "tsilva/nesvibes";
+  const verifiedPurges = (snapshot, n) => {
+    const refreshed = needsPurge ? completed(snapshot, purge, run, n, sha) : promoted;
+    if (!refreshed) return false;
+    if (needsPurge) assert(refreshed.started_at >= promoted.completed_at, "Purge predates promotion");
+    if (requireHost) {
+      const invalidated = completed(snapshot, "invalidate / purge", run, n, sha);
+      if (!invalidated) return false;
+      assert(invalidated.started_at >= refreshed.completed_at, "Hostname purge predates the page purge");
+    }
+    return true;
+  };
+
+  // A probe-only retry can replace both nested jobs with skipped wrappers.
+  // Never mix purges from different attempts or substitute for a failed job.
+  const copied = !verifiedPurges(jobs, attempt);
+  if (copied && !(attempt > 1 && scummweb(hostnamePurge))) return;
+  let snapshot = jobs;
   for (let n = attempt; n > Math.max(0, attempt - 10); n--) {
     if (n !== attempt) {
-      const earlier = await list(n);
-      if (!earlier) return;
-      const original = completed(earlier, promotion, run, n, sha);
+      snapshot = await list(n);
+      if (!snapshot) return;
+      const original = completed(snapshot, promotion, run, n, sha);
       assert(original && original.started_at === promoted.started_at &&
         original.completed_at === promoted.completed_at, "Unconfirmed original promotion");
     }
+    if (copied && !verifiedPurges(snapshot, n)) {
+      if (snapshot.some(job => job.name === purge || job.name === "invalidate / purge")) return;
+      for (const wrapper of ["publish / refresh-pages", "invalidate"]) {
+        const matches = snapshot.filter(job => job.name === wrapper);
+        if (matches.length !== 1) return;
+        const job = matches[0];
+        if (job.run_id !== run || job.run_attempt !== n || job.head_sha !== sha ||
+            job.status !== "completed" || job.conclusion !== "skipped") return;
+      }
+    }
     const start = (await get(base + n)).run_started_at;
     assert(start, "Missing attempt start");
-    if (promoted.started_at >= start) return "gha-" + run + "-" + n;
+    if (promoted.started_at >= start) {
+      if (copied && !verifiedPurges(snapshot, n)) return;
+      return "gha-" + run + "-" + n;
+    }
   }
   throw Error("No matching promotion attempt");
 }
 
 export async function waitForPurge(identity, get, pause = sleep, now = Date.now) {
   const start = now();
+  // ScummWEB queues a second, hostname-wide purge after the page purge.
+  const timeout = (scummweb(identity.hostnamePurge) ? 20 : 11) * 60_000;
   let polls = 0;
-  while (now() - start < 660000) {
+  while (now() - start < timeout) {
     polls++;
     try {
       const version = await inspect(identity, get);
