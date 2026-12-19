@@ -94,7 +94,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@c1ffc9df7375af1128910a069a0d1262e138546f
+    uses: tsilva/.github/.github/workflows/production-sentry-upload.yml@51b89bf6b3ae310773b7c017c2870aefb75db331
     with:
       artifact_id: ${{ needs.handoff.outputs.maps }}
 
