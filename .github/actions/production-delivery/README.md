@@ -491,7 +491,7 @@ if verification fails. Fallback artifact retention is one day.
 
 Pin `embeddingviz-delivery.yml` to a reviewed commit in the registered
 `production-delivery.yml` caller. It takes no inputs or secrets. The caller
-digest replaces only that pin with `PIN`. Review caller changes together with
+digest replaces the three matching cache, delivery and purge pins with `PIN`. Review caller changes together with
 the digest. Authorize the exact job workflow revision in Infisical and give
 the GitHub OIDC reader Viewer access to the isolated EmbeddingViz deployment
 project. Its only binding is `VERCEL_TOKEN` at the Production root. Rotate the
@@ -506,7 +506,17 @@ same-run artifact digest and stages without assigning a domain. Only the pinned
 client receives the deployment token during upload. Promotion requires successful
 Sentry processing, matching deployment metadata and the original live alias.
 The promoter then verifies the hostname. Use a fresh owner dispatch on main
-with `stage_prebuilt` selected to test through Sentry without promoting.
+with `stage_prebuilt` selected to test through Sentry and asset publication without promoting.
+
+The immediate successor of the registered pre-migration commit can seed the
+HTML marker and edge headers with the original caller before caching starts.
+It requires a successful automatic CI run and the pinned origin caller digest.
+Subsequent releases require the CDN caller. Bind `SITE_ASSETS` only to the
+EmbeddingViz bucket and render its publisher with
+`node .github/actions/embeddingviz/worker.mjs REVIEWED_SHA`. The 32 MiB limit
+applies only to the hashed ONNX runtime. Stage the HTML with its exact manifest,
+check R2 and HTTPS, require the warm cache gate, then promote, invalidate only
+the application hostname and verify the replacement. The audit input is read-only.
 Reruns and superseded revisions fail closed. Keep the prior READY deployment
 available for rollback. The broker limits workflow operations, while the
 underlying token retains its issuer permissions.

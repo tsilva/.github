@@ -22,6 +22,8 @@ export function isRecording(repository, {key, contentType}) {
 }
 
 export function assetLimit(repository, key, contentType) {
+  if (repository === "tsilva/embeddingviz" && contentType === "application/wasm" &&
+      embeddingType(key) === contentType) return 32 * 1024 * 1024;
   if (isRecording(repository, {key, contentType})) return 512_000_000;
   const large = repository === "tsilva/llame" && contentType === "application/wasm" &&
     /^site-assets\/[a-f0-9]{64}\/onnxruntime\/ort-wasm-simd-threaded\.asyncify\.wasm$/.test(key);
@@ -116,8 +118,16 @@ export function viteType(key) {
   return match && ({js:"text/javascript", css:"text/css", svg:"image/svg+xml", woff2:"font/woff2"})[match[1]];
 }
 
-export function viteAddress(key, sha256, {cdn, allowVite}) {
-  const contentType = allowVite && viteType(key);
+export function embeddingType(key) {
+  if (/^site-assets\/vite\/[a-f0-9]{64}\/assets\/ort-wasm-simd-threaded\.asyncify-[\w-]{8,64}\.wasm$/.test(key))
+    return "application/wasm";
+  if (/^site-assets\/vite\/[a-f0-9]{64}\/assets\/pdf\.worker-[\w-]{8,64}\.mjs$/.test(key))
+    return "text/javascript";
+  return viteType(key);
+}
+
+export function viteAddress(key, sha256, {cdn, allowVite, repository}) {
+  const contentType = allowVite && (repository === "tsilva/embeddingviz" ? embeddingType(key) : viteType(key));
   assert.ok(contentType && /^[a-f0-9]{64}$/.test(sha256), "Invalid Vite asset");
   return { key, url: cdn + "/" + key + "?v=" + sha256, contentType };
 }

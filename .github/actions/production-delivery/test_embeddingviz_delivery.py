@@ -36,23 +36,36 @@ class DeliveryTests(unittest.TestCase):
             login.assert_not_called()
 
     def test_caller_content_and_pin(self):
-        with patch.object(ev, "DIGEST", hashlib.sha256(b"use@PIN").hexdigest()):
-            caller = b"use@" + self.sha.encode()
+        with patch.object(ev, "DIGEST", hashlib.sha256(b"use@PIN"*3).hexdigest()):
+            caller = (b"use@" + self.sha.encode()) * 3
             ev.validate_caller(caller, self.sha)
             for changed in (caller + b" ", caller + caller, b"use@other"):
                 with self.assertRaises(ValueError):
                     ev.validate_caller(changed, self.sha)
 
+    def test_origin_enrollment_is_limited_to_the_previous_main_parent(self):
+        data = b"use@" + self.sha.encode()
+        with patch.object(ev, "ORIGIN_DIGEST", hashlib.sha256(b"use@PIN").hexdigest()), \
+                patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_run", GITHUB_SHA=self.sha), \
+                patch.object(ev, "github") as read:
+            read.return_value = {"parents": [{"sha": "af157943dcdb3c4b78a3df3880bf502ce7b7dfbb"}]}
+            self.assertEqual(ev.validate_caller(data, self.sha), "origin")
+            read.return_value = {"parents": [{"sha": "a" * 40}]}
+            with self.assertRaises(ValueError):
+                ev.validate_caller(data, self.sha)
+
     def test_manual_intent_is_owner_only_and_explicit(self):
+        with self.assertRaises(ValueError):
+            ev.mode("workflow_dispatch", {"stage_prebuilt": "false", "cache_audit": "true"})
         self.assertEqual(ev.mode("workflow_run", None), "promote")
-        self.assertEqual(ev.mode("workflow_dispatch", {"stage_prebuilt": "true"}), "stage")
-        self.assertEqual(ev.mode("workflow_dispatch", {"stage_prebuilt": "false"}), "promote")
+        self.assertEqual(ev.mode("workflow_dispatch", {"stage_prebuilt": "true", "cache_audit": "false"}), "stage")
+        self.assertEqual(ev.mode("workflow_dispatch", {"stage_prebuilt": "false", "cache_audit": "false"}), "promote")
         for changed in ({}, {"stage_prebuilt": ""}, {"stage_prebuilt": "true", "target": "other"}):
             with self.assertRaises(ValueError):
                 ev.mode("workflow_dispatch", changed)
         os.environ["GITHUB_ACTOR_ID"] = "999"
         with self.assertRaises(ValueError):
-            ev.mode("workflow_dispatch", {"stage_prebuilt": "false"})
+            ev.mode("workflow_dispatch", {"stage_prebuilt": "false", "cache_audit": "false"})
 
     def test_artifact_bound_to_run_commit_repository_and_content(self):
         path = self.root / "incoming/static-50-1.bin"
@@ -75,7 +88,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_assemble_only_static_files(self):
         sample = self.root / "sample"
-        sample.write_text("test")
+        sample.write_text('<html data-dpl-id="gha-50-1">')
         for n, extra in enumerate(["brand/icon.png", "../outside", ".npmrc", "vercel.json",
                                    "functions/run.func/index.js", "assets/app.js.map", "assets/../bad.js"]):
             with zipfile.ZipFile(self.root / "file", "w") as archive:
@@ -87,7 +100,9 @@ class DeliveryTests(unittest.TestCase):
                     ev.assemble(self.root / "file", root)
             else:
                 ev.assemble(self.root / "file", root)
-                self.assertEqual(json.loads((root / ".vercel/output/config.json").read_text()), {"version": 3})
+                config = json.loads((root / ".vercel/output/config.json").read_text())
+                self.assertEqual(config["routes"][0]["headers"]["Cloudflare-CDN-Cache-Control"], "public, max-age=86400")
+                self.assertNotIn("Link", config["routes"][0]["headers"])
 
     def test_no_credential_or_cli_option_from_build(self):
         with patch.dict(os.environ, {"VERCEL_TOKEN": "synthetic", "GH_TOKEN": "other",

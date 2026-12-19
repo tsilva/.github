@@ -19,7 +19,8 @@ import vercel_broker as broker
 from vercel_broker import require
 
 CALLER = ".github/workflows/production-delivery.yml"
-DIGEST = "f116e8c2322ced5366f80472e3277b8a09ea1c861f3ed22a3628f56fc7777ad0"
+ORIGIN_DIGEST = "f116e8c2322ced5366f80472e3277b8a09ea1c861f3ed22a3628f56fc7777ad0"
+DIGEST = "4019f7cd351682348bca0eff24d3d48e1f5bf5867bcb29d6948d9ea802001d01"
 WORKFLOW = "embeddingviz-delivery.yml"
 MAX_SIZE = 96 * 1024 * 1024
 STATIC = re.compile(
@@ -40,8 +41,17 @@ def output(key, value):
 
 
 def validate_caller(data, pin):
-    require(re.fullmatch("[0-9a-f]{40}", pin) and data.count(pin.encode()) == 1)
-    require(hashlib.sha256(data.replace(pin.encode(), b"PIN")).hexdigest() == DIGEST)
+    require(re.fullmatch("[0-9a-f]{40}", pin))
+    digest = hashlib.sha256(data.replace(pin.encode(), b"PIN")).hexdigest()
+    if digest == ORIGIN_DIGEST:
+        # Only the immediate successor of the last origin release can seed
+        # the release marker and headers before the edge policy is activated.
+        require(data.count(pin.encode()) == 1 and api.required("GITHUB_EVENT_NAME") == "workflow_run")
+        commit = github("/commits/" + api.required("GITHUB_SHA"))
+        require([p["sha"] for p in commit["parents"]] == ["af157943dcdb3c4b78a3df3880bf502ce7b7dfbb"])
+        return "origin"
+    require(data.count(pin.encode()) == 3 and digest == DIGEST)
+    return "cdn"
 
 
 def mode(event, inputs):
@@ -49,7 +59,8 @@ def mode(event, inputs):
         return "promote"
     require(event == "workflow_dispatch" and api.required("GITHUB_ACTOR_ID") == "26742"
             and api.required("GITHUB_TRIGGERING_ACTOR") == "tsilva")
-    require(set(inputs) == {"stage_prebuilt"} and inputs["stage_prebuilt"] in ("true", "false"))
+    require(set(inputs) == {"stage_prebuilt", "cache_audit"} and inputs["cache_audit"] == "false"
+             and inputs["stage_prebuilt"] in ("true", "false"))
     return "stage" if inputs["stage_prebuilt"] == "true" else "promote"
 
 
@@ -65,11 +76,11 @@ def authorize(operation):
     api.verify_ci(config, sha)
     wf = github("/contents/" + CALLER + "?ref=" + sha)
     require(wf["type"] == "file" and wf["encoding"] == "base64")
-    validate_caller(base64.b64decode(wf["content"]), api.required("SHARED_DELIVERY_REVISION"))
+    profile = validate_caller(base64.b64decode(wf["content"]), api.required("SHARED_DELIVERY_REVISION"))
     event = json.loads(Path(api.required("GITHUB_EVENT_PATH")).read_text())
     intent = mode(api.required("GITHUB_EVENT_NAME"), event.get("inputs"))
     require(operation != "promote" or intent == "promote")
-    return config, sha, intent
+    return config, sha, intent, profile
 
 
 def token(config):
@@ -127,7 +138,7 @@ def artifact(sha):
     return path, digest
 
 
-def assemble(archive, root):
+def assemble(archive, root, manifest=None):
     # Reconstruct the CLI input from scratch. No caller project files,
     # functions, routes, symlinks or executable hooks are accepted.
     vercel = root / ".vercel"
@@ -137,7 +148,12 @@ def assemble(archive, root):
     (vercel / "project.json").write_text(json.dumps({
         "orgId": broker.TEAM, "projectId": broker.PROJECT, "projectName": "embeddingviz",
     }))
-    (build / "config.json").write_text(json.dumps({"version": 3}))
+    headers = {"Cache-Control": "public, max-age=0, must-revalidate",
+               "Cloudflare-CDN-Cache-Control": "public, max-age=86400"}
+    if manifest:
+        headers["Link"] = "<https://assets-embeddingviz.tsilva.eu>; rel=preconnect; crossorigin"
+    routes = [{"src": "^/$", "headers": headers, "continue": True}, {"handle": "filesystem"}]
+    (build / "config.json").write_text(json.dumps({"version": 3, "routes": routes}))
     with zipfile.ZipFile(archive) as bundle:
         items = bundle.infolist()
         require(1 <= len(items) <= 512 and sum(i.file_size for i in items) <= MAX_SIZE)
@@ -149,7 +165,16 @@ def assemble(archive, root):
             dest.parent.mkdir(parents=True, exist_ok=True)
             with dest.open("xb") as file:
                 file.write(bundle.read(item))
-        require((static / "index.html").stat().st_size > 0 and any((static / "assets").glob("index-*.js")))
+        html = (static / "index.html").read_text()
+        require(f'data-dpl-id="gha-{api.required("GITHUB_RUN_ID")}-1"' in html)
+        if manifest is None:
+            require(any((static / "assets").glob("index-*.js")))
+        else:
+            require(re.fullmatch("[a-f0-9]{64}", manifest))
+            expected = f"https://assets-embeddingviz.tsilva.eu/site-assets/{manifest}/publication.json?v={manifest}"
+            require(f'<meta name="release-manifest" content="{expected}">' in html)
+            require(not (static / "assets").exists())
+            require('src="https://assets-embeddingviz.tsilva.eu/site-assets/vite/' in html)
 
 
 class ClientFailure(Exception):
@@ -214,13 +239,13 @@ def verify_stage(config, deployment, sha, digest):
 def main(operation):
     step = "authorization"
     try:
-        config, sha, intent = authorize(operation)
+        config, sha, intent, profile = authorize(operation)
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             if operation == "stage":
                 step = "static artifact verification"
                 archive, digest = artifact(sha)
-                assemble(archive, root)
+                assemble(archive, root, api.required("PUBLIC_MANIFEST") if profile == "cdn" else None)
             step = "OIDC and isolated source"
             os.environ["VERCEL_TOKEN"] = token(config)
             step = "project and alias verification"
@@ -228,6 +253,7 @@ def main(operation):
             if operation == "prepare":
                 step = "public build configuration"
                 output("dsn", public_dsn(config))
+                output("profile", profile)
                 output("intent", intent)
                 output("previous", previous)
                 return
