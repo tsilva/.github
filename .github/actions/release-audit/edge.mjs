@@ -121,6 +121,14 @@ export async function variants(read,url,framework) {
   return cases.length;
 }
 
+// These probes validate response headers only. Keep canonical reads intact.
+const playQueries = new Set(["/play/", "/play/index.html"].map(
+  path => "https://dontflinch.tsilva.eu" + path + "?cache_probe=1"
+));
+export function needsDocument(url, extra) {
+  return !Object.keys(extra).length && !playQueries.has(url);
+}
+
 async function observe({url,extra,contextId,browserURL}) {
   const local=createRequire(new URL("browser/package.json",import.meta.url));
   const locked=createRequire(local.resolve("lighthouse"));
@@ -133,7 +141,8 @@ async function observe({url,extra,contextId,browserURL}) {
   try{
     const page=await ctx.newPage();
     await page.setCacheEnabled(false);
-    if (!Object.keys(extra).length) await prepareDocument(page,url);
+    const includeBody = needsDocument(url, extra);
+    if (includeBody) await prepareDocument(page,url);
     const received = new Promise(resolve=>page.on("response",response=>{
       if(response.request().resourceType()==="document" && response.frame()===page.mainFrame())resolve(response);
     }));
@@ -147,7 +156,7 @@ async function observe({url,extra,contextId,browserURL}) {
     assert(res && res.url()===url && !res.fromCache() && !res.fromServiceWorker());
     const sent=res.request().headers();
     for(const [key,value] of Object.entries(extra))assert(sent[key]===value,"Missing "+key+" probe header");
-    return {headers:res.headers(),status:res.status(),body:Object.keys(extra).length?"":await readDocument(res)};
+    return {headers:res.headers(),status:res.status(),body:includeBody ? await readDocument(res) : ""};
   } finally {
     // All contexts belong to this short-lived browser. Closing one while
     // another collector attaches can abort the peer target. The parent
