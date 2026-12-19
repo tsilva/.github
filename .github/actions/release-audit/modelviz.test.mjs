@@ -50,3 +50,12 @@ test("hosted ModelViz navigation verifies the already promoted release",
   {skip:process.env.MODELVIZ_PUBLIC_PROBE!=="true",timeout:120000},async()=>{
     await checkPages([new URL(origin+"/")],prefix,"gha-50477225283-1",true);
   });
+
+test("only confirmed challenges allow a separate public read with the same checks",async()=>{
+  const challenge=async()=>new Response(null,{status:403,headers:{"cf-mitigated":"challenge"}});
+  const observe=async()=>new Response(bytes,{headers:{"access-control-allow-origin":origin}});
+  assert.equal(await readModelVizManifest(manifest,challenge,observe),bytes);
+  await assert.rejects(readModelVizManifest(manifest,async()=>new Response(null,{status:403}),observe));
+  await assert.rejects(readModelVizManifest(manifest,challenge,async()=>new Response(bytes)));
+  await assert.rejects(readModelVizManifest(manifest,challenge,async()=>new Response(bytes+" ",{headers:{"access-control-allow-origin":origin}})));
+});

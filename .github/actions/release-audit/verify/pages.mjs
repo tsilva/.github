@@ -129,7 +129,7 @@ export async function probe(page, url, prefix, deployment, collect, config) {
       assert(html.includes('id="default-model-graph"'));
     }
     await verifyVite({origin:url.origin, html, deployment, manifest, refs, prefix, log:artifacts.DevtoolsLog, read: href =>
-      url.origin==="https://modelviz.tsilva.eu" ? readModelVizManifest(href) :
+      url.origin==="https://modelviz.tsilva.eu" ? readModelVizManifest(href,releaseRequest,()=>isolatedManifest(page.browser(),href)) :
       url.origin==="https://riftburn.tsilva.eu" ? readRiftburnManifest(href) :
       url.origin==="https://demolab.tsilva.eu" ? readGalleryManifest(href) :
       process.env.YOMIRU_DAILY_VERSION===deployment ? import("../vite-evidence.mjs").then(m=>m.readDailyManifest(href,deployment)) :
@@ -307,8 +307,53 @@ async function releaseRequest(href, options) {
     arrayBuffer:async()=>Buffer.concat(chunks)};
 }
 
-export function readModelVizManifest(href,request=releaseRequest) {
-  return publicManifest("modelviz", "ModelViz", href, request);
+// As in the asset publisher, a confirmed edge challenge can be checked in
+// a separate anonymous browser context. Serve only a fixed empty HTML page
+// and allow exactly one GET to the already validated manifest, with no redirects.
+async function isolatedManifest(browser,href) {
+  const context=await browser.createBrowserContext();
+  try {
+    const page=await context.newPage();
+    const fixture="https://modelviz.tsilva.eu/__release_check__";
+    let reply,requested=false;
+    await page.setCacheEnabled(false);
+    await page.setRequestInterception(true);
+    page.on("request",r=>{
+      if(!r.redirectChain().length && r.method()==="GET"){
+        if(r.url()===fixture)return void r.respond({status:200,contentType:"text/html",body:"<title>Asset check</title>"});
+        if(r.url()===href && !requested){
+          requested=true;
+          return void r.continue();
+        }
+      }
+      void r.abort();
+    });
+    page.on("response",r=>{if(r.url()===href)reply=r});
+    await page.goto(fixture,{timeout:10000,waitUntil:"domcontentloaded"});
+    const body=await page.evaluate(async url=>{
+      const response=await fetch(url,{credentials:"omit",redirect:"error",signal:AbortSignal.timeout(12000)});
+      if(response.status!==200 || response.url!==url)throw Error("Unavailable public manifest");
+      const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
+      let size=0,text="";
+      for(;;){
+        const {done,value}=await reader.read();
+        if(done)return text+decoder.decode();
+        size+=value.length;
+        if(size>1048576)throw Error("Oversized public manifest");
+        text+=decoder.decode(value,{stream:true});
+      }
+    },href);
+    assert(reply && !reply.fromCache() && !reply.fromServiceWorker());
+    return new Response(body,{status:reply.status(),headers:reply.headers()});
+  } finally {await context.close()}
+}
+
+export function readModelVizManifest(href,request=releaseRequest,observer) {
+  return publicManifest("modelviz", "ModelViz", href, async (url,options)=>{
+    const res=await request(url,options);
+    if(observer && res.status===403 && res.headers.get("cf-mitigated")==="challenge")return observer();
+    return res;
+  });
 }
 
 export function readRiftburnManifest(href,request=releaseRequest) {
