@@ -191,7 +191,9 @@ export async function finishPublication(bytes, stored, digest, project, independ
   for (const asset of objects) {
     validateAddress(asset, project);
   }
-  return checkPublication(stored.writes ? {...stored,manifestBytes:bytes.length} : stored, objects, project, (url, opts) => retryRequest(request, url, opts),
+  const verifiedRead = project.protectedAssets === true || project.publicBundles === true;
+  return checkPublication(stored.writes ? {...stored,manifestBytes:bytes.length} : stored, objects, project,
+    (url, opts) => retryRequest(request, url, opts, undefined, verifiedRead),
     Date.now() - stored.storageMs, {mode:"full", independent});
 }
 

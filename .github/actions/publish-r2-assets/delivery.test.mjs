@@ -95,3 +95,34 @@ test("an interrupted body gets one fresh direct check with no partial evidence",
     assert.equal(signals.size,2);
   }
 });
+
+test("only verified public reads retry transient missing keys, retaining all byte and header checks", async () => {
+  const site = "https://paperclean.tsilva.eu";
+  const asset = {key:"site-assets/bundle/test.js",url:"https://assets-paperclean.tsilva.eu/site-assets/bundle/test.js",
+    size:3,sha256:sha256Of("app"),contentType:"text/javascript"};
+  for (const failure of ["recover", "persist", "wrong hash", "missing CORS"]) {
+    const delays = [];
+    let calls = 0;
+    const request = async (url, options) => {
+      assert.equal(url,asset.url);
+      assert.equal(options.headers.Origin,site);
+      if (++calls < 3 || failure === "persist") return new Response(null,{status:404});
+      return new Response(failure === "wrong hash" ? "bad" : "app", {headers:{
+        "Content-Type":asset.contentType,"Cache-Control":immutableCacheControl,
+        ...(failure === "missing CORS" ? {} : {"Access-Control-Allow-Origin":site}),
+      }});
+    };
+    const read = (url,opts) => retryRequest(request,url,opts,ms=>delays.push(ms),true);
+    const check = verifyDelivery([asset],read,null,site);
+    if (failure === "recover") await check;
+    else await assert.rejects(check);
+    assert.equal(calls,3);
+    assert.deepEqual(delays.map(ms=>Math.floor(ms/1000)),[2,6]);
+  }
+  for (const [status,method,headers] of [[404,"PUT",{}],[404,"GET",{"cf-mitigated":"challenge"}],[401,"GET",{}],[403,"GET",{}]]) {
+    let calls=0;
+    const request = async () => { calls++; return new Response(null,{status,headers}); };
+    await retryRequest(request,asset.url,{method,redirect:"error"},()=>assert.fail("unexpected retry"),true);
+    assert.equal(calls,1);
+  }
+});
