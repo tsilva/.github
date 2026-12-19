@@ -69,6 +69,10 @@ export async function collect(root,dir,project) {
   });
   assert(html.includes("<head>") && html.includes("</head>"));
   if(!tube) assert([...linked].some(x=>x.endsWith(".css")) && (vite || linked.has("app.js")),"Unlinked assets");
+  if(repository==="tsilva/waldofinder") {
+    assert(linked.has("hosted.js") && html.includes('rel="modulepreload" href="'+base+'hosted.js"'),
+      "Missing immutable hosted module preload");
+  }
   const hints='<link rel="preconnect" href="'+project.cdn+'" crossorigin>';
   const meta=tube || repository==="tsilva/bodybeat" ? '<meta name="public-assets" content="'+base+'">' : "";
   await writeFile(index,html.replace("<head>","<head>"+hints+meta));
@@ -82,6 +86,12 @@ export async function collect(root,dir,project) {
   return objects;
 }
 
+export function documentRoot(root,repository) {
+  if(repository==="tsilva/tubescribe") return join(root,"src/tubescribe/dashboard_assets");
+  if(repository==="tsilva/waldofinder") return join(root,"src/waldofinder/static");
+  return join(root,".vercel/output/static");
+}
+
 if(import.meta.main) {
   const project=projectFor(process.env);
   assert(project.protectedAssets);
@@ -90,8 +100,7 @@ if(import.meta.main) {
   const dir=join(process.env.RUNNER_TEMP,"protected-public");
   await mkdir(dir);
   const objects=project.allowNext ? await externalizeNext(output,dir,project) :
-    await collect(project.repository==="tsilva/tubescribe" ? join(root,"src/tubescribe/dashboard_assets") :
-      join(output,"static"),dir,project);
+    await collect(documentRoot(root,project.repository),dir,project);
   const manifest=JSON.stringify({objects})+"\n";
   await writeFile(join(dir,"publication.json"),manifest,{flag:"wx"});
   await appendFile(process.env.GITHUB_OUTPUT,"manifest="+sha256Of(manifest)+"\n");

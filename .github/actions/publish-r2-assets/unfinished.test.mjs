@@ -4,11 +4,27 @@ import {realpath,mkdtemp,readFile,rm,symlink,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {publisher} from "./unfinished/worker.mjs";
-import {collect} from "./unfinished/build.mjs";
+import {collect,documentRoot} from "./unfinished/build.mjs";
 import {bundleType,protectedSites,validateBundle} from "./unfinished/policy.mjs";
 import {validateAddress} from "./publish.mjs";
 import {sha256Of} from "./assets.mjs";
 import {verifyRoutes} from "../r2-prebuilt/protected/check.mjs";
+
+test("only Python documents are bound before packaging",async()=>{
+  const workflow=await readFile(new URL("../../workflows/broker-prebuilt.yml",import.meta.url),"utf8");
+  const early=workflow.indexOf("- id: early-files");
+  const build=workflow.indexOf("- name: Build the deployment artifact");
+  const late=workflow.indexOf("- id: public-files");
+  assert(early>0 && early<build && build<late);
+  for(const [id,p] of protectedSites) {
+    const source=documentRoot("/app",p.repository);
+    const expected={"tsilva/tubescribe":"src/tubescribe/dashboard_assets",
+      "tsilva/waldofinder":"src/waldofinder/static"}[p.repository];
+    assert.equal(source,join("/app",expected ?? ".vercel/output/static"));
+    assert.equal(workflow.slice(early,build).includes('"'+id+'"'),!!expected);
+    assert.equal(workflow.slice(late,workflow.indexOf("- id: protected-assets",late)).includes('"'+id+'"'),!expected);
+  }
+});
 
 test("the public dependency set omits unrelated files and binds relative modules", async t=>{
   const root=await mkdtemp(join(await realpath(tmpdir()),"protected-"));
@@ -18,9 +34,13 @@ test("the public dependency set omits unrelated files and binds relative modules
   await writeFile(index,'<head><link href="/style.css"><script src="/app.js"></script></head>');
   for(const name of ["hosted.js","app.js.map","server.js","bootstrap.json","style.css"]) await writeFile(join(root,name),"fixture");
   await writeFile(join(root,"app.js"),"import('./hosted.js')");
+  await assert.rejects(collect(root,join(root,"bad"),project),/hosted module preload/);
+  const html=await readFile(index,"utf8");
+  await writeFile(index,html.replace("</head>",'<link rel="modulepreload" href="/hosted.js"></head>'));
   const items=await collect(root,join(root,"out"),project);
   assert.equal(items.length,3);
-  assert((await readFile(index,"utf8")).includes(items[0].url));
+  const bound=await readFile(index,"utf8");
+  assert(items.every(item=>bound.includes(item.url)));
   for (const item of items) validateAddress(item,project);
   validateBundle(items,project);
   assert.throws(()=>validateBundle(items.slice(1),project));
