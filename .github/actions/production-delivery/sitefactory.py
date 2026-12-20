@@ -317,25 +317,72 @@ def assign(host, deployment):
                        {"alias": host})
 
 
+# The edge may insert one Web Analytics script immediately before </body>.
+# Only accept the known external script and inert attributes, with no body.
+BEACON = re.compile(
+    rb'<script(?P<attrs>(?:\s+(?:defer|src="https://static\.cloudflareinsights\.com/beacon\.min\.js(?:/v[a-zA-Z0-9]+)?"'
+    rb'|integrity="sha512-[a-zA-Z0-9+/=]+"|crossorigin="anonymous"'
+    rb"""|data-cf-beacon='[^'<>]+'|data-cf-beacon="[^"<>]+"))+)></script>(?=\s*</body>)"""
+)
+
+
+def body_match(data, expected_hash):
+    if digest(data) == expected_hash:
+        return "exact"
+    match = BEACON.search(data)
+    if not match or len(re.findall(rb"\s(?:src|data-cf-beacon)=", match["attrs"])) != 2 \
+            or b" src=" not in match["attrs"] or b" data-cf-beacon=" not in match["attrs"]:
+        return None
+    prefix, suffix = data[:match.start()], data[match.end():]
+    # Cloudflare may also append a newline after the injected script.
+    for extra in (b"", b"\n", b"\r\n"):
+        if suffix.startswith(extra) and digest(prefix + suffix[len(extra):]) == expected_hash:
+            return "Cloudflare Web Analytics"
+    return None
+
+
+def preconnect(headers):
+    link = re.compile(r'(?:^|,)\s*<' + re.escape(CDN) + r'/?\s*>\s*;\s*rel="?preconnect"?(?=\s*(?:;|,|$))')
+    return any(link.search(value) for value in headers.get_all("Link", []))
+
+
+def page_policy(headers):
+    cache = headers.get("Cache-Control", "").lower()
+    return ("no-store" in cache and "private" in cache
+            and "noindex" in headers.get("X-Robots-Tag", "").lower()
+            and headers.get("CF-Cache-Status") in ("DYNAMIC", "BYPASS")
+            and headers.get_content_type() == "text/html")
+
+
+def live_pages(kind):
+    names = {"/": "index.html"}
+    if kind == "proposal":
+        names.update({"/japan-custom-tours": "index.html", "/guest.html": "guest.html",
+                      "/checkout.html": "checkout.html", "/try.html": "try.html",
+                      "/baseline.html": "baseline.html"})
+    return names
+
+
 def live(html):
     for host, kind in HOSTS.items():
-        names = {"/": "index.html"}
-        if kind == "proposal":
-            names.update({"/japan-custom-tours": "index.html", "/guest.html": "guest.html",
-                          "/checkout.html": "checkout.html", "/try.html": "try.html",
-                          "/baseline.html": "baseline.html"})
-        for route, key in names.items():
+        for route, key in live_pages(kind).items():
             expected = html[kind + "/" + key]
-            for attempt in range(6):
+            marker = f"<!-- {release()} -->".encode()
+            require(expected.count(marker) == 1)
+            for attempt in range(10):
                 headers, data = get("https://" + host + route, {}, 512 * 1024)
-                require("no-store" in headers.get("Cache-Control", "")
-                        and "private" in headers.get("Cache-Control", "")
-                        and "noindex" in headers.get("X-Robots-Tag", "")
-                        and headers.get("CF-Cache-Status") in ("DYNAMIC", "BYPASS")
-                        and headers.get_content_type() == "text/html")
-                if data == expected and CDN in headers.get("Link", ""):
+                if not page_policy(headers):
+                    print("Invalid page policy", host, route, flush=True)
+                    raise ValueError("Invalid public preview headers")
+                checks = {"release": data.count(marker) == 1,
+                          "content": bool(body_match(data, digest(expected))),
+                          "preconnect": preconnect(headers)}
+                if all(checks.values()):
                     break
-                time.sleep(2)
+                if attempt in (0, 9):
+                    print("Preview mismatch", host, route, [k for k, ok in checks.items() if not ok],
+                          "size", len(data), "expected", len(expected), flush=True)
+                time.sleep(3)
             else:
                 raise ValueError("Stale public preview")
         print("Verified", host, release(), flush=True)
