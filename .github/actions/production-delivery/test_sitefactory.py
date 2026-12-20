@@ -21,16 +21,20 @@ class SiteFactory(unittest.TestCase):
         page = b"<body>app</body><!-- gha-123-1 -->"
         expected = sf.digest(page)
         self.assertEqual(sf.body_match(page, expected), "exact")
-        tag = (b'<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v123" '
-               b'integrity="sha512-abcd==" data-cf-beacon="{}" crossorigin="anonymous"></script>')
+        tag = (b'<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v123" '
+               b'integrity="sha512-' + b'a'*86 +
+               b"""==" data-cf-beacon='{"version":"1"}' crossorigin="anonymous"></script>""")
 
         def inject(markup):
             return page.replace(b"</body>", markup + b"\n</body>")
 
         self.assertEqual(sf.body_match(inject(tag), expected), "Cloudflare Web Analytics")
-        for changed in (tag + tag, tag.replace(b"defer", b'onload="alert()"'),
+        self.assertEqual(sf.body_match(b"redirect" + tag + b"\n", sf.digest(b"redirect")),
+                         "Cloudflare Web Analytics")
+        self.assertIsNone(sf.body_match(page + tag + b"\n", expected))
+        for changed in (tag + tag, tag.replace(b"type", b'onload="alert()"'),
                         tag.replace(b".com/", b".com.example/"), tag.replace(b"></", b">code</"),
-                        tag.replace(b"defer", b'src="other"'), b"<script></script>"):
+                        tag.replace(b"type", b'src="other"'), b"<script></script>"):
             self.assertIsNone(sf.body_match(inject(changed), expected))
         for changed in (inject(tag).replace(b"app", b"changed"), inject(tag).replace(b"123-1", b"123-2")):
             self.assertIsNone(sf.body_match(changed, expected))

@@ -317,12 +317,11 @@ def assign(host, deployment):
                        {"alias": host})
 
 
-# The edge may insert one Web Analytics script immediately before </body>.
-# Only accept the known external script and inert attributes, with no body.
+# The hosted runner receives one module and a newline before </body>,
+# or at EOF for the short redirect document with no explicit body.
 BEACON = re.compile(
-    rb'<script(?P<attrs>(?:\s+(?:defer|src="https://static\.cloudflareinsights\.com/beacon\.min\.js(?:/v[a-zA-Z0-9]+)?"'
-    rb'|integrity="sha512-[a-zA-Z0-9+/=]+"|crossorigin="anonymous"'
-    rb"""|data-cf-beacon='[^'<>]+'|data-cf-beacon="[^"<>]+"))+)></script>(?=\s*</body>)"""
+    rb'<script type="module" src="https://static\.cloudflareinsights\.com/beacon\.min\.js/v[a-zA-Z0-9]+" '
+    rb"""integrity="sha512-[a-zA-Z0-9+/]{86}==" data-cf-beacon='\{[^'<>]+\}' crossorigin="anonymous"></script>\n"""
 )
 
 
@@ -330,14 +329,11 @@ def body_match(data, expected_hash):
     if digest(data) == expected_hash:
         return "exact"
     match = BEACON.search(data)
-    if not match or len(re.findall(rb"\s(?:src|data-cf-beacon)=", match["attrs"])) != 2 \
-            or b" src=" not in match["attrs"] or b" data-cf-beacon=" not in match["attrs"]:
-        return None
-    prefix, suffix = data[:match.start()], data[match.end():]
-    # Cloudflare may also append a newline after the injected script.
-    for extra in (b"", b"\n", b"\r\n"):
-        if suffix.startswith(extra) and digest(prefix + suffix[len(extra):]) == expected_hash:
-            return "Cloudflare Web Analytics"
+    if match:
+        end = data.rfind(b"</body>")
+        if match.end() == (len(data) if end < 0 else end):
+            if digest(data[:match.start()] + data[match.end():]) == expected_hash:
+                return "Cloudflare Web Analytics"
     return None
 
 
