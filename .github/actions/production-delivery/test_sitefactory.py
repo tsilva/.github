@@ -1,3 +1,4 @@
+import io
 import os
 from pathlib import Path
 import tempfile
@@ -95,3 +96,39 @@ class SiteFactory(unittest.TestCase):
         self.assertIn("VERIFIED_RECEIPT: ${{ needs.publish.outputs.receipt }}", workflow)
         self.assertIn("PUBLIC_MANIFEST: ${{ needs.publish.outputs.manifest }}", workflow)
         self.assertNotIn("--prod", workflow)
+
+    def test_create_only_upload_transport(self):
+        import urllib.error
+        from unittest.mock import MagicMock
+        data = b"fixture"
+        item = sf.entry(data, "mp4")
+        with patch.object(sf.urllib.request, "build_opener") as build, patch.object(sf.time, "sleep"):
+            client = build.return_value
+            reply = MagicMock()
+            reply.__enter__.return_value.status = 204
+            client.open.side_effect = [urllib.error.HTTPError("url", 503, "suppressed", {}, io.BytesIO()),
+                                       TimeoutError(), reply]
+            sf.put_asset(item, data, "fixture")
+            self.assertIsInstance(build.call_args.args[0], sf.api.NoRedirect)
+            self.assertEqual(client.open.call_count, 3)
+            for call in client.open.call_args_list:
+                request = call.args[0]
+                self.assertEqual(request.method, "PUT")
+                self.assertEqual(request.full_url, sf.PUBLISHER + "/" + item["key"])
+                self.assertEqual(request.get_header("User-agent"), "production-delivery")
+                self.assertEqual(request.get_header("Authorization"), "Bearer fixture")
+                self.assertEqual(request.get_header("Content-type"), "video/mp4")
+                self.assertEqual(request.get_header("X-asset-sha256"), sf.digest(data))
+                self.assertEqual(request.data, data)
+
+    def test_upload_errors_are_bounded_and_redacted(self):
+        for status, attempts in ((401, 1), (403, 1), (409, 1), (422, 1), (503, 3)):
+            with self.subTest(status=status), patch.object(sf.urllib.request, "build_opener") as build, \
+                    patch.object(sf.time, "sleep"):
+                client = build.return_value
+                client.open.side_effect = sf.urllib.error.HTTPError("url", status, "sensitive", {}, io.BytesIO())
+                with self.assertRaises(sf.api.ProviderHTTPError) as failed:
+                    sf.put_asset(sf.entry(b"fixture", "css"), b"fixture", "fixture")
+                self.assertEqual(client.open.call_count, attempts)
+                self.assertEqual(failed.exception.status, status)
+                self.assertNotIn("sensitive", str(failed.exception))

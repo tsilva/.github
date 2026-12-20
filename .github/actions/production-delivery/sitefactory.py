@@ -140,6 +140,27 @@ def publisher_token():
     return api.request("GET", url, api.required("ACTIONS_ID_TOKEN_REQUEST_TOKEN"))["value"]
 
 
+def put_asset(item, data, token):
+    headers = {"Content-Type": item["contentType"], "Authorization": "Bearer " + token,
+               "X-Asset-SHA256": item["sha256"], "User-Agent": "production-delivery"}
+    request = urllib.request.Request(PUBLISHER + "/" + item["key"], data, headers, method="PUT")
+    opener = urllib.request.build_opener(api.NoRedirect())
+    # Only replay the same immutable bytes. Never retry auth or content errors.
+    for attempt in range(3):
+        try:
+            with opener.open(request, timeout=90) as response:
+                require(response.status in (201, 204))
+                return
+        except urllib.error.HTTPError as error:
+            error.close()
+            if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 2:
+                raise api.ProviderHTTPError(error.code) from None
+        except (TimeoutError, ConnectionError):
+            if attempt == 2:
+                raise
+        time.sleep(2 ** attempt)
+
+
 def upload(objects):
     token = publisher_token()
     started = time.monotonic()
@@ -153,11 +174,7 @@ def upload(objects):
 
     def put(pair):
         item, data = pair
-        headers = {"Content-Type": item["contentType"], "Authorization": "Bearer " + token,
-                   "X-Asset-SHA256": item["sha256"]}
-        request = urllib.request.Request(PUBLISHER + "/" + item["key"], data, headers, method="PUT")
-        with urllib.request.build_opener(api.NoRedirect()).open(request, timeout=90) as response:
-            require(response.status in (201, 204))
+        put_asset(item, data, token)
 
     groups = [objects[i:i+24] for i in range(0, len(objects), 24)]
     with ThreadPoolExecutor(max_workers=5) as pool:
@@ -390,5 +407,8 @@ if __name__ == "__main__":
         # Avoid provider messages and CLI output that may contain credentials.
         import traceback
         trace = traceback.extract_tb(error.__traceback__)
+        if isinstance(error, (api.ProviderHTTPError, urllib.error.HTTPError)):
+            status = error.status if isinstance(error, api.ProviderHTTPError) else error.code
+            print("HTTP status", status, flush=True)
         print("Stopped:", type(error).__name__, [(t.name, t.lineno) for t in trace], flush=True)
         sys.exit(1)
