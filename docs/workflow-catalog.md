@@ -45,6 +45,14 @@ The opt-in [publish-r2-assets action](caller-guide.md#publish-immutable-r2-asset
 checks an exact build manifest and uploads only missing public files. It runs in a
 separate Production job before promotion. Standard deployments stay unchanged.
 
+Use the [verify-release-source action](../.github/actions/verify-release-source/action.yml)
+immediately after a full-history checkout in each release job. Pin the action
+to a reviewed commit. Set `dispatch-branch` to the project's fixed release
+branch (`main` or `turbo`) and pass `${{ inputs.ref }}` as `dispatch-sha`.
+On a tag push the checkout must match the event SHA. A manual run must start
+on the specified branch and check out the requested full commit from that
+branch's history. The caller owns tag selection and permission to publish.
+
 The composite `check-version` action reads a static or Hatch-managed project version and reports whether its Git tag already exists.
 
 ## Release requirements
