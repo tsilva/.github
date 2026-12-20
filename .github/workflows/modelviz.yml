@@ -57,8 +57,23 @@ jobs:
         uses: $/.github/actions/release-audit
         with:
           mode: cache-gate
+  verified-stage:
+    needs: [stage, assets]
+    if: >-
+      needs.stage.outputs.package != '' && needs.stage.outputs.manifest != ''
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: stage
+      package: ${{ needs.stage.outputs.package }}
+      previous: ${{ needs.stage.outputs.previous }}
+      manifest: ${{ needs.stage.outputs.manifest }}
+
   promotion:
-    needs: [stage, upload, assets]
+    needs: [stage, upload, assets, verified-stage]
     if: ${{ !inputs.stage-only }}
     permissions:
       contents: read
@@ -67,9 +82,9 @@ jobs:
     uses: ./.github/workflows/vercel-fleet.yml
     with:
       operation: promote
-      deployment: ${{ needs.stage.outputs.staged_deployment }}
+      deployment: ${{ needs.verified-stage.outputs.deployment }}
       previous: ${{ needs.stage.outputs.previous }}
-      digest: ${{ needs.stage.outputs.digest }}
+      digest: ${{ needs.verified-stage.outputs.digest }}
       manifest: ${{ needs.stage.outputs.manifest }}
   promote:
     needs: promotion

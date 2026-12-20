@@ -124,22 +124,23 @@ jobs:
           manifest-path: ${{ steps.store.outputs.manifest-path }}
           storage: ${{ steps.store.outputs.receipt }}
 
-      - name: Check publication receipt before promotion
+      - name: Check publication receipt before staging
         env:
           RECEIPT: ${{ steps.verify.outputs.receipt }}
           EXPECTED: ${{ needs.stage.outputs.manifest }}
         run: |
-          jq -e --arg manifest "$EXPECTED" '.manifestSha256 == $manifest and .mode == "full" and
-            .assets > 0 and .publicChecks == .assets and .uploaded + .reused == .assets' <<< "$RECEIPT"
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          jq -es --arg manifest "$EXPECTED" 'length == 1 and (.[0] | .manifestSha256 == $manifest and .mode == "full" and
+            .assets > 0 and .publicChecks == .assets and .uploaded + .reused == .assets)' <<< "$RECEIPT"
       - name: Verify the existing authentication boundary
         uses: $/.github/actions/r2-prebuilt/protected
         env:
           PROTECTED_PATHS: '{}'
 
-  paperclean-stage:
+  verified-stage:
     needs: [stage, assets]
     if: >-
-      github.repository_id == '1334242277' && needs.stage.outputs.package != '' &&
+      contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id) && needs.stage.outputs.package != '' &&
       needs.stage.outputs.manifest != '' && needs.assets.outputs.receipt != ''
     permissions:
       contents: read
@@ -153,12 +154,12 @@ jobs:
       manifest: ${{ needs.stage.outputs.manifest }}
 
   promote:
-    needs: [stage, upload, upload-bodybeat, assets, paperclean-stage]
+    needs: [stage, upload, upload-bodybeat, assets, verified-stage]
     if: >-
       !cancelled() && inputs.promote && needs.stage.result == 'success' &&
-      ((github.repository_id == '1334242277' && needs.paperclean-stage.result == 'success' &&
-        needs.paperclean-stage.outputs.deployment != '' && needs.paperclean-stage.outputs.digest != '') ||
-       (github.repository_id != '1334242277' && needs.paperclean-stage.result == 'skipped')) &&
+      ((contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id) && needs.verified-stage.result == 'success' &&
+        needs.verified-stage.outputs.deployment != '' && needs.verified-stage.outputs.digest != '') ||
+       (!contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id) && needs.verified-stage.result == 'skipped')) &&
       ((needs.assets.result == 'success' && needs.stage.outputs.manifest != '') ||
        (needs.assets.result == 'skipped' && needs.stage.outputs.manifest == '' && !contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id))) &&
       (needs.upload.result == 'success' || needs.upload-bodybeat.result == 'success') && needs.stage.outputs.sentry_artifact != ''
@@ -169,8 +170,8 @@ jobs:
     uses: ./.github/workflows/vercel-fleet.yml
     with:
       operation: promote
-      deployment: ${{ needs.paperclean-stage.outputs.deployment || needs.stage.outputs.staged_deployment }}
-      digest: ${{ needs.paperclean-stage.outputs.digest || needs.stage.outputs.digest }}
+      deployment: ${{ needs.verified-stage.outputs.deployment || needs.stage.outputs.staged_deployment }}
+      digest: ${{ needs.verified-stage.outputs.digest || needs.stage.outputs.digest }}
       previous: ${{ needs.stage.outputs.previous }}
       manifest: ${{ needs.stage.outputs.manifest }}
 

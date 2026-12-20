@@ -87,27 +87,30 @@ test("protected brokers publish only their own approved dependencies",async()=>{
   await assert.rejects(publisher("bodybeat","main"));
 });
 
-test("PaperClean verifies assets before staging the sealed package", async()=>{
+test("Each protected Sentry caller verifies assets before staging the sealed package", async()=>{
   const workflow=async name=>readFile(new URL("../../workflows/broker-"+name+".yml",import.meta.url),"utf8");
   const build=await workflow("prebuilt");
   assert.match(build,/package:\n +value: .*jobs\.deliver\.outputs\.package/);
   const original=build.split("\n  stage:\n")[1];
-  assert.match(original,/if: github\.repository_id != '1334242277'/);
+  const ids = JSON.stringify([...protectedSites.keys()].sort());
+  const list = job => JSON.stringify(JSON.parse(job.match(/contains\(fromJSON\('([^']*1334242277[^']*)'/)[1]).sort());
+  assert.equal(list(original),ids);
+  assert(original.includes("!contains(fromJSON('[\"1334242277") && original.includes("needs.deliver.outputs.manifest == ''"));
   const sentry=await workflow("sentry");
-  const [assets,after]=sentry.split("\n  assets:\n")[1].split("\n  paperclean-stage:\n");
+  const [assets,after]=sentry.split("\n  assets:\n")[1].split("\n  verified-stage:\n");
   assert(assets.includes("1334242277") && assets.includes("verify-public") &&
     assets.includes(".publicChecks == .assets") && assets.includes("r2-prebuilt/protected"));
   const [stage,promote]=after.split("\n  promote:\n");
-  assert(stage.includes("needs: [stage, assets]") && stage.includes("github.repository_id == '1334242277'") &&
+  assert(stage.includes("needs: [stage, assets]") && list(stage)===ids &&
     stage.includes("needs.assets.outputs.receipt != ''") && stage.includes("operation: stage"));
   for(const key of ["package","previous","manifest"])
     assert(stage.includes("needs.stage.outputs."+key));
-  assert(promote.includes("needs.paperclean-stage.result == 'success'") &&
-    promote.includes("github.repository_id != '1334242277' && needs.paperclean-stage.result == 'skipped'") &&
+  assert(promote.includes("needs.verified-stage.result == 'success'") &&
+    promote.includes("&& needs.verified-stage.result == 'skipped'") &&
     promote.includes("needs.assets.result == 'success'") && promote.includes("needs.upload.result == 'success'"));
   for(const key of ["deployment","digest"]) {
-    assert(promote.includes("needs.paperclean-stage.outputs."+key+" != ''"));
-    assert(promote.includes("needs.paperclean-stage.outputs."+key+" || needs.stage.outputs."));
+    assert(promote.includes("needs.verified-stage.outputs."+key+" != ''"));
+    assert(promote.includes("needs.verified-stage.outputs."+key+" || needs.stage.outputs."));
   }
 });
 
