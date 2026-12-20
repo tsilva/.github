@@ -15,6 +15,7 @@
 | `create-release.yml` | Create a GitHub release without publishing a Python package |
 | `sync-description.yml` | Validate the marked README tagline and sync the repository description |
 | `production-ci-check.yml` | Verify completed CI for the exact Production commit and run the caller's delivery boundary tests |
+| `sitefactory.yml` | [Deliver public previews](../.github/actions/production-delivery/README.md#sitefactory-previews) with verified assets and separate alias groups |
 | `vercel-fleet.yml` | [Broker registered Production deployments](../.github/actions/production-delivery/README.md#registered-production-delivery) with isolated jobs and verified receipts |
 | `vercel-fleet-import.yml` | [Import a registered Vercel binding](../.github/actions/production-delivery/README.md#temporary-vercel-fleet-import) with temporary owner authorization |
 | `embeddingviz-delivery.yml` | [Stage and promote EmbeddingViz](../.github/actions/production-delivery/README.md#embeddingviz-production-broker) through the pinned Infisical broker |
