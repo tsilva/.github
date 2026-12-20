@@ -132,3 +132,29 @@ class SiteFactory(unittest.TestCase):
                 self.assertEqual(client.open.call_count, attempts)
                 self.assertEqual(failed.exception.status, status)
                 self.assertNotIn("sensitive", str(failed.exception))
+
+    def test_prebuilt_preview_arguments_and_staging(self):
+        html = {"proposal/index.html": b"proposal", "launch/index.html": b"launch"}
+
+        def run(args, cwd, env, **kwargs):
+            self.assertEqual(args[1:8], ["deploy", "--prebuilt", "--environment", "preview",
+                                         "--archive=tgz", "--yes", "--non-interactive"])
+            self.assertNotIn("--prod", args)
+            self.assertNotIn("--skip-domain", args)
+            self.assertEqual(env["VERCEL_PROJECT_ID"], sf.CFG["vercelProjectId"])
+            self.assertEqual(env["VERCEL_ORG_ID"], sf.CFG["vercelTeamId"])
+            self.assertEqual((Path(cwd) / ".vercel/output/static/index.html").read_bytes(), kind.encode())
+            return sf.subprocess.CompletedProcess(args, 0, stdout=sf.encode(
+                {"status": "ok", "deployment": {"id": self.new[kind]}}))
+
+        for kind in ("launch", "proposal"):
+            row = {"prebuilt": True, "alias": [], "meta": {"sitefactoryPreview": kind}}
+            with self.subTest(kind=kind), patch.dict(os.environ, RUNNER_TEMP="/tmp", VERCEL_TOKEN="fixture"), \
+                    patch.object(sf.subprocess, "run", side_effect=run), patch.object(sf, "preview", return_value=row), \
+                    patch.object(sf, "assign") as assign:
+                self.assertEqual(sf.stage(kind, html, {}), self.new[kind])
+                for change in ({"alias": [next(iter(sf.HOSTS))]}, {"prebuilt": False},
+                               {"meta": {}}, {"checksConclusion": "failed"}):
+                    with patch.dict(row, change), self.assertRaises(ValueError):
+                        sf.stage(kind, html, {})
+                assign.assert_not_called()

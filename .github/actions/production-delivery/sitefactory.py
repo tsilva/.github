@@ -279,7 +279,7 @@ def preview(deployment):
 
 def stage(kind, html, tags):
     args = [api.required("RUNNER_TEMP") + "/verified-vercel-cli/node_modules/.bin/vercel",
-            "deploy", "--prebuilt", "--skip-domain", "--archive=tgz", "--yes", "--non-interactive"]
+            "deploy", "--prebuilt", "--environment", "preview", "--archive=tgz", "--yes", "--non-interactive"]
     tags = dict(tags, sitefactoryPreview=kind)
     for k, v in tags.items():
         args.extend(["--meta", k + "=" + v])
@@ -296,12 +296,16 @@ def stage(kind, html, tags):
                    VERCEL_ORG_ID=fleet.TEAM, VERCEL_PROJECT_ID=CFG["vercelProjectId"],
                    VERCEL_TOKEN=api.required("VERCEL_TOKEN"))
         result = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=360)
-        require(result.returncode == 0)
+        if result.returncode:
+            from fleet_delivery import upload_failure
+            print("Preview submission failed", kind, result.returncode, upload_failure(result), flush=True)
+            raise ValueError("Preview command failed")
         response = json.loads(result.stdout)
         require(response["status"] == "ok")
         deployment = api.deployment_id(response["deployment"]["id"])
     row = preview(deployment)
-    require(row["prebuilt"] is True and not set(row.get("alias") or []).intersection(HOSTS)
+    require(not row.get("aliasError") and row.get("checksConclusion") != "failed"
+            and row["prebuilt"] is True and not set(row.get("alias") or []).intersection(HOSTS)
             and all(row["meta"].get(k) == v for k, v in tags.items()))
     print("READY", kind, deployment, flush=True)
     return deployment
