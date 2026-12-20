@@ -57,6 +57,24 @@ If the existing CI job installs optional project extras and audits with
 Keep the caller's extras and audit tools in the frozen lockfile. A caller can
 continue running import checks and package builds after the shared steps.
 
+## Documentation-only delivery skips
+
+Use the pinned `r2-prebuilt/changes` action with `docs-only: 'true'` in the
+read-only changes job. Map `skip_delivery` to the caller's `docs_only` output.
+Keep the named intentional skip step so the next run can find the last
+confirmed promotion. Manual releases, test changes, incomplete comparisons
+and missing promotion evidence require full delivery. Keep exact CI, secret
+scanning, cache and promotion gates in the caller. Review the normalized
+caller digest and authorize the new broker revision before rollout.
+
+## Python release setup
+
+Use `setup-python-uv` with the existing Python and uv versions. Set
+`uv-only: 'true'` when Python is selected before a version check. Preserve
+the original condition and cache policy. Pass `enable-cache: 'auto'` for
+setup-uv's event-sensitive default and `prune-cache: 'true'` only for
+packages that already prune. Keep package checks and publication local.
+
 ## Python release artifacts
 
 After the repository's version checks and uv setup, call

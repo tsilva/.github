@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 set -eo pipefail
+docs_only=${DOCS_ONLY:-false}
+case "$docs_only" in
+  true) [[ "$GITHUB_EVENT_NAME" == workflow_run ]] || exit 0 ;;
+  false) ;;
+  *) echo "Invalid docs-only setting" >&2; exit 1 ;;
+esac
 manual=false
 if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
   # Only an owner dispatch can use a prior Riftburn manifest. Never skip
@@ -20,7 +26,7 @@ confirm_snapshot() {
         .run_id == $run and .run_attempt == $attempt and .head_sha == $sha and
         .status == "completed" and .conclusion == "success")] | length == 1)' >/dev/null
 }
-if [[ "$manual" == false ]]; then
+if [[ "$manual" == false && "$docs_only" == false ]]; then
   confirm_snapshot &
   snapshot_pid=$!
 fi
@@ -48,7 +54,7 @@ last_promotion() {
       select(.total_count == (.jobs | length)) |
       [.jobs[] | select(.run_id == $run and .run_attempt == $attempt and .head_sha == $sha and .conclusion == "success")] |
       if any(.name == $promotion) then "promoted"
-      elif any((.name == "Check for documentation or test changes" or .name == "eligibility / Check for documentation or test changes") and
+      elif any((.name == "Check for documentation-only changes" or .name == "Check for documentation or test changes" or .name == "eligibility / Check for documentation or test changes") and
         any(.steps[]?; .name == "Record intentional delivery skip" and .conclusion == "success"))
       then "skipped" else error("Missing promotion or explicit delivery skip") end') || state=unknown
     if [[ "$state" == promoted ]]; then
@@ -69,18 +75,19 @@ if base=$(last_promotion) &&
 then
   echo "base=$base" >> "$GITHUB_OUTPUT"
   if [[ "$manual" == true ]]; then exit 0; fi
-  if jq -e --arg more "${EXTRA_TEST_PATTERN:-}" '
+  if jq -e --argjson docs_only "$docs_only" --arg more "${EXTRA_TEST_PATTERN:-}" '
       def doc:
         test("^docs/.+[.]md\\z") or
         test("^(README|CONTRIBUTING|CHANGELOG|CODE_OF_CONDUCT|SECURITY|AGENTS|CLAUDE|SPECS|RELEASE_CHECKLIST|DESIGN_SYSTEM|CONTEXT|PLAN)[.]md\\z");
-      def nonrelease: doc or test("^(test/[A-Za-z0-9._-]+[.]test[.]mjs)\\z") or ($more != "" and test($more));
+      def nonrelease: doc or ($docs_only == false and
+          (test("^(test/[A-Za-z0-9._-]+[.]test[.]mjs)\\z") or ($more != "" and test($more))));
       all(.files[];
         (.status == "added" or .status == "removed" or .status == "modified" or
           (.status == "renamed" and (.previous_filename | type == "string"))) and
         (.filename | nonrelease) and ((.previous_filename // .filename) | nonrelease))' "$RUNNER_TEMP/changes.json" >/dev/null
   then
     echo "skip_delivery=true" >> "$GITHUB_OUTPUT"
-  elif [[ -n "${FULL_CHECK_PATTERN:-}" ]] && jq -e --arg extra "$FULL_CHECK_PATTERN" '
+  elif [[ "$docs_only" == false && -n "${FULL_CHECK_PATTERN:-}" ]] && jq -e --arg extra "$FULL_CHECK_PATTERN" '
     # Check both sides of renames. Changes to asset generation, serving
     # or storage require a fresh verification through the public CDN.
     def delivery:
@@ -93,7 +100,7 @@ then
   fi
 fi
 
-if [[ "$manual" == true ]]; then exit 0; fi
+if [[ "$manual" == true || "$docs_only" == true ]]; then exit 0; fi
 if wait "$snapshot_pid"; then
   echo "verified=true" >> "$GITHUB_OUTPUT"
 else

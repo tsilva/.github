@@ -72,6 +72,26 @@ test("only a complete test or documentation diff from the last promotion skips a
   assert.deepEqual(compare([suite], { GITHUB_EVENT_NAME: "workflow_dispatch" }), {});
 });
 
+test("documentation-only callers keep tests, mixed changes and manual releases", t => {
+  const { compare, json } = fixture(t);
+  const mode = { DOCS_ONLY: "true" };
+  const doc = { filename: "docs/setup.md", status: "added" };
+  json("skip", { total_count: 1, jobs: [{ name: "Check for documentation-only changes",
+    conclusion: "success", run_id: 2, run_attempt: 1, head_sha: skipped,
+    steps: [{ name: "Record intentional delivery skip", conclusion: "success" }] }] });
+  assert.deepEqual(compare([doc], mode), { base, skip_delivery: "true" });
+  for (const file of [suite, { ...suite, filename: "scripts/test/check.test.mjs" },
+    { ...doc, status: "renamed", previous_filename: "lib/runtime.js" },
+    { ...doc, status: "renamed" }, { ...doc, filename: "app.js" }]) {
+    assert.deepEqual(compare([doc, file], mode), { base });
+  }
+  assert.deepEqual(compare([doc], { ...mode, GITHUB_EVENT_NAME: "workflow_dispatch" }), {});
+  assert.deepEqual(compare(Array(300).fill(doc), mode), {});
+  assert.deepEqual(compare([], mode), {});
+  json("release", { total_count: 1, jobs: [] });
+  assert.deepEqual(compare([doc], mode), {});
+});
+
 test("missing job evidence forces full publication", t => {
   const { compare, json } = fixture(t);
   json("skip", { total_count: 1, jobs: [] });

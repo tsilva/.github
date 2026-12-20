@@ -1,0 +1,50 @@
+name: Build Python release
+on:
+  workflow_call:
+    inputs:
+      uv-version:
+        type: string
+        default: ""
+      enable-cache:
+        type: string
+        default: "true"
+      validate-existing:
+        description: Build and verify an existing tag without uploading artifacts.
+        type: boolean
+        default: false
+    outputs:
+      publish:
+        description: The version has no tag and the distributions were uploaded.
+        value: ${{ jobs.build.outputs.publish }}
+      tag:
+        description: Tag for the package version.
+        value: ${{ jobs.build.outputs.tag }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      publish: ${{ steps.version.outputs.tag_exists == 'false' && steps.package.outcome == 'success' }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: version
+        uses: tsilva/.github/.github/actions/check-version@b2de922ea54c3be72b134851aa9ca3535a72c80f
+      - uses: $/.github/actions/setup-python-uv
+        if: steps.version.outputs.tag_exists == 'false' || inputs.validate-existing
+        with:
+          uv-only: 'true'
+          uv-version: ${{ inputs.uv-version }}
+          enable-cache: ${{ inputs.enable-cache }}
+      - id: package
+        if: steps.version.outputs.tag_exists == 'false' || inputs.validate-existing
+        uses: tsilva/.github/.github/actions/python-release-artifacts@8d641bed8870649b574620247d080acac86c9208
+        with:
+          upload: ${{ steps.version.outputs.tag_exists == 'false' }}

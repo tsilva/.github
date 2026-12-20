@@ -16,6 +16,18 @@ action handles other requests and cache misses. For a Node-only step use
 The CI workflow also accepts optional `sparse-checkout` patterns, one per line
 in non-cone mode. Keep all check inputs available. Both options default off.
 
+## Python release builds
+
+For a package that publishes when its version tag is absent, call
+`python-release-build.yml` after the package tests and any required scans.
+Grant only `contents: read`. Set `uv-version` for a pinned uv binary and
+`enable-cache` to preserve the package cache policy. The workflow returns
+`tag` and `publish`. Require a successful build and `publish == 'true'`
+before consuming `python-package-${{ github.sha }}` in the same run.
+With `validate-existing: true`, an existing tag still triggers artifact
+validation but never an upload. Keep custom version checks, retries,
+release triggers and PyPI Trusted Publishing in the caller.
+
 ## Python and uv setup
 
 Use the [setup-python-uv composite action](../.github/actions/setup-python-uv/action.yml)
@@ -35,7 +47,9 @@ their interpreter through `UV_PYTHON`. For jobs that select Python in their
 own commands, set `uv-only: "true"` and omit `python-version` and `uv-python`.
 The action installs uv and configures its cache while leaving interpreter
 selection to the caller. Use `uv-version` for an exact tool
-version. Set `enable-cache: "false"` to disable caching, or use `save-cache`
+version. Use `enable-cache: "auto"` for event-sensitive caching or
+`enable-cache: "false"` to disable it. Set `prune-cache: "true"` to prune
+the cache before saving it. Use `save-cache`
 and `cache-suffix` to retain an existing cache policy. The working directory
 sets where setup-uv looks for configuration and resolves cache globs. Set
 the working directory for later run steps in the caller job.

@@ -20,7 +20,7 @@ from vercel_broker import require
 
 CALLER = ".github/workflows/production-delivery.yml"
 ORIGIN_DIGEST = "f116e8c2322ced5366f80472e3277b8a09ea1c861f3ed22a3628f56fc7777ad0"
-DIGEST = "4019f7cd351682348bca0eff24d3d48e1f5bf5867bcb29d6948d9ea802001d01"
+DIGEST = "31c0d54a580927485289313250a0cebf3370bbc8fa82432de6ae802ac6c4d1ee"
 WORKFLOW = "embeddingviz-delivery.yml"
 MAX_SIZE = 96 * 1024 * 1024
 STATIC = re.compile(
@@ -50,7 +50,7 @@ def validate_caller(data, pin):
         commit = github("/commits/" + api.required("GITHUB_SHA"))
         require([p["sha"] for p in commit["parents"]] == ["af157943dcdb3c4b78a3df3880bf502ce7b7dfbb"])
         return "origin"
-    require(data.count(pin.encode()) == 3 and digest == DIGEST)
+    require(data.count(pin.encode()) == 4 and digest == DIGEST)
     return "cdn"
 
 
