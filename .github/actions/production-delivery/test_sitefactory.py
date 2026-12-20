@@ -1,3 +1,4 @@
+from email.message import Message
 import io
 import os
 from pathlib import Path
@@ -15,6 +16,45 @@ class SiteFactory(unittest.TestCase):
         self.addCleanup(env.stop)
         self.old = {h: "dpl_before" + k for h, k in sf.HOSTS.items()}
         self.new = {"proposal": "dpl_offer", "launch": "dpl_demo"}
+
+    def test_edge_markup_and_release(self):
+        page = b"<body>app</body><!-- gha-123-1 -->"
+        expected = sf.digest(page)
+        self.assertEqual(sf.body_match(page, expected), "exact")
+        tag = (b'<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v123" '
+               b'integrity="sha512-' + b'a'*86 +
+               b"""==" data-cf-beacon='{"version":"1"}' crossorigin="anonymous"></script>""")
+
+        def inject(markup):
+            return page.replace(b"</body>", markup + b"\n</body>")
+
+        self.assertEqual(sf.body_match(inject(tag), expected), "Cloudflare Web Analytics")
+        self.assertEqual(sf.body_match(b"redirect" + tag + b"\n", sf.digest(b"redirect")),
+                         "Cloudflare Web Analytics")
+        self.assertIsNone(sf.body_match(page + tag + b"\n", expected))
+        for changed in (tag + tag, tag.replace(b"type", b'onload="alert()"'),
+                        tag.replace(b".com/", b".com.example/"), tag.replace(b"></", b">code</"),
+                        tag.replace(b"type", b'src="other"'), b"<script></script>"):
+            self.assertIsNone(sf.body_match(inject(changed), expected))
+        for changed in (inject(tag).replace(b"app", b"changed"), inject(tag).replace(b"123-1", b"123-2")):
+            self.assertIsNone(sf.body_match(changed, expected))
+
+    def test_live_requires_marker_and_preconnect(self):
+        headers = Message()
+        headers["Link"] = f"<{sf.CDN}>; rel=preload, <{sf.CDN}.example>; rel=preconnect"
+        self.assertFalse(sf.preconnect(headers))
+        headers["Link"] = f'<https://example.com>; rel=preload, <{sf.CDN}>; rel="preconnect"'
+        self.assertTrue(sf.preconnect(headers))
+        headers["Cache-Control"] = "private, no-store"
+        headers["X-Robots-Tag"] = "noindex"
+        headers["CF-Cache-Status"] = "DYNAMIC"
+        headers["Content-Type"] = "text/html"
+        self.assertTrue(sf.page_policy(headers))
+        with patch.object(sf, "get") as get, self.assertRaises(ValueError):
+            sf.live({"launch/index.html": b"<body>app</body>"})
+        get.assert_not_called()
+        headers.replace_header("CF-Cache-Status", "HIT")
+        self.assertFalse(sf.page_policy(headers))
 
     def test_graph(self):
         image = b"picture"
