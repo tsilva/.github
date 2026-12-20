@@ -533,8 +533,8 @@ It requires a successful automatic CI run and the pinned origin caller digest.
 Subsequent releases require the CDN caller. Bind `SITE_ASSETS` only to the
 EmbeddingViz bucket and render its publisher with
 `node .github/actions/embeddingviz/worker.mjs REVIEWED_SHA`. The 32 MiB limit
-applies only to the hashed ONNX runtime. Stage the HTML with its exact manifest,
-check R2 and HTTPS, require the warm cache gate, then promote, invalidate only
+applies only to the hashed ONNX runtime. Verify the manifest and files over HTTPS before staging the HTML.
+Require the warm cache gate, then promote, invalidate only
 the application hostname and verify the replacement. The audit input is read-only.
 Reruns and superseded revisions fail closed. Keep the prior READY deployment
 available for rollback. The broker limits workflow operations, while the
@@ -582,6 +582,20 @@ cache checks. Keep each bucket's publisher pinned to the reviewed broker-next
 workflow revision before adopting the caller. Preserve the existing
 post-promotion purge and live checks. Stage-only runs must skip promotion.
 
+### Publish before staging
+
+For R2 releases, the nested build returns a sealed package without submitting
+it to Vercel. Staging can cause immediate requests for stylesheets and other
+dependencies. A request before publication can cache a 404 independently of
+the successful cross-origin verification request.
+
+Require successful publication and verification for the exact build manifest
+before calling the staging broker. Match any early handoff to the final build
+outputs first. The parent workflow passes the same package, previous deployment
+and manifest to the broker. Promote only the resulting deployment and digest.
+Keep the source-map and release checks, including the signed-out SSO probe on
+protected sites. Stage-only runs never promote.
+
 ### Custom public asset releases
 
 DemoLab, Riftburn, ScummWEB and Yomiru register both the main caller and
@@ -589,7 +603,7 @@ DemoLab, Riftburn, ScummWEB and Yomiru register both the main caller and
 over each UTF-8 workflow with the shared broker revision replaced by `PIN`.
 Do not change existing signed publisher or cache actions when updating these pins.
 
-DemoLab compares an independently generated gallery manifest with the staged
+DemoLab compares an independently generated gallery manifest with the sealed build
 manifest and the full CDN receipt. The other three builds hand off only
 public assets, sealed maps and prebuilt output. The broker checks the expected
 function inventory, including forbidden routes, and matches the public and

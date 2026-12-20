@@ -157,7 +157,11 @@ jobs:
           retention-days: 1
 
   stage:
-    needs: [prepare, build]
+    needs: [prepare, build, assets]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' && needs.build.result == 'success' &&
+      ((needs.prepare.outputs.profile == 'cdn' && needs.assets.result == 'success' && needs.build.outputs.manifest != '') ||
+       (needs.prepare.outputs.profile == 'origin' && needs.assets.result == 'skipped' && needs.build.outputs.manifest == ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     environment:
@@ -229,7 +233,7 @@ jobs:
       artifact_id: ${{ needs.build.outputs.maps }}
 
   assets:
-    needs: [prepare, build, stage]
+    needs: [prepare, build]
     if: needs.prepare.outputs.profile == 'cdn'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
