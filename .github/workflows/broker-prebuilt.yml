@@ -492,9 +492,13 @@ jobs:
           if-no-files-found: error
 
   stage:
-    # PaperClean's Next.js deployment may request assets as soon as it exists.
-    # Its Sentry broker stages the same sealed package after public verification.
-    if: github.repository_id != '1334242277'
+    # R2 callers submit this exact sealed archive from the parent workflow
+    # only after the publisher has verified the matching manifest.
+    if: >-
+      !inputs.next_r2 && !inputs.static-gallery &&
+      !contains(fromJSON('["1185444888","1238743750"]'), github.repository_id) &&
+      !contains(fromJSON('["1334242277","1428799442","1453828526","1399606887","1411588422","1420482088","1427252678","1325113680"]'), github.repository_id) &&
+      needs.deliver.outputs.manifest == '' && needs.deliver.outputs.public_artifact == ''
     needs: [settings, deliver]
     permissions:
       contents: read

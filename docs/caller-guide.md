@@ -898,6 +898,13 @@ promotion. Register the repository ID, exact caller digest and assets flag.
 Use broker-sentry for the protected projects in
 \`publish-r2-assets/unfinished/policy.mjs\` and broker-next for Reshoot.
 
+Use the existing Cloudflare version rule for files outside the default cache
+list. Bodybeat uses the bundle digest in `?v=` for its model, weights and
+WebAssembly files. Chatex uses the QR module's SHA-256 for its import.
+The manifest and client must request the same URLs. For these objects the
+public probe requires a Cloudflare HIT within four reads, including when
+using the hosted browser. Each read must pass content and header validation.
+
 Provision a separate public site-assets bucket with a custom domain and GET
 and HEAD CORS for that application origin. Bind only that bucket as SITE_ASSETS.
 Render the publisher with \`node .github/actions/publish-r2-assets/unfinished/worker.mjs REPOSITORY_NAME SHARED_COMMIT\`.

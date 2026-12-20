@@ -25,6 +25,8 @@ on:
         type: string
         default: "/*"
     outputs:
+      package:
+        value: ${{ jobs.build.outputs.package }}
       deployment:
         value: ${{ jobs.stage.outputs.deployment }}
       previous:
@@ -258,6 +260,9 @@ jobs:
           key: verified-vercel-cli-linux-x64-node24-${{ steps.policy.outputs.cli-key }}
 
   stage:
+    # ScummWEB's stage-only build checks the existing public files itself.
+    # Production callers must first match their independent publication receipt.
+    if: github.repository_id == '1194484994' && !inputs.promote
     needs: [settings, build]
     permissions:
       contents: read

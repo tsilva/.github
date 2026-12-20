@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
+import { needsEdgeHit } from "./unfinished/policy.mjs";
 import { PublicAssetChallenge, verifyPublicReleaseAsset } from "./assets.mjs";
 
 // A fixed-size pool avoids waiting for the slowest request in every group.
@@ -42,13 +43,36 @@ export async function findMissing(objects, check) {
   return missing;
 }
 
+// Retry only a validated cold read. Every response must pass the same
+// byte and header checks, even when subsequent requests change locations.
+export async function requireEdgeHits(checks,read) {
+  let pending=checks;
+  for(let attempt=0;attempt<4;attempt++) {
+    const headers=await read(pending);
+    pending=pending.filter(({asset})=>{
+      if(!needsEdgeHit(asset)) return false;
+      const reply=headers.get(asset.url);
+      assert(reply && !reply.has("set-cookie"),"Invalid public cache response for "+asset.url);
+      return reply.get("cf-cache-status")!=="HIT";
+    });
+    if(!pending.length) return;
+  }
+  assert.fail("Missing Cloudflare HIT for "+pending.map(x=>x.asset.url).join(", "));
+}
+
+function verifySingle(asset,send,options) {
+  const read=()=>verifyPublicReleaseAsset(asset,send,options);
+  if(!needsEdgeHit(asset)) return read();
+  return requireEdgeHits([{asset}],async()=>new Map([[asset.url,await read()]]));
+}
+
 export async function verifyDelivery(checks, request, independent, site) {
   const challenged = [];
   const variants = checks.flatMap(asset => asset.key.startsWith("site-assets/next/") ?
     [[asset, false], [asset, true]] : [[asset, false]]);
   await pool(variants, async ([asset, anonymous]) => {
     const range = asset.key.includes("/data/") || ["application/pdf","video/mp4"].includes(asset.contentType);
-    const verify = send => verifyPublicReleaseAsset(asset, send, {site, anonymous, range});
+    const verify = send => verifySingle(asset,send,{site,anonymous,range});
     try {
       try {
         await verify(request);
@@ -68,7 +92,7 @@ export async function verifyDelivery(checks, request, independent, site) {
   if (challenged.length) {
     if(independent.batch) await independent.batch(challenged);
     else await pool(challenged, ({asset,anonymous,range})=>
-      verifyPublicReleaseAsset(asset,independent,{site,anonymous,range}));
+      verifySingle(asset,independent,{site,anonymous,range}));
   }
   return challenged.length;
 }

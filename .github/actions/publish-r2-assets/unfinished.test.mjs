@@ -87,26 +87,74 @@ test("protected brokers publish only their own approved dependencies",async()=>{
   await assert.rejects(publisher("bodybeat","main"));
 });
 
-test("PaperClean verifies assets before staging the sealed package", async()=>{
+test("Each protected Sentry caller verifies assets before staging the sealed package", async()=>{
   const workflow=async name=>readFile(new URL("../../workflows/broker-"+name+".yml",import.meta.url),"utf8");
   const build=await workflow("prebuilt");
   assert.match(build,/package:\n +value: .*jobs\.deliver\.outputs\.package/);
   const original=build.split("\n  stage:\n")[1];
-  assert.match(original,/if: github\.repository_id != '1334242277'/);
+  const ids = JSON.stringify([...protectedSites.keys()].sort());
+  const list = job => JSON.stringify(JSON.parse(job.match(/contains\(fromJSON\('([^']*1334242277[^']*)'/)[1]).sort());
+  assert.equal(list(original),ids);
+  assert(original.includes("!contains(fromJSON('[\"1334242277") && original.includes("needs.deliver.outputs.manifest == ''"));
   const sentry=await workflow("sentry");
-  const [assets,after]=sentry.split("\n  assets:\n")[1].split("\n  paperclean-stage:\n");
+  const [assets,after]=sentry.split("\n  assets:\n")[1].split("\n  verified-stage:\n");
   assert(assets.includes("1334242277") && assets.includes("verify-public") &&
     assets.includes(".publicChecks == .assets") && assets.includes("r2-prebuilt/protected"));
   const [stage,promote]=after.split("\n  promote:\n");
-  assert(stage.includes("needs: [stage, assets]") && stage.includes("github.repository_id == '1334242277'") &&
+  assert(stage.includes("needs: [stage, assets]") && list(stage)===ids &&
     stage.includes("needs.assets.outputs.receipt != ''") && stage.includes("operation: stage"));
   for(const key of ["package","previous","manifest"])
     assert(stage.includes("needs.stage.outputs."+key));
-  assert(promote.includes("needs.paperclean-stage.result == 'success'") &&
-    promote.includes("github.repository_id != '1334242277' && needs.paperclean-stage.result == 'skipped'") &&
+  assert(promote.includes("needs.verified-stage.result == 'success'") &&
+    promote.includes("&& needs.verified-stage.result == 'skipped'") &&
     promote.includes("needs.assets.result == 'success'") && promote.includes("needs.upload.result == 'success'"));
   for(const key of ["deployment","digest"]) {
-    assert(promote.includes("needs.paperclean-stage.outputs."+key+" != ''"));
-    assert(promote.includes("needs.paperclean-stage.outputs."+key+" || needs.stage.outputs."));
+    assert(promote.includes("needs.verified-stage.outputs."+key+" != ''"));
+    assert(promote.includes("needs.verified-stage.outputs."+key+" || needs.stage.outputs."));
+  }
+});
+
+test("the signed-out probe depends on successful promotion, including after optional skips", async()=>{
+  const workflow=await readFile(new URL("../../workflows/broker-sentry.yml",import.meta.url),"utf8");
+  const check=workflow.split("\n  protection:\n")[1];
+  assert.match(check,/^    needs: promote\n/);
+  const allowlist=check.match(/if: >-\s+!cancelled\(\) && inputs\.promote && needs\.promote\.result == 'success' &&\s+contains\(fromJSON\('([^']+)'\), github\.repository_id\)\n/);
+  assert(allowlist);
+  assert.deepEqual(JSON.parse(allowlist[1]).sort(),[...protectedSites.keys()].sort());
+  assert(check.includes("uses: $/.github/actions/r2-prebuilt/protected"));
+  assert(!check.includes("continue-on-error"));
+});
+
+test("version model URLs with the immutable graph and QR imports with the file digest", async t=>{
+  const {bundleURL}=await import("./unfinished/policy.mjs");
+  const project=protectedSites.get("1428799442");
+  const id="c".repeat(64),sha256="b".repeat(64);
+  for(const name of ["hands/vision_wasm_internal.wasm","hands/vision_wasm_nosimd_internal.wasm",
+    "hands/hand_landmarker.task","movenet/model.json","movenet/group1-shard1of2.bin","movenet/group1-shard2of2.bin"]) {
+    const key="site-assets/bundle/"+id+"/models/"+name;
+    const url=bundleURL(project,key,sha256);
+    assert.equal(url,project.cdn+"/"+key+"?v="+id);
+    const item={url,key,sha256,size:10,cacheControl:"",contentType:bundleType(project.repository,key)};
+    validateAddress(item,project);
+    for(const bad of [url.split("?")[0],url+"&v="+id,url.replace("?v="+id,"?v="+sha256)])
+      assert.throws(()=>validateAddress({...item,url:bad},project));
+  }
+  const qr=protectedSites.get("1399606887");
+  const root=await mkdtemp(join(await realpath(tmpdir()),"module-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await writeFile(join(root,"qr.mjs"),"export default 1");
+  await writeFile(join(root,"style.css"),"html{}");
+  await writeFile(join(root,"index.html"),'<head><link href="/style.css"><script src="/app.js"></script></head>');
+  for(const suffix of ["","?v="+sha256]) {
+    await writeFile(join(root,"app.js"),"import qrcode from './qr.mjs"+suffix+"';");
+    await assert.rejects(collect(root,join(root,"bad"),qr),/Incorrect QR import/);
+  }
+  const version=sha256Of("export default 1");
+  await writeFile(join(root,"app.js"),"import qrcode from './qr.mjs?v="+version+"';");
+  const entries=await collect(root,join(root,"out"),qr);
+  validateBundle(entries,qr);
+  for(const item of entries) {
+    validateAddress(item,qr);
+    assert.equal(item.url,qr.cdn+"/"+item.key+(item.key.endsWith(".mjs") ? "?v="+version : ""));
   }
 });

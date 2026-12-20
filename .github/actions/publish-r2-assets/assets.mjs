@@ -139,6 +139,7 @@ export async function verifyPublicReleaseAsset(asset, request, { site, range, an
       await reply.body?.cancel().catch(() => {});
     }
   }
+  return response.headers;
 }
 
 export function viteType(key) {

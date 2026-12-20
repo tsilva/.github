@@ -148,7 +148,7 @@ jobs:
   receipts:
     needs: [stage, handoff, upload, assets]
     if: >-
-      !cancelled() && inputs.promote && needs.stage.result == 'success' &&
+      !cancelled() && needs.stage.result == 'success' &&
       needs.handoff.result == 'success' && needs.upload.result == 'success' &&
       needs.assets.result == 'success'
     runs-on: ubuntu-24.04
@@ -161,11 +161,11 @@ jobs:
       contents: read
     steps:
       - name: Require this attempt's registered cache preflight
-        if: inputs.cache-contract
+        if: inputs.promote && inputs.cache-contract
         uses: $/.github/actions/release-audit
         with:
           mode: cache-gate
-      - name: Match the early handoff with the verified staged deployment
+      - name: Match the early handoff with the sealed build
         env:
           MAPS: ${{ needs.handoff.outputs.maps }}
           STAGED_MAPS: ${{ needs.stage.outputs.sentry_artifact }}
@@ -185,11 +185,27 @@ jobs:
           DIGEST: ${{ needs.stage.outputs.manifest }}
         run: |
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
-          jq -e --arg digest "$DIGEST" '.manifestSha256 == $digest and .mode == "full" and
-            .assets >= 3 and .publicChecks == .assets and .fetched + .carried == .assets and .fetched >= .uploaded and .uploaded + .reused == .assets' <<< "$RECEIPT"
+          jq -es --arg digest "$DIGEST" 'length == 1 and (.[0] | .manifestSha256 == $digest and .mode == "full" and
+            .assets >= 3 and .publicChecks == .assets and .fetched + .carried == .assets and .fetched >= .uploaded and .uploaded + .reused == .assets)' <<< "$RECEIPT"
+
+  verified-stage:
+    needs: [stage, receipts]
+    if: >-
+      needs.stage.outputs.package != '' && needs.stage.outputs.manifest != ''
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/vercel-fleet.yml
+    with:
+      operation: stage
+      package: ${{ needs.stage.outputs.package }}
+      previous: ${{ needs.stage.outputs.previous }}
+      manifest: ${{ needs.stage.outputs.manifest }}
 
   promotion:
-    needs: [receipts, stage]
+    needs: [receipts, stage, verified-stage]
+    if: inputs.promote
     permissions:
       contents: read
       actions: read
@@ -197,8 +213,8 @@ jobs:
     uses: ./.github/workflows/vercel-fleet.yml
     with:
       operation: promote
-      deployment: ${{ needs.stage.outputs.staged_deployment }}
-      digest: ${{ needs.stage.outputs.digest }}
+      deployment: ${{ needs.verified-stage.outputs.deployment }}
+      digest: ${{ needs.verified-stage.outputs.digest }}
       previous: ${{ needs.stage.outputs.previous }}
       manifest: ${{ needs.stage.outputs.manifest }}
 
