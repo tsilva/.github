@@ -657,3 +657,22 @@ bypass, error no-store and anonymous HTML expressions in that order. Require
 the complete policy for new sites. A successful promotion must precede
 hostname invalidation and release verification. Roll back by releasing a
 tested revert through the same gates.
+
+### SiteFactory previews
+
+The owner dispatches the registered caller on current main after push CI.
+Pass the same-run static input artifact ID as `package` to the pinned
+`sitefactory.yml`. Review the entire public input inventory before changing
+its SHA-256. The builder rejects unregistered bytes and paths, rewrites the
+asset graph, and keeps previously referenced script and stylesheet bytes
+reachable. Generate the create-only publisher with
+`node .github/actions/publish-r2-assets/sitefactory-worker.mjs REVIEWED_SHA`
+and bind only the dedicated public preview bucket as `SITE_ASSETS`.
+
+The broker takes only verified HTML from the publication job. It compares
+the exact receipt before requesting deployment access. Both prebuilt
+Previews must be READY before switching any alias. Keep both prior IDs for
+recovery. Reassign only the three registered aliases to their respective
+previous deployments on rollback and verify the proposal and launch separately.
+Keep preview HTML private, no-store and noindex. No Production promotion,
+host-wide purge, private portal upload or payment integration runs here.

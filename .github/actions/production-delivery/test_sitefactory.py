@@ -1,0 +1,97 @@
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import sitefactory as sf
+
+
+class SiteFactory(unittest.TestCase):
+    def setUp(self):
+        env = patch.dict(os.environ, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="1", GITHUB_SHA="a"*40)
+        env.start()
+        self.addCleanup(env.stop)
+        self.old = {h: "dpl_before" + k for h, k in sf.HOSTS.items()}
+        self.new = {"proposal": "dpl_offer", "launch": "dpl_demo"}
+
+    def test_graph(self):
+        image = b"picture"
+        name = sf.digest(image) + ".webp"
+        css = f"url('/assets/{name}')".encode()
+        sheet = sf.digest(css) + ".css"
+        document = '"revision":"' + "a"*64 + '" /assets/' + sheet
+        pages = {"launch/index.html": document, "proposal/checkout.html": document}
+        with patch.object(sf, "inputs", return_value=(pages, {name:image, sheet:css})):
+            html, items, manifest = sf.build(None)
+        self.assertIn(b"gha-123-1", html["launch/index.html"])
+        self.assertNotIn(b"/assets/", html["proposal/checkout.html"])
+        self.assertIn(sf.CDN.encode(), html["launch/index.html"])
+        self.assertEqual(sf.digest(items[-1][1]), manifest)
+        self.assertEqual(len(items), 4)
+        self.assertTrue(any(sf.CDN.encode() in data for row, data in items if row["contentType"] == "text/css"))
+        for row, data in items:
+            self.assertEqual(sf.digest(data), row["sha256"])
+            self.assertTrue(row["url"].endswith("?v=" + row["sha256"]))
+
+    def test_private_or_changed_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "launch").mkdir()
+            (root / "launch/index.html").write_text("wrong")
+            with self.assertRaises(ValueError):
+                sf.inputs(root)
+            (root / "portal.js").write_text("private")
+            with self.assertRaises(ValueError):
+                sf.inputs(root)
+
+    def test_cdn_failure_never_seals(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sf, "identity"), \
+                patch.object(sf, "build", return_value=({}, [1], "b"*64)), patch.object(sf,"upload"), \
+                patch.object(sf, "verify_asset", side_effect=ValueError), patch.object(sf, "seal") as seal:
+            with self.assertRaises(ValueError):
+                sf.publish(None, Path(tmp))
+            seal.assert_not_called()
+
+    def test_missing_or_changed_receipt_blocks_stage(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sf, "identity", return_value=("sha", "pin")), \
+                patch.object(sf.fleet, "login") as login, patch.object(sf, "stage") as stage:
+            root = Path(tmp)
+            (root / "launch").mkdir()
+            (root / "launch/index.html").write_bytes(b"preview")
+            for receipt in ("", "b"*64, sf.seal({"launch/index.html": b"preview"}, "c"*64)):
+                with patch.dict(os.environ, VERIFIED_RECEIPT=receipt, PUBLIC_MANIFEST="d"*64):
+                    with self.assertRaises((ValueError, sf.api.DeliveryError)):
+                        sf.deploy(root)
+            login.assert_not_called()
+            stage.assert_not_called()
+
+    def test_rollback_on_stale_page(self):
+        serving = self.old.copy()
+        with patch.object(sf, "current", side_effect=serving.copy), \
+                patch.object(sf, "assign", side_effect=serving.__setitem__), \
+                patch.object(sf, "live", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                sf.switch(self.old, self.new, {})
+        self.assertEqual(serving, self.old)
+
+    def test_domains_and_no_store(self):
+        serving = self.old.copy()
+        with patch.object(sf, "current", side_effect=serving.copy), \
+                patch.object(sf, "assign", side_effect=serving.__setitem__), patch.object(sf, "live"):
+            sf.switch(self.old, self.new, {})
+        for h, kind in sf.HOSTS.items():
+            self.assertEqual(serving[h], self.new[kind])
+            rules = sf.routes(kind)["routes"]
+            self.assertEqual(rules[-3]["headers"]["Cache-Control"], "private, no-store")
+            self.assertIn("noindex", rules[-3]["headers"]["X-Robots-Tag"])
+            self.assertEqual(rules[-1]["status"], 404)
+        self.assertIn("sandbox", sf.routes("proposal")["routes"][3]["headers"]["Content-Security-Policy"])
+        self.assertNotIn("checkout", str(sf.routes("launch")))
+
+    def test_workflow_gate(self):
+        workflow = (Path(__file__).parents[2] / "workflows/sitefactory.yml").read_text()
+        self.assertIn("previews:\n    needs: publish", workflow)
+        self.assertIn("VERIFIED_RECEIPT: ${{ needs.publish.outputs.receipt }}", workflow)
+        self.assertIn("PUBLIC_MANIFEST: ${{ needs.publish.outputs.manifest }}", workflow)
+        self.assertNotIn("--prod", workflow)
