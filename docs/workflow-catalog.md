@@ -12,6 +12,7 @@
 | `secret-scanning.yml` | Scan added commits or checked-out files for committed secrets |
 | `agentscumm-ci.yml` | Run owner-reviewed AgentSCUMM integration checks against the pinned private ScummBench gateway |
 | `release.yml` | Compose testing with a GitHub release |
+| `python-release-build.yml` | Check the version tag and prepare verified Python distributions for caller-owned publishing |
 | `create-release.yml` | Create a GitHub release without publishing a Python package |
 | `sync-description.yml` | Validate the marked README tagline and sync the repository description |
 | `production-ci-check.yml` | Verify completed CI for the exact Production commit and run the caller's delivery boundary tests |

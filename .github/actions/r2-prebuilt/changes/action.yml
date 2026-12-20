@@ -1,6 +1,9 @@
 name: Classify a Production release
 description: Compare with the last confirmed promotion and verify snapshot evidence for this CI attempt.
 inputs:
+  docs-only:
+    description: Only skip documentation changes. Leave snapshot checks and transfer policy to the caller.
+    default: "false"
   extra-test-pattern:
     description: Optional additional anchored test-only paths (jq regex)
     default: ""
@@ -31,6 +34,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         CI_RUN: ${{ github.event.workflow_run.id }}
         CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        DOCS_ONLY: ${{ inputs.docs-only }}
         EXTRA_TEST_PATTERN: ${{ inputs.extra-test-pattern }}
         FULL_CHECK_PATTERN: ${{ inputs.full-check-pattern }}
       run: bash "$GITHUB_ACTION_PATH/classify.sh"

@@ -36,10 +36,10 @@ class DeliveryTests(unittest.TestCase):
             login.assert_not_called()
 
     def test_caller_content_and_pin(self):
-        with patch.object(ev, "DIGEST", hashlib.sha256(b"use@PIN"*3).hexdigest()):
-            caller = (b"use@" + self.sha.encode()) * 3
+        with patch.object(ev, "DIGEST", hashlib.sha256(b"use@PIN"*4).hexdigest()):
+            caller = (b"use@" + self.sha.encode()) * 4
             ev.validate_caller(caller, self.sha)
-            for changed in (caller + b" ", caller + caller, b"use@other"):
+            for changed in (caller + b" ", caller[:-44], caller + caller, b"use@other"):
                 with self.assertRaises(ValueError):
                     ev.validate_caller(changed, self.sha)
 

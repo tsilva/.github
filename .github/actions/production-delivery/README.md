@@ -510,7 +510,7 @@ if verification fails. Fallback artifact retention is one day.
 
 Pin `embeddingviz-delivery.yml` to a reviewed commit in the registered
 `production-delivery.yml` caller. It takes no inputs or secrets. The caller
-digest replaces the three matching cache, delivery and purge pins with `PIN`. Review caller changes together with
+digest replaces the four matching classification, cache, delivery and purge pins with `PIN`. Review caller changes together with
 the digest. Authorize the exact job workflow revision in Infisical and give
 the GitHub OIDC reader Viewer access to the isolated EmbeddingViz deployment
 project. Its only binding is `VERCEL_TOKEN` at the Production root. Rotate the
