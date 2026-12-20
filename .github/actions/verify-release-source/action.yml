@@ -1,0 +1,18 @@
+name: Verify release source
+description: Check the release checkout and require manual validation to use the designated branch's history.
+inputs:
+  dispatch-branch:
+    description: Branch allowed to run manual validation, either main or turbo.
+    required: true
+  dispatch-sha:
+    description: Full commit requested by the manual workflow. Tag pushes use the event SHA.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        DISPATCH_BRANCH: ${{ inputs.dispatch-branch }}
+        DISPATCH_SHA: ${{ inputs.dispatch-sha }}
+      run: bash "$GITHUB_ACTION_PATH/verify.sh"
