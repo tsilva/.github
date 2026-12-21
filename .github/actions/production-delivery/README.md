@@ -689,10 +689,11 @@ host-wide purge, private portal upload or payment integration runs here.
 
 ### ScummBench release observer
 
-On a confirmed Cloudflare challenge the browser navigates directly to the
-affected public URL in a fresh context. It checks the original response with
-caching and page scripts disabled. Redirect targets and subresources are
-blocked. Only the feed request carries the canonical site origin for CORS.
+On a confirmed Cloudflare challenge the shared Lighthouse runtime navigates
+to the affected URL in a fresh context. The verifier pauses the original
+response before rendering, checks for a single anonymous network response
+and reads the body directly. Scripts, redirect targets and subresources
+never load. The feed check also verifies the outgoing CORS origin.
 
 If both the direct and browser checks receive a Cloudflare challenge,
 the ScummBench job requests an independent observation. Deploy the output

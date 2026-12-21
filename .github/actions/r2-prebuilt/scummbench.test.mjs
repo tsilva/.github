@@ -44,7 +44,7 @@ test("only confirmed challenges permit an independent, uncached browser observat
   const challenge = () => new Response(null, {status:403, headers:{"cf-mitigated":"challenge", "cf-ray":"test"}});
   let opened = 0, closed = 0, contexts = 0;
   const visited = [];
-  function observer(read, {cached = false, serviceWorker = false} = {}) {
+  function observer(read, {starts = 2, wire = true, duplicate, credentials, missingOrigin} = {}) {
     return async () => {
       opened++;
       return {
@@ -53,37 +53,55 @@ test("only confirmed challenges permit an independent, uncached browser observat
           close:async () => { contexts++; },
           newPage:async () => ({
             setCacheEnabled:async enabled => assert.equal(enabled, false),
-            setJavaScriptEnabled:async enabled => assert.equal(enabled, false),
-            setRequestInterception:async enabled => assert.equal(enabled, true),
+            setBypassServiceWorker:async enabled => assert.equal(enabled, true),
             setExtraHTTPHeaders:async function(headers) { this.headers = headers; },
-            mainFrame() { return this; },
+            createCDPSession:async function() { return this; },
             on(event, handler) { this[event] = handler; },
-            async goto(url, {waitUntil, timeout}) {
-              assert.equal(waitUntil, "domcontentloaded");
-              assert.equal(timeout, 15000);
-              assert.deepEqual(this.headers, url === feed ? {Origin:site} : undefined);
-              let allowed = 0, blocked = 0;
-              const request = {method:() => "GET", url:() => url, redirectChain:() => [],
-                frame:() => this, isNavigationRequest:() => true,
-                continue:() => { allowed++; }, abort:() => { blocked++; }};
-              this.request({...request, isNavigationRequest:() => false});
-              this.request({...request, frame:() => null});
-              this.request({...request, url:() => site + "/other"});
-              assert.equal(allowed, 0);
-              this.request(request);
-              this.request({...request, url:() => site + "/app.js"});
-              this.request({...request, redirectChain:() => [request]});
-              assert.equal(allowed, 1);
-              assert.equal(blocked, 5);
-              visited.push(url);
-              const result = await read(url, {redirect:"manual", credentials:"omit"});
-              this.response({request:() => request, url:() => url, statusText:() => "",
-                fromCache:() => cached, fromServiceWorker:() => serviceWorker,
-                status:() => result.status, headers:() => result.headers, text:() => result.text()});
-              if (result.status >= 300 && result.status < 400) throw Error("Redirect blocked");
+            allowed:[], blocked:[],
+            async send(method, options) {
+              switch (method) {
+                case "Page.getFrameTree": return {frameTree:{frame:{id:"main"}}};
+                case "Network.enable": return;
+                case "Fetch.enable":
+                  assert.deepEqual(options.patterns, [{urlPattern:"*", requestStage:"Request"}]);
+                  return;
+                case "Fetch.continueRequest":
+                  assert.equal(options.interceptResponse, true);
+                  this.allowed.push(options.requestId);
+                  return;
+                case "Fetch.failRequest": this.blocked.push(options.requestId); return;
+                case "Fetch.getResponseBody":
+                  assert.equal(this.result.status, 200);
+                  assert.equal(options.requestId, "reply");
+                  return {body:Buffer.from(await this.result.text()).toString("base64"), base64Encoded:true};
+                default: assert.fail(method);
+              }
             },
           }),
         })},
+        async navigate(page, url) {
+          assert.deepEqual(page.headers, url === feed ? {Origin:site} : undefined);
+          const event = {resourceType:"Document", frameId:"main", request:{url, method:"GET"}, networkId:"n"};
+          const pause = change => page["Fetch.requestPaused"]({...event, ...change});
+          pause({requestId:"script", resourceType:"Script"});
+          pause({requestId:"frame", frameId:"child"});
+          pause({requestId:"wrong", request:{url:site + "/other", method:"GET"}});
+          pause({requestId:"redirect", redirectedRequestId:"other"});
+          assert.deepEqual(page.blocked, ["script", "frame", "wrong", "redirect"]);
+          for (let i = 0; i < starts; i++) pause({requestId:i});
+          assert.deepEqual(page.allowed, starts === 1 ? [0] : [0, 1]);
+          visited.push(url);
+          const result = page.result = await read(url, {redirect:"manual", credentials:"omit"});
+          if (wire) {
+            const headers = {...(!missingOrigin && page.headers), ...credentials};
+            page["Network.requestWillBeSentExtraInfo"]({requestId:"n", headers});
+            if (duplicate) page["Network.responseReceivedExtraInfo"]({statusCode:307});
+            page["Network.responseReceivedExtraInfo"]({statusCode:result.status});
+          }
+          pause({requestId:"reply", responseStatusCode:result.status,
+            responseHeaders:Array.from(result.headers, ([name,value]) => ({name,value}))});
+          return new Promise(() => {}); // Navigation stays paused until context teardown.
+        },
       };
     };
   }
@@ -103,11 +121,22 @@ test("only confirmed challenges permit an independent, uncached browser observat
   for (const read of [challenge, fixture({commit:"b".repeat(40)}), fixture({login:true}), fixture({leak:"/actions"})]) {
     await assert.rejects(verify("after", sha, challenge, observer(read)));
   }
-  await assert.rejects(verify("after", sha, challenge, observer(fixture(), {cached:true})));
-  await assert.rejects(verify("after", sha, challenge, observer(fixture(), {serviceWorker:true})));
+  await verify("after", sha, challenge, observer(fixture(), {starts:1}));
+  for (const options of [{starts:3}, {wire:false}, {duplicate:true}, {missingOrigin:true},
+    {credentials:{Cookie:"private"}}, {credentials:{Authorization:"private"}}]) {
+    await assert.rejects(verify("after", sha, challenge, observer(fixture(), options)));
+  }
   await assert.rejects(verify("after", sha, challenge, observer(fixture({cors:"*"}))));
   assert.equal(closed, opened);
 });
+
+// Exercise the real network and the locked browser in read-only PR checks.
+// Only the initial challenge signal is synthetic.
+test("hosted browser verifies the public ScummBench routes",
+  {skip:process.env.SCUMMBENCH_PUBLIC_PROBES !== "true", timeout:150000}, async () => {
+    await verify("before", sha, () => new Response(null,
+      {status:403, headers:{"cf-mitigated":"challenge", "cf-ray":"test"}}));
+  });
 
 import {confirm, endpoint} from "./protected/independent.mjs";
 import {render} from "./protected/render-observer.mjs";
