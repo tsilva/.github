@@ -597,6 +597,14 @@ and manifest to the broker. Promote only the resulting deployment and digest.
 Keep the source-map and release checks, including the signed-out SSO probe on
 protected sites. Stage-only runs never promote.
 
+ScummBench keeps this asset pipeline and its restricted file list. Only the
+canonical site serves anonymous results. Check its published feed, fallback
+and unavailable local routes before staging and after promotion. After
+promotion, require the exact commit. The staging broker checks that the
+generated Vercel URL redirects signed-out visitors to uncached SSO before
+promotion. Keep both the Infisical broker and site asset publisher pinned
+to reviewed revisions.
+
 ### Custom public asset releases
 
 DemoLab, Riftburn, ScummWEB and Yomiru register both the main caller and
