@@ -224,13 +224,16 @@ jobs:
 Private repositories can call `locked-dependency-review.yml` when the GitHub
 Dependency Review API is unavailable. Use the same `contents: read` permission
 and pin the workflow to a reviewed commit SHA. It verifies the OSV-Scanner
-binary and scans the tracked pnpm, npm, uv, Yarn, and Bun lockfiles in the
-commit GitHub would test. Any reported vulnerability or scan error fails the job.
+binary and scans tracked pnpm, npm, uv, Yarn, Bun and Cargo lockfiles and
+Go module manifests (`go.mod`) in the commit GitHub would test. Any reported
+vulnerability or scan error fails the job.
 
-A dependency-free root pnpm project can opt in with
-`allow-empty-pnpm-lockfile: true`. The workflow accepts an empty graph only
-when the sole supported lockfile and sole tracked package manifest both
-confirm the project declares no dependencies. Other graphs go to the scanner.
+A dependency-free root project can opt in with `allow-empty-pnpm-lockfile: true`
+for pnpm or `allow-empty-npm-lockfile: true` for npm. The npm exception requires
+a version 3 lock with only the root package and matching name and version.
+The workflow accepts an empty graph only when the sole supported lockfile and
+sole tracked package manifest both confirm the project declares no dependencies.
+Other graphs go to the scanner.
 
 Call `secret-scanning.yml@main` from a workflow in the repository you want to
 scan. Set `on: [push, pull_request]` on the caller to scan branch pushes and pull

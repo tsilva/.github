@@ -11,6 +11,10 @@ on:
         description: Accept a verified dependency-free root pnpm project
         type: boolean
         default: false
+      allow-empty-npm-lockfile:
+        description: Accept a verified dependency-free root npm project
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,9 +22,10 @@ permissions:
 jobs:
   review:
     name: Review dependency changes
-    # Empty pnpm graphs require Ruby. Keep those and long reviews on the full image.
+    # Empty npm and pnpm graphs require Ruby. Keep those and long reviews on the full image.
     runs-on: >-
       ${{ github.run_attempt == 1 && !inputs.allow-empty-pnpm-lockfile &&
+          !inputs.allow-empty-npm-lockfile &&
           inputs.timeout-minutes > 0 && inputs.timeout-minutes <= 15 &&
           github.event.repository.size > 0 && github.event.repository.size <= 102400 &&
           (github.event_name == 'push' || (github.event_name == 'pull_request' &&
@@ -33,10 +38,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Scan tracked lockfiles for known vulnerabilities
+      - name: Scan tracked lockfiles and Go modules for known vulnerabilities
         shell: bash
         env:
           ALLOW_EMPTY_PNPM_LOCKFILE: ${{ inputs.allow-empty-pnpm-lockfile }}
+          ALLOW_EMPTY_NPM_LOCKFILE: ${{ inputs.allow-empty-npm-lockfile }}
         run: |
           set -euo pipefail
           scanner="$RUNNER_TEMP/osv-scanner"
@@ -48,10 +54,12 @@ jobs:
 
           git ls-files -z -- ':(glob)**/pnpm-lock.yaml' ':(glob)**/uv.lock' \
             ':(glob)**/package-lock.json' ':(glob)**/yarn.lock' ':(glob)**/bun.lock' \
+            ':(glob)**/Cargo.lock' ':(glob)**/go.mod' \
             > "$RUNNER_TEMP/dependency-review-lockfiles"
-          mapfile -d '' -t lockfiles < "$RUNNER_TEMP/dependency-review-lockfiles"
+          lockfiles=()
+          while IFS= read -r -d '' path; do lockfiles+=("$path"); done < "$RUNNER_TEMP/dependency-review-lockfiles"
           if ((${#lockfiles[@]} == 0)); then
-            echo '::error::No supported tracked lockfiles were found.'
+            echo '::error::No supported tracked lockfiles or Go modules were found.'
             exit 1
           fi
           args=()
@@ -62,24 +70,36 @@ jobs:
             fi
             args+=("--lockfile=$lockfile")
           done
-          if [[ "$ALLOW_EMPTY_PNPM_LOCKFILE" == "true" && ${#lockfiles[@]} == 1 && "${lockfiles[0]}" == "pnpm-lock.yaml" ]]; then
+          if [[ ${#lockfiles[@]} == 1 ]] && {
+            [[ "$ALLOW_EMPTY_PNPM_LOCKFILE" == "true" && "${lockfiles[0]}" == "pnpm-lock.yaml" ]] ||
+            [[ "$ALLOW_EMPTY_NPM_LOCKFILE" == "true" && "${lockfiles[0]}" == "package-lock.json" ]]
+          }; then
             git ls-files -z -- ':(glob)**/package.json' > "$RUNNER_TEMP/dependency-review-manifests"
-            mapfile -d '' -t manifests < "$RUNNER_TEMP/dependency-review-manifests"
+            manifests=()
+            while IFS= read -r -d '' path; do manifests+=("$path"); done < "$RUNNER_TEMP/dependency-review-manifests"
             if [[ ${#manifests[@]} == 1 && "${manifests[0]}" == "package.json" && -f package.json && ! -L package.json ]] &&
-               ruby -rjson -ryaml <<'RUBY'
+               ruby -rjson -ryaml - "${lockfiles[0]}" <<'RUBY'
           manifest = JSON.parse(File.read('package.json'))
-          lock = YAML.safe_load(File.read('pnpm-lock.yaml'), aliases: false)
           maps = %w[dependencies devDependencies peerDependencies optionalDependencies]
           lists = %w[bundledDependencies bundleDependencies workspaces]
           empty_manifest = maps.all? { |key| manifest.fetch(key, {}) == {} } &&
             lists.all? { |key| manifest.fetch(key, []) == [] }
-          empty_lock = lock.fetch('lockfileVersion') == '9.0' &&
-            lock.fetch('importers') == { '.' => {} } &&
-            lock.fetch('packages', {}) == {} && lock.fetch('snapshots', {}) == {}
+          if ARGV.first == 'package-lock.json'
+            lock = JSON.parse(File.read(ARGV.first))
+            root = manifest.slice('name', 'version')
+            empty_lock = root.key?('name') && lock == root.merge(
+              'lockfileVersion' => 3, 'requires' => true, 'packages' => { '' => root }
+            )
+          else
+            lock = YAML.safe_load(File.read(ARGV.first), aliases: false)
+            empty_lock = lock.fetch('lockfileVersion') == '9.0' &&
+              lock.fetch('importers') == { '.' => {} } &&
+              lock.fetch('packages', {}) == {} && lock.fetch('snapshots', {}) == {}
+          end
           exit(empty_manifest && empty_lock ? 0 : 1)
           RUBY
             then
-              echo 'Verified a dependency-free pnpm lockfile and package manifest.'
+              echo 'Verified a dependency-free lockfile and package manifest.'
               exit 0
             fi
           fi

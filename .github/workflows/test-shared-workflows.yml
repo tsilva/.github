@@ -21,6 +21,9 @@ jobs:
       - name: Test secret scanning scope and report redaction
         run: python3 .github/scripts/test_secret_scanning.py
 
+      - name: Test locked dependency review
+        run: python3 .github/scripts/test_locked_dependency_review.py
+
       - name: Test release checkout and dispatch validation
         run: bash .github/actions/verify-release-source/test_verify.sh
 
