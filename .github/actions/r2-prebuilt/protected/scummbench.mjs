@@ -1,3 +1,4 @@
+import {start} from "../../publish-r2-assets/observer.mjs";
 import assert from "node:assert/strict";
 import {pathToFileURL} from "node:url";
 
@@ -40,12 +41,65 @@ export function projection(data) {
   assert(count > 0 && data.diagnostics.plotted + data.diagnostics.counts_only === count, "Missing published records");
 }
 
-export async function verify(phase, sha, request = fetch) {
+// Use the shared isolated observer only for a confirmed edge challenge. The
+// fixed fixture never loads remote scripts or follows a redirect, even for
+// the feed. Keep the actual response headers for the same checks as fetch.
+async function observe({browser, navigate}, url) {
+  const context = await browser.createBrowserContext();
+  try {
+    const page = await context.newPage();
+    const fixture = site + "/__release_check__";
+    let reply, requested = false;
+    await page.setCacheEnabled(false);
+    await page.setRequestInterception(true);
+    page.on("request", r => {
+      if (r.method() === "GET" && !r.redirectChain().length) {
+        if (r.url() === fixture) return void r.respond({status:200, contentType:"text/html",
+          body:"<html><title>Results verification</title><body>Release check</body></html>"});
+        if (r.url() === url && !requested) {
+          requested = true;
+          return void r.continue();
+        }
+      }
+      void r.abort();
+    });
+    page.on("response", r => {
+      if (r.url() === url && r.statusText() !== "Internal Redirect") reply = r;
+    });
+    await navigate(page, fixture);
+    assert.equal(page.url(), fixture);
+    const body = await page.evaluate(async target => {
+      const result = await fetch(target, {redirect:"manual", credentials:"omit",
+        signal:AbortSignal.timeout(15000)});
+      return result.status === 200 ? result.text() : null;
+    }, url);
+    assert(reply && !reply.fromCache() && !reply.fromServiceWorker(), "Missing browser response");
+    return new Response(body, {status:reply.status(), headers:reply.headers()});
+  } finally { await context.close(); }
+}
+
+export async function verify(phase, sha, request = fetch, open = start) {
+  let runtime;
+  try {
+    await check(phase, sha, request, async url => {
+      runtime ??= await open();
+      return observe(runtime, url);
+    });
+  } finally { await runtime?.close(); }
+}
+
+async function check(phase, sha, request, independent) {
   assert(["before", "after"].includes(phase));
   assert.match(sha, /^[a-f0-9]{40}$/);
   async function get(url, status) {
-    const response = await request(url, {redirect:"manual", credentials:"omit",
+    let response = await request(url, {redirect:"manual", credentials:"omit",
       headers:{Origin:site}, signal:AbortSignal.timeout(15000)});
+    if (response.status === 403 && response.headers.get("cf-mitigated") === "challenge" &&
+        response.headers.has("cf-ray")) {
+      console.log("Checking challenged URL in the isolated browser:", url);
+      await response.body?.cancel();
+      response = await independent(url);
+    }
     assert.equal(response.status, status, "Unexpected response for " + url);
     assert(!response.headers.has("cf-mitigated"));
     return response;
