@@ -132,7 +132,13 @@ jobs:
           [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
           jq -es --arg manifest "$EXPECTED" 'length == 1 and (.[0] | .manifestSha256 == $manifest and .mode == "full" and
             .assets > 0 and .publicChecks == .assets and .uploaded + .reused == .assets)' <<< "$RECEIPT"
+      - name: Verify public ScummBench results before staging
+        if: github.repository_id == '1453828526'
+        uses: $/.github/actions/r2-prebuilt/protected
+        env:
+          SCUMMBENCH_PHASE: before
       - name: Verify the existing authentication boundary
+        if: github.repository_id != '1453828526'
         uses: $/.github/actions/r2-prebuilt/protected
         env:
           PROTECTED_PATHS: '{}'
@@ -187,7 +193,13 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Verify public ScummBench results after promotion
+        if: github.repository_id == '1453828526'
+        uses: $/.github/actions/r2-prebuilt/protected
+        env:
+          SCUMMBENCH_PHASE: after
       - name: Verify uncached Vercel Authentication after promotion
+        if: github.repository_id != '1453828526'
         uses: $/.github/actions/r2-prebuilt/protected
         env:
           PROTECTED_PATHS: '{}'

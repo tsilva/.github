@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+from http.client import HTTPSConnection
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -13,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from urllib.parse import parse_qs, urlsplit
 
 import production_delivery as api
 import sentry_promote
@@ -375,6 +377,22 @@ def stage(cfg, policy, root, sha, digest):
     return api.deployment_id(response["deployment"]["id"])
 
 
+def check_scummbench_preview(host):
+    """Probe only the exact Vercel deployment, anonymously and without following redirects."""
+    require(re.fullmatch(r"scummbench-[a-z0-9-]+-tsilvas-projects[.]vercel[.]app", host))
+    connection = HTTPSConnection(host, timeout=15)
+    try:
+        connection.request("GET", "/")
+        response = connection.getresponse()
+        location = urlsplit(response.getheader("Location", ""))
+        require(response.status == 302 and location.scheme == "https" and location.netloc == "vercel.com"
+                and location.path == "/sso-api" and not location.fragment
+                and parse_qs(location.query, keep_blank_values=True).get("url") == ["https://" + host + "/"]
+                and "no-store" in [v.strip().lower() for v in response.getheader("Cache-Control", "").split(",")])
+    finally:
+        connection.close()
+
+
 def verify_stage(cfg, policy, deployment, sha, digest):
     require(re.fullmatch("[a-f0-9]{64}", digest))
     row = api.vercel_request(cfg, "GET", "/v13/deployments/" + api.deployment_id(deployment))
@@ -384,6 +402,9 @@ def verify_stage(cfg, policy, deployment, sha, digest):
     require(row["id"] == deployment and row["projectId"] == cfg["vercelProjectId"] and row["prebuilt"] is True
             and row["target"] == "production" and row["readyState"] == "READY" and row["alias"] == []
             and all(row["meta"].get(k) == v for k, v in receipt(sha, digest, policy).items()))
+    if cfg["repository"] == "tsilva/scummbench":
+        require(cfg["githubRepositoryId"] == 1453828526)
+        check_scummbench_preview(row["url"])
     if policy.get("layout"):
         require(cfg["vercelProjectName"] == policy["layout"])
         host = row["url"]

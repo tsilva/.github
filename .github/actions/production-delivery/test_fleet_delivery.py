@@ -230,6 +230,29 @@ class FleetDelivery(unittest.TestCase):
                 d.unpack(archive, out)
                 self.assertEqual((out / name).read_bytes(), b"html")
 
+    def test_scummbench_requires_anonymous_denial_on_exact_deployment(self):
+        host = "scummbench-abc-tsilvas-projects.vercel.app"
+        location = "https://vercel.com/sso-api?url=https://" + host + "/"
+        with patch.object(d, "HTTPSConnection") as connect:
+            with self.assertRaises(ValueError):
+                d.check_scummbench_preview(host + ".example.org")
+            connect.assert_not_called()
+            connection = connect.return_value
+            response = connection.getresponse.return_value
+            headers = {"Location": location, "Cache-Control": "private, no-store"}
+            response.getheader.side_effect = headers.get
+            response.status = 302
+            d.check_scummbench_preview(host)
+            connection.request.assert_called_once_with("GET", "/")
+            connection.close.assert_called_once()
+            for status, target, cache in [(200, location, "no-store"), (302, location, "public"),
+                                          (302, location + "other", "no-store"),
+                                          (302, location.replace("vercel.com", "example.org"), "no-store")]:
+                response.status = status
+                headers.update({"Location": target, "Cache-Control": cache})
+                with self.assertRaises(ValueError):
+                    d.check_scummbench_preview(host)
+
     def test_wrong_project_and_replay(self):
         tags = d.receipt(self.sha, self.digest, self.policy)
         row = dict(id="dpl_1", projectId="prj_1", prebuilt=True, alias=[], readyState="READY",
