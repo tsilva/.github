@@ -689,6 +689,11 @@ host-wide purge, private portal upload or payment integration runs here.
 
 ### ScummBench release observer
 
+On a confirmed Cloudflare challenge the browser navigates directly to the
+affected public URL in a fresh context. It checks the original response with
+caching and page scripts disabled. Redirect targets and subresources are
+blocked. Only the feed request carries the canonical site origin for CORS.
+
 If both the direct and browser checks receive a Cloudflare challenge,
 the ScummBench job requests an independent observation. Deploy the output
 of `node .github/actions/r2-prebuilt/protected/render-observer.mjs REVIEWED_SHA`

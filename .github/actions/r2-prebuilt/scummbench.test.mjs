@@ -43,23 +43,44 @@ test("ScummBench rejects private routes and non-display fields", async () => {
 test("only confirmed challenges permit an independent, uncached browser observation", async () => {
   const challenge = () => new Response(null, {status:403, headers:{"cf-mitigated":"challenge", "cf-ray":"test"}});
   let opened = 0, closed = 0, contexts = 0;
-  function observer(read, cached = false) {
+  const visited = [];
+  function observer(read, {cached = false, serviceWorker = false} = {}) {
     return async () => {
       opened++;
       return {
         close:async () => { closed++; },
-        navigate:async (page, url) => { page.url = () => url; },
         browser:{createBrowserContext:async () => ({
           close:async () => { contexts++; },
           newPage:async () => ({
             setCacheEnabled:async enabled => assert.equal(enabled, false),
+            setJavaScriptEnabled:async enabled => assert.equal(enabled, false),
             setRequestInterception:async enabled => assert.equal(enabled, true),
+            setExtraHTTPHeaders:async function(headers) { this.headers = headers; },
+            mainFrame() { return this; },
             on(event, handler) { this[event] = handler; },
-            async evaluate(_, url) {
+            async goto(url, {waitUntil, timeout}) {
+              assert.equal(waitUntil, "domcontentloaded");
+              assert.equal(timeout, 15000);
+              assert.deepEqual(this.headers, url === feed ? {Origin:site} : undefined);
+              let allowed = 0, blocked = 0;
+              const request = {method:() => "GET", url:() => url, redirectChain:() => [],
+                frame:() => this, isNavigationRequest:() => true,
+                continue:() => { allowed++; }, abort:() => { blocked++; }};
+              this.request({...request, isNavigationRequest:() => false});
+              this.request({...request, frame:() => null});
+              this.request({...request, url:() => site + "/other"});
+              assert.equal(allowed, 0);
+              this.request(request);
+              this.request({...request, url:() => site + "/app.js"});
+              this.request({...request, redirectChain:() => [request]});
+              assert.equal(allowed, 1);
+              assert.equal(blocked, 5);
+              visited.push(url);
               const result = await read(url, {redirect:"manual", credentials:"omit"});
-              this.response({url:() => url, statusText:() => "", fromCache:() => cached,
-                fromServiceWorker:() => false, status:() => result.status, headers:() => result.headers});
-              return result.status === 200 ? result.text() : null;
+              this.response({request:() => request, url:() => url, statusText:() => "",
+                fromCache:() => cached, fromServiceWorker:() => serviceWorker,
+                status:() => result.status, headers:() => result.headers, text:() => result.text()});
+              if (result.status >= 300 && result.status < 400) throw Error("Redirect blocked");
             },
           }),
         })},
@@ -72,11 +93,19 @@ test("only confirmed challenges permit an independent, uncached browser observat
   assert.equal(opened, 0);
   await verify("after", sha, challenge, observer(fixture()));
   assert.equal(opened, 1);
-  assert(contexts > 5);
+  assert.equal(contexts, 11);
+  assert.equal(new Set(visited).size, 11);
+  assert.equal(visited[0], site + "/");
+  assert(visited.includes(feed));
+  const redirect = async (url, opts) => url === site + "/api/results"
+    ? Response.redirect(site + "/wrong", 307) : fixture()(url, opts);
+  await assert.rejects(verify("after", sha, challenge, observer(redirect)));
   for (const read of [challenge, fixture({commit:"b".repeat(40)}), fixture({login:true}), fixture({leak:"/actions"})]) {
     await assert.rejects(verify("after", sha, challenge, observer(read)));
   }
-  await assert.rejects(verify("after", sha, challenge, observer(fixture(), true)));
+  await assert.rejects(verify("after", sha, challenge, observer(fixture(), {cached:true})));
+  await assert.rejects(verify("after", sha, challenge, observer(fixture(), {serviceWorker:true})));
+  await assert.rejects(verify("after", sha, challenge, observer(fixture({cors:"*"}))));
   assert.equal(closed, opened);
 });
 
