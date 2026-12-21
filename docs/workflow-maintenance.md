@@ -97,3 +97,26 @@ the version checks, release conditions, and PyPI publishing job in the caller.
 If the GitHub release job fails after creating the tag, rerun failed jobs while
 the original artifacts are available. The action can reuse a tag at the build
 commit without moving it.
+
+## Owner maintenance policy
+
+[Maintenance defaults](../.github/maintenance.json) extend the
+[RepoMan owner settings](../.repoman.json) without changing the manifest
+schema. Use the existing repository and hostname overrides for required
+files and telemetry. A missing declaration or an expired observation
+needs verification. Keep private repository names and access details out
+of the public policy.
+
+RepoMan compares each published caller with the latest protected main
+revision. The comparison target is a candidate. New callers use the
+reviewed bootstrap revision. Advance it through a policy review after
+testing that revision. The inherited list identifies existing read-only
+references that already follow main. Keep full pins on new calls and
+retain pinned callers. Changes to deployment, identity, release, write
+permissions, or a caller contract require separate review. An update
+proposal never authorizes publication.
+
+Use weekly grouped minor and patch proposals with the one-day cooldown
+for Actions. Keep other ecosystems and security alerts enabled. Preserve
+custom workflows, license decisions and protected sites. Check actual
+provider bindings and release evidence separately from policy settings.
