@@ -8,7 +8,7 @@
 | `test.yml` | Install with uv and run pytest |
 | `node-pnpm-ci.yml` | Set up Node and pnpm, install from the lockfile, and run the caller's checks |
 | `dependency-review.yml` | Check introduced dependencies for high or critical vulnerabilities |
-| `locked-dependency-review.yml` | Scan tracked lockfiles for known vulnerabilities with OSV-Scanner |
+| `locked-dependency-review.yml` | Scan tracked lockfiles and Go modules for known vulnerabilities with OSV-Scanner |
 | `secret-scanning.yml` | Scan added commits or checked-out files for committed secrets |
 | `agentscumm-ci.yml` | Run owner-reviewed AgentSCUMM integration checks against the pinned private ScummBench gateway |
 | `release.yml` | Compose testing with a GitHub release |
