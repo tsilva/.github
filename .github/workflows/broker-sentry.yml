@@ -137,6 +137,7 @@ jobs:
         uses: $/.github/actions/r2-prebuilt/protected
         env:
           SCUMMBENCH_PHASE: before
+          SCUMMBENCH_MANIFEST: ${{ needs.stage.outputs.manifest }}
       - name: Verify the existing authentication boundary
         if: github.repository_id != '1453828526'
         uses: $/.github/actions/r2-prebuilt/protected
@@ -181,8 +182,29 @@ jobs:
       previous: ${{ needs.stage.outputs.previous }}
       manifest: ${{ needs.stage.outputs.manifest }}
 
+  # Only the public results job may request observer credentials after promotion.
+  observe-results:
+    needs: [promote, stage]
+    if: >-
+      !cancelled() && inputs.promote && needs.promote.result == 'success' &&
+      github.repository_id == '1453828526'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    environment:
+      name: Production
+      deployment: false
+    steps:
+      - name: Check public results and unavailable private routes
+        uses: $/.github/actions/r2-prebuilt/protected
+        env:
+          SCUMMBENCH_PHASE: after
+          SCUMMBENCH_MANIFEST: ${{ needs.stage.outputs.manifest }}
+
   protection:
-    needs: promote
+    needs: [promote, observe-results]
     # An optional upload or stage job is skipped on every delivery. Check the
     # actual promotion result instead of inheriting the default success() test.
     if: >-
@@ -195,9 +217,9 @@ jobs:
     steps:
       - name: Verify public ScummBench results after promotion
         if: github.repository_id == '1453828526'
-        uses: $/.github/actions/r2-prebuilt/protected
         env:
-          SCUMMBENCH_PHASE: after
+          OBSERVATION: ${{ needs.observe-results.result }}
+        run: test "$OBSERVATION" = success
       - name: Verify uncached Vercel Authentication after promotion
         if: github.repository_id != '1453828526'
         uses: $/.github/actions/r2-prebuilt/protected

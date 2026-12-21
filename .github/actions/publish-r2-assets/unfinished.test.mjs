@@ -117,7 +117,13 @@ test("Each protected Sentry caller verifies assets before staging the sealed pac
 test("the signed-out probe depends on successful promotion, including after optional skips", async()=>{
   const workflow=await readFile(new URL("../../workflows/broker-sentry.yml",import.meta.url),"utf8");
   const check=workflow.split("\n  protection:\n")[1];
-  assert.match(check,/^    needs: promote\n/);
+  assert.match(check,/^    needs: \[promote, observe-results\]\n/);
+  const observe=workflow.split("\n  observe-results:\n")[1].split("\n  protection:\n")[0];
+  assert.match(observe,/needs: \[promote, stage\]/);
+  assert.match(observe,/needs\.promote\.result == 'success' &&\s+github.repository_id == '1453828526'/);
+  assert(observe.includes("SCUMMBENCH_PHASE: after") && observe.includes("id-token: write"));
+  assert(!check.includes("id-token:") && check.includes('test "$OBSERVATION" = success'));
+  assert.equal(workflow.split("SCUMMBENCH_MANIFEST: ${{ needs.stage.outputs.manifest }}").length, 3);
   const allowlist=check.match(/if: >-\s+!cancelled\(\) && inputs\.promote && needs\.promote\.result == 'success' &&\s+contains\(fromJSON\('([^']+)'\), github\.repository_id\)\n/);
   assert(allowlist);
   assert.deepEqual(JSON.parse(allowlist[1]).sort(),[...protectedSites.keys()].sort());

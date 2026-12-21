@@ -686,3 +686,19 @@ recovery. Reassign only the three registered aliases to their respective
 previous deployments on rollback and verify the proposal and launch separately.
 Keep preview HTML private, no-store and noindex. No Production promotion,
 host-wide purge, private portal upload or payment integration runs here.
+
+### ScummBench release observer
+
+If both the direct and browser checks receive a Cloudflare challenge,
+the ScummBench job requests an independent observation. Deploy the output
+of `node .github/actions/r2-prebuilt/protected/render-observer.mjs REVIEWED_SHA`
+as the standalone `scummbench-release-observer` Worker without bindings.
+Review the exact broker revision when updating pins. Keep the existing
+site asset publisher separate. The observer never receives bucket access.
+
+The Worker authenticates the GitHub job and reads 11 fixed public routes.
+The audience binds the phase, manifest and a fresh nonce. The job checks
+that the receipt matches the commit, run, first attempt and requested
+observation, with a maximum clock difference of one minute. After promotion
+the public build must also match the commit. A failed check blocks success.
+Protected projects retain their existing signed-out probes.

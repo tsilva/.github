@@ -6,7 +6,7 @@ const site = "https://scummbench.tsilva.eu";
 const feed = "https://scummbench-results.tsilva.eu/results/current.json";
 const id = "00000000-0000-4000-8000-000000000000";
 
-function fields(row, names) {
+export function fields(row, names) {
   const allowed = names.split(" ");
   assert(row && typeof row === "object" && !Array.isArray(row));
   assert(Object.keys(row).every(key => allowed.includes(key)), "Unexpected results field");
@@ -78,6 +78,8 @@ async function observe({browser, navigate}, url) {
   } finally { await context.close(); }
 }
 
+class EdgeChallenge extends Error {}
+
 export async function verify(phase, sha, request = fetch, open = start) {
   let runtime;
   try {
@@ -88,7 +90,7 @@ export async function verify(phase, sha, request = fetch, open = start) {
   } finally { await runtime?.close(); }
 }
 
-async function check(phase, sha, request, independent) {
+export async function check(phase, sha, request, independent) {
   assert(["before", "after"].includes(phase));
   assert.match(sha, /^[a-f0-9]{40}$/);
   async function get(url, status) {
@@ -99,6 +101,8 @@ async function check(phase, sha, request, independent) {
       console.log("Checking challenged URL in the isolated browser:", url);
       await response.body?.cancel();
       response = await independent(url);
+      if (response.status === 403 && response.headers.get("cf-mitigated") === "challenge" &&
+          response.headers.has("cf-ray")) throw new EdgeChallenge();
     }
     assert.equal(response.status, status, "Unexpected response for " + url);
     assert(!response.headers.has("cf-mitigated"));
@@ -129,6 +133,12 @@ async function check(phase, sha, request, independent) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await verify(process.argv[2], process.argv[3]);
-  console.log("Verified public ScummBench results and unavailable local routes");
+  try {
+    await verify(process.argv[2], process.argv[3]);
+    console.log("Verified public ScummBench results and unavailable local routes");
+  } catch (error) {
+    if (!(error instanceof EdgeChallenge)) throw error;
+    console.log("Both public observations were challenged. Independent verification required.");
+    process.exitCode = 42;
+  }
 }

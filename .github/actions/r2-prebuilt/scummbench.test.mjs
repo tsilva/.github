@@ -79,3 +79,83 @@ test("only confirmed challenges permit an independent, uncached browser observat
   await assert.rejects(verify("after", sha, challenge, observer(fixture(), true)));
   assert.equal(closed, opened);
 });
+
+import {confirm, endpoint} from "./protected/independent.mjs";
+import {render} from "./protected/render-observer.mjs";
+
+test("independent receipt is fresh, complete and bound to the exact release and request", async () => {
+  const env = {GITHUB_REPOSITORY:"tsilva/scummbench", GITHUB_REPOSITORY_ID:"1453828526",
+    GITHUB_SHA:sha, GITHUB_RUN_ID:"42", GITHUB_RUN_ATTEMPT:"1", SCUMMBENCH_PHASE:"before",
+    SCUMMBENCH_MANIFEST:"d".repeat(64), ACTIONS_ID_TOKEN_REQUEST_URL:"https://test.actions.githubusercontent.com/oidc",
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN:"fixture"};
+  const request = (changes, cache="no-store") => {
+    let audience;
+    return async (url, init) => {
+      assert.equal(init.redirect,"error");
+      if (url instanceof URL) {
+        audience = url.searchParams.get("audience");
+        return Response.json({value:"fake.test.token"});
+      }
+      assert.equal(url,audience);
+      assert.equal(new URL(url).origin,endpoint);
+      assert.equal(init.method,"POST");
+      const nonce = url.split("/").at(-1);
+      return Response.json({nonce,phase:"before",sha,run:"42",attempt:"1",manifest:env.SCUMMBENCH_MANIFEST,
+        checkedAt:Date.now(),checks:11,...changes},{headers:{"cache-control":cache}});
+    };
+  };
+  await confirm(env,request({}));
+  for (const change of [{phase:"after"},{run:"1"},{attempt:"2"},{manifest:"b".repeat(64)},
+    {sha:"f".repeat(40)},{nonce:"other"},{checks:10},{checkedAt:0},{checkedAt:Date.now()+120000}]) {
+    await assert.rejects(confirm(env,request(change)));
+  }
+  await assert.rejects(confirm(env,request({},"public")));
+  await assert.rejects(confirm({...env,GITHUB_REPOSITORY_ID:"2"},request({})));
+});
+
+test("rendered observer verifies the pinned identity and performs only the fixed public checks", async () => {
+  const pin = "f".repeat(40);
+  const workerSource = await render(pin);
+  assert(!workerSource.includes("SITE_ASSETS") && !workerSource.includes("bucket"));
+  const worker = await import("data:text/javascript;base64," +
+    Buffer.from(workerSource+"\nexport {observeRelease};").toString("base64"));
+  const keys = await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,
+    publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},false,["sign","verify"]);
+  const jwk = {...await crypto.subtle.exportKey("jwk",keys.publicKey), kid:"test"};
+  const encode = v => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const url = endpoint+"/after/"+"d".repeat(64)+"/"+crypto.randomUUID();
+  const now = Math.floor(Date.now()/1000);
+  const issuer = "https://token.actions.githubusercontent.com";
+  async function observe(changes={}, read=fixture()) {
+    const claims = {iss:issuer, repository_id:"1453828526",repository_owner_id:"26742",
+      aud:url,repository:"tsilva/scummbench",ref:"refs/heads/main",environment:"Production",
+      runner_environment:"github-hosted",event_name:"workflow_run",
+      workflow_ref:"tsilva/scummbench/.github/workflows/production-delivery.yml@refs/heads/main",
+      sha, job_workflow_sha:pin,nbf:now,iat:now,exp:now+300,run_id:"42",run_attempt:"1",
+      job_workflow_ref:"tsilva/.github/.github/workflows/broker-sentry.yml@"+pin,...changes};
+    const data = encode({alg:"RS256",kid:"test"})+"."+encode(claims);
+    const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5",keys.privateKey,Buffer.from(data));
+    const req = new Request(url,{method:"POST",headers:{Authorization:"Bearer "+data+"."+
+      Buffer.from(signature).toString("base64url")}});
+    return worker.observeRelease(req,async (address,init)=>{
+      if(address===issuer+"/.well-known/jwks") return Response.json({keys:[jwk]});
+      assert(!init.headers.Authorization);
+      assert(address.startsWith(site+"/") || address===feed);
+      return read(address,{...init,credentials:"omit"});
+    });
+  }
+  const response = await observe();
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).checks,11);
+  for (const change of [{aud:url+"other"},{repository_id:"1"},{ref:"refs/heads/other"},
+    {job_workflow_sha:sha},{job_workflow_ref:"other"},{run_attempt:"2"},{environment:"Preview"},
+    {event_name:"pull_request"},{workflow_ref:"different"}]) {
+    assert.equal((await observe(change)).status,403);
+  }
+  for(const read of [fixture({login:true}),fixture({leak:"/actions"}),fixture({commit:"0".repeat(40)}),
+    fixture({cors:"*"}),fixture({extra:{trajectory:[]}}),async()=>new Response(null,{status:403})]) {
+    assert.equal((await observe({},read)).status,502);
+  }
+  assert.equal((await worker.default.fetch(new Request(url,{method:"POST"}))).status,401);
+  assert.equal((await worker.default.fetch(new Request(url+"?target=other"))).status,404);
+});
