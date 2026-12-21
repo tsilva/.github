@@ -41,43 +41,59 @@ export function projection(data) {
   assert(count > 0 && data.diagnostics.plotted + data.diagnostics.counts_only === count, "Missing published records");
 }
 
-// Navigate to the actual document, as in the public page audit. An in-page
-// fetch from a synthetic document is a different request at the edge.
-// Use a fresh, anonymous context for each fixed URL. Do not execute site
-// scripts, load subresources or follow the API redirect to inspect its target.
-async function observe({browser}, url) {
+// Match the NESVibes document probe. Keep the first response paused until
+// the context closes, before scripts run or the browser follows a redirect.
+async function observe({browser, navigate}, url) {
   const context = await browser.createBrowserContext();
+  let timer;
   try {
     const page = await context.newPage();
     await page.setCacheEnabled(false);
-    await page.setJavaScriptEnabled(false);
+    await page.setBypassServiceWorker(true);
     if (url === feed) await page.setExtraHTTPHeaders({Origin:site});
-    await page.setRequestInterception(true);
-    let first, reply;
-    page.on("request", request => {
-      if (!first && request.method() === "GET" && request.url() === url &&
-          request.isNavigationRequest() && request.frame() === page.mainFrame() &&
-          !request.redirectChain().length) {
-        first = request;
-        return void request.continue();
-      }
-      void request.abort();
+    const cdp = await page.createCDPSession();
+    await cdp.send("Network.enable");
+    const {frameTree} = await cdp.send("Page.getFrameTree");
+    const sent = new Map(), statuses = [];
+    cdp.on("Network.requestWillBeSentExtraInfo", ({requestId, headers}) => {
+      sent.set(requestId, new Headers(Object.entries(headers).filter(([name]) => !name.startsWith(":"))));
     });
-    page.on("response", response => {
-      if (first && response.request() === first && response.url() === url &&
-          response.statusText() !== "Internal Redirect") reply = response;
+    cdp.on("Network.responseReceivedExtraInfo", ({statusCode}) => {
+      if (statusCode >= 200) statuses.push(statusCode);
     });
-    try {
-      await page.goto(url, {waitUntil:"domcontentloaded", timeout:15000});
-    } catch (error) {
-      // Aborting a redirect also rejects goto. Only the original 307 can
-      // satisfy the redirect check, including the exact Location below.
-      if (url !== site + "/api/results" || reply?.status() !== 307) throw error;
-    }
-    assert(reply && !reply.fromCache() && !reply.fromServiceWorker(), "Missing browser response for " + url);
-    const body = reply.status() === 200 ? await reply.text() : null;
-    return new Response(body, {status:reply.status(), headers:reply.headers()});
-  } finally { await context.close(); }
+
+    const pending = Promise.withResolvers();
+    timer = setTimeout(() => pending.reject(Error("Timed out checking " + url)), 25000);
+    let starts = 0;
+    cdp.on("Fetch.requestPaused", event => {
+      const {request, requestId} = event;
+      if (event.resourceType !== "Document" || event.frameId !== frameTree.frame.id ||
+          request.method !== "GET" || request.url !== url || event.redirectedRequestId) {
+        void cdp.send("Fetch.failRequest", {requestId, errorReason:"BlockedByClient"}).catch(pending.reject);
+      } else if (event.responseStatusCode || event.responseErrorReason) {
+        pending.resolve(event);
+      } else if (++starts <= 2) {
+        // Chromium can pause the initial GET twice before any response.
+        void cdp.send("Fetch.continueRequest", {requestId, interceptResponse:true}).catch(pending.reject);
+      } else pending.reject(Error("Unexpected document restart for " + url));
+    });
+    await cdp.send("Fetch.enable", {patterns:[{urlPattern:"*", requestStage:"Request"}]});
+    const reply = await Promise.race([pending.promise, navigate(page, url).then(() => null)]);
+    assert(reply?.responseStatusCode, "Missing browser response for " + url);
+    const status = reply.responseStatusCode;
+    assert.deepEqual(statuses, [status], "Expected one network response for " + url);
+    const sentHeaders = sent.get(reply.networkId);
+    assert(sentHeaders && !sentHeaders.has("cookie") && !sentHeaders.has("authorization"),
+      "Expected an anonymous network request for " + url);
+    if (url === feed) assert.equal(sentHeaders.get("origin"), site, "Missing results origin");
+    const headers = reply.responseHeaders.map(({name, value}) => [name, value]);
+    if (status !== 200) return new Response(null, {status, headers});
+    const {body, base64Encoded} = await cdp.send("Fetch.getResponseBody", {requestId:reply.requestId});
+    return new Response(Buffer.from(body, base64Encoded ? "base64" : "utf8"), {status, headers});
+  } finally {
+    clearTimeout(timer);
+    await context.close();
+  }
 }
 
 class EdgeChallenge extends Error {}
