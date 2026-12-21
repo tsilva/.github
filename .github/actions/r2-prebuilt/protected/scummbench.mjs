@@ -41,39 +41,41 @@ export function projection(data) {
   assert(count > 0 && data.diagnostics.plotted + data.diagnostics.counts_only === count, "Missing published records");
 }
 
-// Use the shared isolated observer only for a confirmed edge challenge. The
-// fixed fixture never loads remote scripts or follows a redirect, even for
-// the feed. Keep the actual response headers for the same checks as fetch.
-async function observe({browser, navigate}, url) {
+// Navigate to the actual document, as in the public page audit. An in-page
+// fetch from a synthetic document is a different request at the edge.
+// Use a fresh, anonymous context for each fixed URL. Do not execute site
+// scripts, load subresources or follow the API redirect to inspect its target.
+async function observe({browser}, url) {
   const context = await browser.createBrowserContext();
   try {
     const page = await context.newPage();
-    const fixture = site + "/__release_check__";
-    let reply, requested = false;
     await page.setCacheEnabled(false);
+    await page.setJavaScriptEnabled(false);
+    if (url === feed) await page.setExtraHTTPHeaders({Origin:site});
     await page.setRequestInterception(true);
-    page.on("request", r => {
-      if (r.method() === "GET" && !r.redirectChain().length) {
-        if (r.url() === fixture) return void r.respond({status:200, contentType:"text/html",
-          body:"<html><title>Results verification</title><body>Release check</body></html>"});
-        if (r.url() === url && !requested) {
-          requested = true;
-          return void r.continue();
-        }
+    let first, reply;
+    page.on("request", request => {
+      if (!first && request.method() === "GET" && request.url() === url &&
+          request.isNavigationRequest() && request.frame() === page.mainFrame() &&
+          !request.redirectChain().length) {
+        first = request;
+        return void request.continue();
       }
-      void r.abort();
+      void request.abort();
     });
-    page.on("response", r => {
-      if (r.url() === url && r.statusText() !== "Internal Redirect") reply = r;
+    page.on("response", response => {
+      if (first && response.request() === first && response.url() === url &&
+          response.statusText() !== "Internal Redirect") reply = response;
     });
-    await navigate(page, fixture);
-    assert.equal(page.url(), fixture);
-    const body = await page.evaluate(async target => {
-      const result = await fetch(target, {redirect:"manual", credentials:"omit",
-        signal:AbortSignal.timeout(15000)});
-      return result.status === 200 ? result.text() : null;
-    }, url);
-    assert(reply && !reply.fromCache() && !reply.fromServiceWorker(), "Missing browser response");
+    try {
+      await page.goto(url, {waitUntil:"domcontentloaded", timeout:15000});
+    } catch (error) {
+      // Aborting a redirect also rejects goto. Only the original 307 can
+      // satisfy the redirect check, including the exact Location below.
+      if (url !== site + "/api/results" || reply?.status() !== 307) throw error;
+    }
+    assert(reply && !reply.fromCache() && !reply.fromServiceWorker(), "Missing browser response for " + url);
+    const body = reply.status() === 200 ? await reply.text() : null;
     return new Response(body, {status:reply.status(), headers:reply.headers()});
   } finally { await context.close(); }
 }
@@ -102,7 +104,10 @@ export async function check(phase, sha, request, independent) {
       await response.body?.cancel();
       response = await independent(url);
       if (response.status === 403 && response.headers.get("cf-mitigated") === "challenge" &&
-          response.headers.has("cf-ray")) throw new EdgeChallenge();
+          response.headers.has("cf-ray")) {
+        console.log("The browser also received a challenge for", url);
+        throw new EdgeChallenge();
+      }
     }
     assert.equal(response.status, status, "Unexpected response for " + url);
     assert(!response.headers.has("cf-mitigated"));
