@@ -33,6 +33,20 @@ function visit(hostname = production, initialConsent) {
   return { window, scripts, buttons, storage };
 }
 
+function assertSingleView(window) {
+  const configs = window.dataLayer.filter((command) => command[0] === "config");
+  assert.equal(configs.length, 1);
+  assert.equal(configs[0][1], id);
+  const config = configs[0][2];
+  assert.equal(config.send_page_view, true);
+  assert.equal(window.dataLayer.some(([type, name]) => type === "event" && name === "page_view"), false);
+  assert.equal(config.page_location, `https://${production}/`);
+  assert.equal(config.page_referrer, "");
+  assert.equal(config.page_title, production);
+  assert.equal(config.allow_google_signals, false);
+  assert.equal(config.allow_ad_personalization_signals, false);
+}
+
 test("production visits load no Google tag until consent and report a safe page location", () => {
   const { window, scripts, buttons, storage } = visit();
   assert.equal(scripts.length, 0);
@@ -40,25 +54,21 @@ test("production visits load no Google tag until consent and report a safe page 
   buttons[0].click();
   assert.equal(scripts.length, 1);
   assert.equal(scripts[0].referrerPolicy, "no-referrer");
-  const config = window.dataLayer.find((command) => command[0] === "config")[2];
-  const pageView = window.dataLayer.find((command) => command[1] === "page_view")[2];
-  for (const payload of [config, pageView]) {
-    assert.equal(payload.page_location, `https://${production}/`);
-    assert.equal(payload.page_referrer, "");
-    assert.equal(payload.page_title, production);
-  }
-  assert.equal(config.send_page_view, false);
-  assert.equal(config.allow_google_signals, false);
+  assertSingleView(window);
   buttons[0].click();
   assert.equal(window[`ga-disable-${id}`], true);
   assert.equal(storage.get(`analytics-consent:${id}`), "denied");
   assert.equal(buttons[0]["aria-pressed"], "false");
   buttons[0].click();
   assert.equal(scripts.length, 1);
+  assertSingleView(window);
 });
 
 test("saved consent works on production and has no effect on a preview host", () => {
-  assert.equal(visit(production, "granted").scripts.length, 1);
+  const saved = visit(production, "granted");
+  assert.equal(saved.scripts.length, 1);
+  assertSingleView(saved.window);
+  assert.equal(visit(production, "denied").scripts.length, 0);
   assert.equal(visit("preview.example.com", "granted").buttons.length, 0);
   assert.equal(visit("preview.example.com", "granted").scripts.length, 0);
 });

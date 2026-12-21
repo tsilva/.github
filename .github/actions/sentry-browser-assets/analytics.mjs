@@ -39,11 +39,10 @@ function enableSiteAnalytics(measurementId, productionHosts) {
     window.gtag("js", new Date());
     window.gtag("config", measurementId, {
       ...page,
-      send_page_view: false,
+      send_page_view: true,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
     });
-    window.gtag("event", "page_view", { ...page, send_to: measurementId });
     const script = document.createElement("script");
     script.async = true;
     script.referrerPolicy = "no-referrer";

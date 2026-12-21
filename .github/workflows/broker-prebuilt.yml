@@ -300,7 +300,7 @@ jobs:
 
       - name: Instrument browser JavaScript and prepare release source maps
         if: (inputs.source_maps || inputs.sentry_handoff) && inputs.sentry_browser_sources != ''
-        uses: tsilva/.github/.github/actions/sentry-browser-assets@6b2ce136d7dc7900294a11ddc166405a634c561b
+        uses: $/.github/actions/sentry-browser-assets
         with:
           browser-sources: ${{ inputs.sentry_browser_sources }}
           auth-token: ${{ '' }}
