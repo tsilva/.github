@@ -767,10 +767,10 @@ class SharedBoundaryTests(unittest.TestCase):
             if other["repository"] != "tsilva/reshoot":
                 self.assertFalse((private | public) & set(other["secretNames"]))
 
-    def test_waldofinder_uses_its_dedicated_reader_for_secret_sync_only(self):
+    def test_waldofinder_uses_the_shared_reader_for_secret_sync_only(self):
         app = self.apps["1427252678"]
         self.assertEqual(app["repository"], "tsilva/waldofinder")
-        self.assertEqual(app["identityId"], "fa2d876f-5fa8-4ea8-8948-3b1a962f0128")
+        self.assertEqual(app["identityId"], "672c01c3-c025-40f9-b89b-5abcc03e8261")
         self.assertEqual(app["infisicalProjectId"], "43228ca5-1edf-4c4c-bffe-e4c6194f4334")
         self.assertEqual(app["vercelProjectId"], "prj_9JcFTUe60qgFgxkAazfm01UcpXnA")
         self.assertEqual(app["secretNames"], ["OPENROUTER_API_KEY", "PUBLIC_GA_MEASUREMENT_ID"])
