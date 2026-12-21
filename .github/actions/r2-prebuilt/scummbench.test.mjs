@@ -39,3 +39,43 @@ test("ScummBench rejects private routes and non-display fields", async () => {
     await assert.rejects(verify("after", sha, fixture({extra})));
   }
 });
+
+test("only confirmed challenges permit an independent, uncached browser observation", async () => {
+  const challenge = () => new Response(null, {status:403, headers:{"cf-mitigated":"challenge", "cf-ray":"test"}});
+  let opened = 0, closed = 0, contexts = 0;
+  function observer(read, cached = false) {
+    return async () => {
+      opened++;
+      return {
+        close:async () => { closed++; },
+        navigate:async (page, url) => { page.url = () => url; },
+        browser:{createBrowserContext:async () => ({
+          close:async () => { contexts++; },
+          newPage:async () => ({
+            setCacheEnabled:async enabled => assert.equal(enabled, false),
+            setRequestInterception:async enabled => assert.equal(enabled, true),
+            on(event, handler) { this[event] = handler; },
+            async evaluate(_, url) {
+              const result = await read(url, {redirect:"manual", credentials:"omit"});
+              this.response({url:() => url, statusText:() => "", fromCache:() => cached,
+                fromServiceWorker:() => false, status:() => result.status, headers:() => result.headers});
+              return result.status === 200 ? result.text() : null;
+            },
+          }),
+        })},
+      };
+    };
+  }
+  for (const headers of [{}, {"cf-ray":"test"}, {"cf-mitigated":"challenge"}]) {
+    await assert.rejects(verify("after", sha, () => new Response(null, {status:403, headers}), observer(fixture())));
+  }
+  assert.equal(opened, 0);
+  await verify("after", sha, challenge, observer(fixture()));
+  assert.equal(opened, 1);
+  assert(contexts > 5);
+  for (const read of [challenge, fixture({commit:"b".repeat(40)}), fixture({login:true}), fixture({leak:"/actions"})]) {
+    await assert.rejects(verify("after", sha, challenge, observer(read)));
+  }
+  await assert.rejects(verify("after", sha, challenge, observer(fixture(), true)));
+  assert.equal(closed, opened);
+});

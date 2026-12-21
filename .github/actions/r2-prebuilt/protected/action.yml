@@ -7,7 +7,7 @@ runs:
       run: |
         if [[ "$GITHUB_REPOSITORY_ID" == 1453828526 ]]; then
           test "$GITHUB_REPOSITORY" = tsilva/scummbench
-          env -i PATH="$PATH" node "$GITHUB_ACTION_PATH/scummbench.mjs" "$SCUMMBENCH_PHASE" "$GITHUB_SHA"
+          env -i PATH="$PATH" HOME="$HOME" RUNNER_TEMP="$RUNNER_TEMP" node "$GITHUB_ACTION_PATH/scummbench.mjs" "$SCUMMBENCH_PHASE" "$GITHUB_SHA"
         else
           bash "$GITHUB_ACTION_PATH/../../publish-r2-assets/isolated.sh" protected
         fi
