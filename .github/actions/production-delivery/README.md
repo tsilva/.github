@@ -147,9 +147,11 @@ name/ID, environment, exact SHA and the actual `workflow_run` or
 `workflow_dispatch` event claim before login. The local JWT
 parser does not replace Infisical's signature verification or trust policy.
 
-Waldofinder uses its dedicated reader with Viewer access to its Production
-vault. The shared reader covers the other registered applications. Both
-readers require the trusted reusable-workflow pin. Retiring a mapping also
+The shared reader needs Viewer access to the registered projects, including
+Waldofinder. Require the exact trusted reusable workflow pins in Infisical.
+The pinned job enforces each application's allowlist. Its Infisical token
+has access across the registered projects, so keep it inside that job.
+Retiring a mapping also
 requires reconciling reader grants and OIDC policy. A map edit cannot revoke
 access or change a pinned revision. App jobs do not receive the reader access
 token. Maintainers of this shared code, the Infisical administrator, and an
@@ -271,10 +273,9 @@ all affected callers have moved, review and remove any legacy Vercel Production
 binding separately. Keep the public DSNs, Sentry project settings and applicable
 smoke-test credentials in their existing delivery paths.
 
-Waldofinder syncs only `OPENROUTER_API_KEY` from Production `/` in
-`waldofinder-production`. The dedicated reader is bound to the Waldofinder
-caller and the exact reusable workflow revision. The key is a Vercel Production
-Secret. Waldofinder's separate GitHub Actions job builds and deploys the prebuilt
+Waldofinder syncs `OPENROUTER_API_KEY` as a Vercel Production Secret and
+`PUBLIC_GA_MEASUREMENT_ID` as Config from Production `/` in
+`waldofinder-production`. Waldofinder's separate GitHub Actions job builds and deploys the prebuilt
 artifact after synchronization.
 
 PaperClean reads `PAPERCLEAN_CONVERSION_ENABLED` from its Production vault
