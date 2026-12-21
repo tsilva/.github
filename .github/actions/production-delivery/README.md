@@ -198,8 +198,9 @@ measurement. If the site sets a Content Security Policy, allow only the Google
 tag loader and Analytics collection endpoints used by that stream.
 
 The browser offers a visitor-controlled Google Analytics toggle on the
-configured HTTPS hostnames. It loads the tag after opt-in and reports a
-page view for the site root without including application routes, query
+configured HTTPS hostnames. It loads the tag after opt-in. Let the tag send
+one page view per document through its configuration. Do not send a second
+manual page view. Report only the site root without application routes, query
 strings, or referrers. Verify ordinary collection on the production hostname
 after a visitor grants consent.
 
