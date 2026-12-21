@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "owner": "tsilva",
+  "defaults": ".repoman.json",
+  "workflows": {
+    "bootstrapRevision": "1564d4b45c69902a016628cadfd9bba1c3f699ff",
+    "inheritedReadOnly": [
+      ".github/workflows/secret-scanning.yml",
+      ".github/workflows/dependency-review.yml",
+      ".github/workflows/lighthouse-ci.yml",
+      ".github/workflows/test.yml"
+    ],
+    "cooldownDays": 1,
+    "interval": "weekly",
+    "group": ["minor", "patch"]
+  },
+  "documentation": {
+    "header": ["logo", "tagline", "badges", "body"],
+    "profileLogoOptional": true,
+    "description": "markedTagline",
+    "website": "canonicalHttps"
+  },
+  "production": {
+    "builder": "github-actions",
+    "origin": "vercel-prebuilt",
+    "edge": "cloudflare",
+    "publicAssets": "r2-before-stage",
+    "databaseIfNeeded": "neon",
+    "defaultAccess": "protected",
+    "secrets": "infisical-oidc",
+    "localAccess": "runbox-shared-runvault",
+    "costTarget": "included-allowances"
+  }
+}
