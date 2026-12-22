@@ -33,6 +33,11 @@ caller, successful main CI and an empty dedicated Production source. Grant
 write access only during import. Remove the caller and import trust, and leave
 the reader with Viewer access after verifying the in-memory comparison.
 
+Pin `chatex-worker.yml` and `vercel-fleet.yml` to the same reviewed revision.
+Both validate the production caller against the Chatex entry in
+`fleet-releases.json`. Update that entry when the normalized caller changes.
+The import workflow keeps its separate checksum.
+
 The pinned `chatex-worker.yml` job accepts the artifact ID and SHA-256 digest
 of a single compiled module from the current run. It validates the caller,
 Worker configuration, run, attempt and module before reading the registered

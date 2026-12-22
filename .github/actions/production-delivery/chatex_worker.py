@@ -26,7 +26,7 @@ SCOPE = dict(projectId=VAULT, environment="prod", secretPath="/")
 TRANSFER = ".github/workflows/chatex-worker-import.yml"
 TRANSFER_HASH = "4eb63b827cc764cdb79e37f2a5d99096fdfa206c3c9d2c22790864a60584e311"
 CALLER = ".github/workflows/production-delivery.yml"
-RELEASE_HASH = "8320d301daea951bd9a4ee78dfb813a3bc034965f8b3741dfbc0ec31a3d6f55f"
+RELEASE_HASH = json.loads(Path(__file__).with_name("fleet-releases.json").read_text())[str(RID)]["digest"]
 WORKER = json.loads(Path(__file__).with_name("chatex-worker.json").read_text())
 URL = api.CLOUDFLARE + "/accounts/" + WORKER["account_id"] + "/workers/scripts/chatex-rooms"
 MAX_BYTES = 2 * 1024 * 1024
