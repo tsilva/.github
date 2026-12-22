@@ -161,7 +161,7 @@
       "runtime"
     ],
     "workflows": {
-      "prebuilt-delivery.yml": "55a76fa3e615caee89d169298a18cd86d987edcbb031365eff8230a8730b6fa3"
+      "prebuilt-delivery.yml": "0e14ea5bb6abc95913ad1b888c7d0da6e5f6de4c80eabe74956bd9b8856d5eee"
     }
   },
   "1238743750": {
@@ -413,7 +413,7 @@
   },
   "1462854175": {
     "assets": true,
-    "digest": "ab68490dee0ddb883d93e7505958b82ce1a53bbfea07ad38dc83f9ca0591ea86",
+    "digest": "e6f1f1873739ceff76382cec8c03bd972692737dbbac68d9145aee9b3cf3e05c",
     "framework": "vite",
     "layout": "yomiru",
     "node": "26",
@@ -436,7 +436,7 @@
       "runtime"
     ],
     "workflows": {
-      "prebuilt-delivery.yml": "d3d611e2c1ddbf757644a3f213d2e97fd02916de4929aaa3eee90395b445545a"
+      "prebuilt-delivery.yml": "0680a34c4fc7d40d1abcaba1eb76522543aaea687475e88fc7897ef958ea152e"
     }
   },
   "1497743468": {
