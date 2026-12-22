@@ -37,6 +37,13 @@ class Chatex(unittest.TestCase):
         self.cfg = w.fleet.registered()
         self.app = w.api.configuration()
 
+    def test_worker_and_site_check_the_same_pinned_caller(self):
+        import fleet_delivery
+
+        self.assertEqual(w.CALLER, fleet_delivery.CALLER)
+        self.assertEqual(w.RELEASE_HASH, fleet_delivery.RELEASES[str(w.RID)]["digest"])
+        self.assertNotEqual(w.TRANSFER_HASH, w.RELEASE_HASH)
+
     def test_identity_stage_and_attempt(self):
         with patch.object(w.api, "request") as http:
             for field, value in (("GITHUB_REPOSITORY", "tsilva/other"), ("GITHUB_REPOSITORY_ID", "1"),
