@@ -201,6 +201,29 @@ class SecretScanningTests(unittest.TestCase):
         result, _, _ = self.scan(mode="finding", reviewed=True)
         self.assertEqual(result.returncode, 1)
 
+    def test_history_exceptions_are_bound_to_one_immutable_location(self):
+        # Exercise the actual workflow matcher with a synthetic match digest.
+        source = self.wrapper.read_text().split("    with tempfile.TemporaryDirectory(", 1)[0].rsplit("try:", 1)[0]
+        import ast
+        tree = ast.parse(source)
+        function = next(x for x in tree.body if isinstance(x, ast.FunctionDef) and x.name == "reviewed_history")
+        pins = ast.literal_eval(function.body[0].value)
+        self.assertEqual(sorted(len(v) for v in pins.values()), [2, 5])
+        for owner, entries in pins.items():
+            for commit, path, line, rule, digest in entries:
+                self.assertRegex(digest, r"^[a-f0-9]{64}$")
+                self.assertRegex(commit, r"^[a-f0-9]{40}$")
+                fixture = hashlib.sha256(b"example").hexdigest()
+                scope = {"os": type("Host", (), {"environ": {"SCAN_REPO_ID": owner}}), "hashlib": hashlib}
+                exec(ast.unparse(function).replace(digest, fixture), scope)
+                row = dict(Commit=commit, File=path, StartLine=line, RuleID=rule, Match="example")
+                matches = scope["reviewed_history"]
+                self.assertTrue(matches(row))
+                for field in row:
+                    self.assertFalse(matches({**row, field: "different"}))
+                scope["os"].environ["SCAN_REPO_ID"] = "other"
+                self.assertFalse(matches(row))
+
     def test_findings_fail_without_publishing_source(self):
         result, _, published = self.scan(mode="finding")
         self.assertEqual(result.returncode, 1)

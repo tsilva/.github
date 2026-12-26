@@ -247,6 +247,12 @@ and SHA-256 digest. This repository's own scans always use
 `.github/secret-scanning-exceptions.json`. Other summaries report file
 locations and rule names with matched content withheld.
 
+Seven reviewed historical examples in PopDesk and ModelArchViz are matched
+inside the shared workflow by numeric repository ID, full commit SHA, path,
+line, rule and match digest. This preserves the full history scan on new
+branches. These records never apply to snapshot scans or new commits.
+Keep historical exceptions subject to review in this repository.
+
 ```yaml
 jobs:
   scan:
