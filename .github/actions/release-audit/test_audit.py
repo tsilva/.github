@@ -98,6 +98,8 @@ class Audit(unittest.TestCase):
                 return dict(workflow_runs=[dict(self.run, id=46), self.run])
             return dict(total_count=1, jobs=[skip if path.startswith("runs/46/") else self.job])
         self.assertEqual(promoted(get), "gha-45-2")
+        skip["name"] = "eligibility / Check for documentation or test changes"
+        self.assertEqual(promoted(get), "gha-45-2")
         skip["steps"][0]["conclusion"] = "skipped"
         with self.assertRaises(ValueError):
             promoted(get)

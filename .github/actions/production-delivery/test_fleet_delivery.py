@@ -159,8 +159,9 @@ class FleetDelivery(unittest.TestCase):
             with patch.object(d.subprocess, "run") as client, patch.object(d.time, "sleep"), \
                     patch.object(d.api, "vercel_request", side_effect=[dict(row, readyState="BUILDING"), row]):
                 client.return_value = d.subprocess.CompletedProcess([], 0, json.dumps(result).encode(), b"")
-                self.assertEqual(d.stage(cfg, policy, self.root, self.sha, self.digest), "dpl_1")
+                self.assertEqual(d.stage(cfg, policy, self.root, self.sha, self.digest, ((7, 5, 0, 0, 0, 0), (0, 0, 0))), "dpl_1")
                 args = client.call_args.args[0]
+                self.assertIn("prebuiltBytesV1=7-5-0-0-0-0", args)
                 self.assertIn("/verified-vercel-cli/", args[0])
                 for flag in ("--no-wait", "--prebuilt", "--skip-domain", "--prod", "--archive=tgz"):
                     self.assertIn(flag, args)

@@ -35,21 +35,20 @@ runs="$repo/actions/workflows/production-delivery.yml/runs"
 # Exclude the reserved scheduled/manual read-only audit. Walk past only explicit
 # skips in the remaining releases. Missing history requires a full delivery.
 last_promotion() {
-  local candidates run attempt sha jobs state compare_pid promotion="publish / promote"
+  local candidates run attempt sha jobs state promotion="publish / promote"
   if [[ "$GITHUB_REPOSITORY" == tsilva/curriculum-vitae ]]; then promotion="Production / publish / promote"; fi
+  if [[ "$GITHUB_REPOSITORY" == tsilva/scummbench && "${GITHUB_REPOSITORY_ID:-}" == 1453828526 ]]; then
+    promotion="Build, stage and promote the exact CI commit / promote / broker"
+  fi
   candidates=$(gh api "$runs?branch=main&status=success&per_page=50" |
     jq -r --argjson number "$GITHUB_RUN_NUMBER" '
       [.workflow_runs[] | select(.run_number < $number) |
        select(((.event == "schedule" or .event == "workflow_dispatch") and
-               .display_title == "Audit public HTML cache") | not)][:5][] |
+               .display_title == "Audit public HTML cache") | not)][:15][] |
       [.id, .run_attempt, .head_sha] | @tsv') || return 1
   while read -r run attempt sha; do
     [[ "$run" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ && "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
     jobs="$repo/actions/runs/$run/attempts/$attempt/jobs?per_page=100"
-    # Start the read-only comparison while verifying the candidate.
-    # Discard its result on an explicit skip or missing evidence.
-    gh api "$repo/compare/$sha...$GITHUB_SHA" > "$RUNNER_TEMP/changes.json" &
-    compare_pid=$!
     state=$(gh api "$jobs" | jq -er --arg promotion "$promotion" --arg sha "$sha" --argjson run "$run" --argjson attempt "$attempt" '
       select(.total_count == (.jobs | length)) |
       [.jobs[] | select(.run_id == $run and .run_attempt == $attempt and .head_sha == $sha and .conclusion == "success")] |
@@ -58,11 +57,11 @@ last_promotion() {
         any(.steps[]?; .name == "Record intentional delivery skip" and .conclusion == "success"))
       then "skipped" else error("Missing promotion or explicit delivery skip") end') || state=unknown
     if [[ "$state" == promoted ]]; then
-      wait "$compare_pid" || return 1
+      # A chain of intentional skips needs just one full comparison.
+      gh api "$repo/compare/$sha...$GITHUB_SHA" > "$RUNNER_TEMP/changes.json" || return 1
       echo "$sha"
       return 0
     fi
-    wait "$compare_pid" || true
     [[ "$state" == skipped ]] || return 1
   done <<< "$candidates"
   return 1
@@ -75,12 +74,18 @@ if base=$(last_promotion) &&
 then
   echo "base=$base" >> "$GITHUB_OUTPUT"
   if [[ "$manual" == true ]]; then exit 0; fi
-  if jq -e --argjson docs_only "$docs_only" --arg more "${EXTRA_TEST_PATTERN:-}" '
+  scummbench=false
+  if [[ "$GITHUB_REPOSITORY" == tsilva/scummbench && "${GITHUB_REPOSITORY_ID:-}" == 1453828526 ]]; then
+    scummbench=true
+  fi
+  if jq -e --argjson scummbench "$scummbench" --argjson docs_only "$docs_only" --arg more "${EXTRA_TEST_PATTERN:-}" '
       def doc:
         test("^docs/.+[.]md\\z") or
         test("^(README|CONTRIBUTING|CHANGELOG|CODE_OF_CONDUCT|SECURITY|AGENTS|CLAUDE|SPECS|RELEASE_CHECKLIST|DESIGN_SYSTEM|CONTEXT|PLAN)[.]md\\z");
       def nonrelease: doc or ($docs_only == false and
-          (test("^(test/[A-Za-z0-9._-]+[.]test[.]mjs)\\z") or ($more != "" and test($more))));
+          (test("^(test/[A-Za-z0-9._-]+[.]test[.]mjs)\\z") or
+           ($scummbench and test("^test/[A-Za-z0-9._-]+[.]test[.]js\\z")) or
+           ($more != "" and test($more))));
       all(.files[];
         (.status == "added" or .status == "removed" or .status == "modified" or
           (.status == "renamed" and (.previous_filename | type == "string"))) and

@@ -16,6 +16,7 @@ import tempfile
 import time
 from urllib.parse import parse_qs, urlsplit
 
+import deployment_sizes
 import production_delivery as api
 import sentry_promote
 import vercel_fleet as fleet
@@ -348,7 +349,7 @@ def confirm_submission(cfg, response, expected):
         time.sleep(5)
 
 
-def stage(cfg, policy, root, sha, digest):
+def stage(cfg, policy, root, sha, digest, sizes=None, live=None):
     args = [api.required("RUNNER_TEMP") + "/vercel-cli/node_modules/.bin/vercel",
             "deploy", "--prebuilt", "--prod", "--skip-domain", "--archive=tgz", "--yes", "--non-interactive"]
     tags = receipt(sha, digest, policy)
@@ -357,6 +358,7 @@ def stage(cfg, policy, root, sha, digest):
         require(policy.get("layout") == "scummweb" and cfg["githubRepositoryId"] == 1194484994)
         args[0] = api.required("RUNNER_TEMP") + "/verified-vercel-cli/node_modules/.bin/vercel"
         args.insert(5, "--no-wait")
+    args.extend(deployment_sizes.arguments(sizes, live))
     for key, value in dict(tags, githubCommitSha=sha).items():
         args += ["--meta", key + "=" + value]
     env = dict(PATH=os.environ["PATH"], CI="true", VERCEL_TELEMETRY_DISABLED="1", VERCEL_TOKEN=api.required("VERCEL_TOKEN"))
@@ -486,12 +488,14 @@ def main():
             if operation == "stage":
                 step = "artifact integrity"
                 digest = assemble(cfg, policy, sha, root)
+                sizes = deployment_sizes.collect(root / policy["root"] / ".vercel/output")
             step = "OIDC login"
             access = fleet.login(cfg, sha, pin, WORKFLOW, CALLER)
             step = "registered binding"
             os.environ["VERCEL_TOKEN"] = fleet.read(cfg, access)
             step = "live project"
-            previous = fleet.destination(cfg)
+            live = fleet.live_deployment(cfg)
+            previous = live["id"]
             if operation == "inspect":
                 step = "live release provenance"
                 inspect_live(cfg, previous, sha)
@@ -506,7 +510,7 @@ def main():
                 require(previous == api.required("PREVIOUS"))
                 step = "staging"
                 api.context(cfg)
-                deployment = stage(cfg, policy, root, sha, digest)
+                deployment = stage(cfg, policy, root, sha, digest, sizes, live)
                 step = "staging receipt"
                 verify_stage(cfg, policy, deployment, sha, digest)
                 require(fleet.destination(cfg) == previous)

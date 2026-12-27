@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -33,7 +33,9 @@ case "$2" in
   */runs/3/attempts/1/jobs*) cat second ;;
   */runs/2/attempts/1/jobs*) cat skip ;;
   */runs/1/attempts/2/jobs*) cat release ;;
+  */runs/[4-9]/attempts/1/jobs*) cat "$(echo "$2" | cut -d/ -f6)" ;;
   */compare/${base}...${head}) cat diff ;;
+  */compare/*) touch compared-skip; exit 1 ;;
   *) exit 1 ;;
 esac
 `, { mode: 0o700 });
@@ -49,7 +51,7 @@ esac
     return Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").filter(Boolean).map(s => s.split("=")));
   };
   return {
-    json,
+    root, json,
     compare(files, extra) {
       json("diff", { status: "ahead", merge_base_commit: { sha: base }, files });
       return execute(script, extra);
@@ -173,4 +175,45 @@ test("owner Riftburn dispatch can reuse a promoted index without skipping a rele
     assert.deepEqual(compare([suite],{...vars,[key]:"other"}),{});
   json("release",{total_count:1,jobs:[]});
   assert.deepEqual(compare([suite],vars),{});
+});
+
+test("a long sequence of explicit skips compares exactly once against the promotion", t => {
+  const { root, compare, json } = fixture(t);
+  const runs = [9, 8, 7, 6, 5, 4].map(id => ({
+    id, run_number: id, run_attempt: 1, head_sha: String(id).repeat(40),
+  }));
+  for (const run of runs) {
+    json(String(run.id), { total_count: 1, jobs: [{
+      run_id: run.id, run_attempt: 1, head_sha: run.head_sha, conclusion: "success",
+      name: "eligibility / Check for documentation or test changes",
+      steps: [{ name: "Record intentional delivery skip", conclusion: "success" }],
+    }] });
+  }
+  json("runs", { workflow_runs: [...runs, { id: 1, run_attempt: 2, run_number: 1, head_sha: base }] });
+  const next = { GITHUB_RUN_NUMBER: "10" };
+  assert.deepEqual(compare([suite], next), { base, skip_delivery: "true" });
+  assert.equal(existsSync(join(root, "compared-skip")), false);
+  assert.equal(compare([suite, { ...suite, filename: "src/app.ts" }], next).skip_delivery, undefined);
+  json("6", { total_count: 1, jobs: [] });
+  assert.deepEqual(compare([suite], next), {});
+});
+
+test("only the registered ScummBench broker and direct unit tests qualify", t => {
+  const { compare, json } = fixture(t);
+  const env = { GITHUB_REPOSITORY: "tsilva/scummbench", GITHUB_REPOSITORY_ID: "1453828526" };
+  const file = { filename: "test/replay.test.js", status: "added" };
+  assert.deepEqual(compare([file], env), {});
+  assert.equal(compare([file]).skip_delivery, undefined);
+  json("release", { total_count: 1, jobs: [{
+    name: "Build, stage and promote the exact CI commit / promote / broker",
+    run_id: 1, run_attempt: 2, head_sha: base, conclusion: "success",
+  }] });
+  assert.deepEqual(compare([file], env), { base, skip_delivery: "true" });
+  assert.deepEqual(compare([file], { ...env, GITHUB_REPOSITORY_ID: "1" }), {});
+  assert.deepEqual(compare([file], { ...env, GITHUB_EVENT_NAME: "workflow_dispatch" }), {});
+  assert.deepEqual(compare([file], { ...env, DOCS_ONLY: "true" }), { base });
+  for (const filename of ["test/fixtures/replay.test.js", "web/app.js", "test/sim.js", "test/replay.test.jsx"]) {
+    assert.equal(compare([file, { ...file, filename }], env).skip_delivery, undefined);
+    assert.equal(compare([{ ...file, status: "renamed", previous_filename: filename }], env).skip_delivery, undefined);
+  }
 });

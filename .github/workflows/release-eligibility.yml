@@ -18,7 +18,7 @@ jobs:
   checks:
     uses: ./.github/workflows/production-ci-check.yml
     with:
-      verify-caller-boundaries: false
+      verify-caller-boundaries: ${{ github.repository == 'tsilva/scummbench' && github.repository_id == '1453828526' }}
   changes:
     name: Check for documentation or test changes
     runs-on: ubuntu-24.04
