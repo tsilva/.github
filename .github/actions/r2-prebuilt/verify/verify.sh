@@ -55,6 +55,10 @@ vercel_get "/v6/deployments/$DEPLOYMENT_ID/files" |
     [.[] | select(.name == "out") | function_paths([])] as $functions
     | ($policy.required | all(. as $name | $functions | index($name) != null))
     and ($policy.project != "riftburn" or ($functions | length == 0))
+    and ($policy.project != "aigrounds" or ($functions | all(
+      test("^out/(playgrounds/[a-z0-9-]+|experimental/transformer-forward-pass)([./]|$)") | not)))
+    and ($policy.project != "modelarchviz" or ($functions | all(
+      test("^out/models/[a-z0-9-]+([./]|$)") | not)))
     and ($policy.forbidden | all(. as $name | $functions | index($name) == null))
     and ($policy.staticRoutes | all(. as $route | $functions | all(
     . != ("out/" + $route) and
