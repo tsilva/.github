@@ -69,7 +69,9 @@ def promoted(get=api):
                 if name in names or "publish / verify-pages" not in names:
                     break
             if run["conclusion"] == "success" and not any(
-                job["name"] == "Check for documentation or test changes" and any(
+                job["name"] in ("Check for documentation or test changes",
+                                "eligibility / Check for documentation or test changes",
+                                "Check for documentation-only changes") and any(
                     step["name"] == "Record intentional delivery skip" and step["conclusion"] == "success"
                     for step in job["steps"]) for job in jobs):
                 raise ValueError("Missing promotion or explicit delivery skip")

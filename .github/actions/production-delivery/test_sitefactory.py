@@ -179,6 +179,7 @@ class SiteFactory(unittest.TestCase):
         def run(args, cwd, env, **kwargs):
             self.assertEqual(args[1:8], ["deploy", "--prebuilt", "--environment", "preview",
                                          "--archive=tgz", "--yes", "--non-interactive"])
+            self.assertTrue(any(x.startswith("prebuiltBytesV1=") for x in args))
             self.assertNotIn("--prod", args)
             self.assertNotIn("--skip-domain", args)
             self.assertEqual(env["VERCEL_PROJECT_ID"], sf.CFG["vercelProjectId"])

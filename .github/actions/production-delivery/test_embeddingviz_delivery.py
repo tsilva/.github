@@ -110,8 +110,9 @@ class DeliveryTests(unittest.TestCase):
                 patch.object(ev.subprocess, "run") as client:
             client.return_value.returncode = 0
             client.return_value.stdout = b'{"status":"ok","deployment":{"id":"dpl_1"}}'
-            self.assertEqual(ev.stage(self.root, self.sha, self.digest), "dpl_1")
+            self.assertEqual(ev.stage(self.root, self.sha, self.digest, ((7, 5, 0, 0, 0, 0), (0, 0, 0))), "dpl_1")
             args = client.call_args.args[0]
+            self.assertIn("prebuiltBytesV1=7-5-0-0-0-0", args)
             self.assertNotIn("synthetic", str(args))
             self.assertTrue({"--prebuilt", "--skip-domain", "--prod"}.issubset(args))
             self.assertEqual({k for k in client.call_args.kwargs["env"] if "TOKEN" in k}, {"VERCEL_TOKEN"})

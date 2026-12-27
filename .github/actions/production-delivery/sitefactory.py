@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlencode
 
+import deployment_sizes
 import production_delivery as api
 import vercel_fleet as fleet
 from vercel_broker import require
@@ -277,7 +278,7 @@ def preview(deployment):
     return row
 
 
-def stage(kind, html, tags):
+def stage(kind, html, tags, live=None):
     args = [api.required("RUNNER_TEMP") + "/verified-vercel-cli/node_modules/.bin/vercel",
             "deploy", "--prebuilt", "--environment", "preview", "--archive=tgz", "--yes", "--non-interactive"]
     tags = dict(tags, sitefactoryPreview=kind)
@@ -292,6 +293,7 @@ def stage(kind, html, tags):
                 dest = target / "static" / key.split("/", 1)[1]
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(data)
+        args.extend(deployment_sizes.arguments(deployment_sizes.collect(target), live, "Preview " + kind))
         env = dict(PATH=os.environ["PATH"], HOME=home, CI="true", VERCEL_TELEMETRY_DISABLED="1",
                    VERCEL_ORG_ID=fleet.TEAM, VERCEL_PROJECT_ID=CFG["vercelProjectId"],
                    VERCEL_TOKEN=api.required("VERCEL_TOKEN"))
@@ -425,16 +427,18 @@ def deploy(root):
     try:
         old = current()
         require(len(set(old.values())) == 2 and len({old[h] for h in HOSTS if HOSTS[h] == "proposal"}) == 1)
+        live = {}
         for host, kind in HOSTS.items():
             previous = old[host]
             row = preview(previous)
+            live[kind] = row
             require(previous == BASELINE[kind] or
                     (row["prebuilt"] is True and row["meta"].get("sitefactoryPreview") == kind
                      and re.fullmatch("[a-f0-9]{64}", row["meta"].get("sitefactoryReceipt", ""))))
         print("Rollback targets", old, flush=True)
         tags = dict(prebuiltCommit=sha, prebuiltRun=api.required("GITHUB_RUN_ID"),
                     prebuiltRunAttempt="1", sitefactoryPublicManifest=manifest, sitefactoryReceipt=receipt)
-        new = {kind: stage(kind, html, tags) for kind in ("launch", "proposal")}
+        new = {kind: stage(kind, html, tags, live[kind]) for kind in ("launch", "proposal")}
         require(identity() == (sha, pin))
         switch(old, new, html)
     finally:

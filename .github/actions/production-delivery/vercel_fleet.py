@@ -97,6 +97,10 @@ def read(config, token):
 
 
 def destination(config):
+    return live_deployment(config)["id"]
+
+
+def live_deployment(config):
     project = config["vercelProjectId"]
     api.verify_vercel(config)
     current = set()
@@ -109,7 +113,7 @@ def destination(config):
     require(record["projectId"] == project and record["id"] == deployment
             and record["target"] == "production" and record["readyState"] == "READY"
             and api.production_aliases_assigned(record))
-    return deployment
+    return record
 
 
 def create(config, access):

@@ -969,3 +969,17 @@ unknown paths, payload headers, anonymous cache hits, private bypasses and
 the immutable asset manifest before promotion. Adopt only a reviewed
 revision with matching broker and publisher registrations. Existing pins
 continue using their original implementation.
+
+## Avoiding redundant deliveries
+
+The release classifier examines up to 15 prior successful candidates from the latest 50 successful main runs. It walks past explicit skips and reserved cache audits, then compares the full range once against the last confirmed promotion. This keeps a series of documentation or test changes from causing a periodic rebuild. Missing evidence, an ambiguous rename, a truncated comparison or an unrecognized job requires ordinary delivery. A manual release cannot be skipped by the classifier.
+
+ScummBench can adopt the shared release eligibility workflow using an `eligibility` job. Keep its exact main and CI event checks, caller boundary tests, secret sync and broker promotion job name. Gate both synchronization and publication on a successful eligibility job with `publish` equal to `true`. Only the registered ScummBench identity adds direct `test/*.test.js` files to the existing test patterns. Fixtures, production files and mixed changes still deploy. Keep the public results verification and private route exclusions intact. Review and pin the workflow separately in each caller. Never update access automatically.
+
+## Deployment size warnings
+
+The fleet broker measures the final prebuilt tree after asset extraction, before signing in to stage it. EmbeddingViz measures its reconstructed static output. Sitefactory measures the launch and proposal previews separately. Review the staging job summary for the total, static and functions directory bytes plus peak Node.js, Python and other bundle sizes. Limits are advisory at 100 MB total, 25 MB static, 5 MB per Node.js bundle and 30 MB per Python bundle. MB means one million bytes. Growth of at least 1 MB and at least 10% against the live baseline also generates a warning, including a new category of at least 1 MB. These local file sizes differ from the storage Vercel meters.
+
+The broker records six counts in deployment metadata under `prebuiltBytesV1`, in the order above, separated by hyphens. No file names or contents are included. Each candidate compares with the matching verified live alias target, including after rollback. An older deployment or invalid baseline gives absolute measurements only. A deployment with no recorded measurements cannot establish a zero baseline. Comparisons have no role in release authorization, artifact validation, retention or promotion.
+
+Measurements count regular files at each archive path. Symlinks and their targets through aliases are skipped. The functions directory can include shared files outside individual bundles. Only physical `.func` directories under `functions/` count as bundles. Missing, invalid or oversized runtime metadata falls into the other category. Run `python3 -B -m unittest discover -s .github/actions/production-delivery -p 'test_*.py'` to check the reporting and delivery boundaries.

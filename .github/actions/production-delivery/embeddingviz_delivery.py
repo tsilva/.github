@@ -12,6 +12,7 @@ import sys
 import tempfile
 import zipfile
 
+import deployment_sizes
 import production_delivery as api
 import sentry_project
 import sentry_promote
@@ -195,10 +196,23 @@ def classify(result):
     return "client rejection"
 
 
-def stage(root, sha, digest):
+def live_sizes(config, previous):
+    try:
+        row = api.vercel_request(config, "GET", "/v13/deployments/" + api.deployment_id(previous))
+        if (row["projectId"] == broker.PROJECT and row["id"] == previous and row["target"] == "production"
+                and row["readyState"] == "READY" and api.production_aliases_assigned(row)):
+            return row
+    except Exception:
+        # Optional read. A missing baseline cannot relax or block the existing delivery checks.
+        pass
+    return None
+
+
+def stage(root, sha, digest, sizes=None, live=None):
     run = api.required("GITHUB_RUN_ID")
     args = [api.required("RUNNER_TEMP") + "/vercel-cli/node_modules/.bin/vercel",
             "deploy", "--prebuilt", "--prod", "--skip-domain", "--archive=tgz", "--yes", "--non-interactive"]
+    args.extend(deployment_sizes.arguments(sizes, live))
     for key, value in dict(prebuiltCommit=sha, githubCommitSha=sha, prebuiltRun=run,
                            prebuiltAttempt="1", staticDigest=digest).items():
         args += ["--meta", key + "=" + value]
@@ -246,6 +260,7 @@ def main(operation):
                 step = "static artifact verification"
                 archive, digest = artifact(sha)
                 assemble(archive, root, api.required("PUBLIC_MANIFEST") if profile == "cdn" else None)
+                sizes = deployment_sizes.collect(root / ".vercel/output")
             step = "OIDC and isolated source"
             os.environ["VERCEL_TOKEN"] = token(config)
             step = "project and alias verification"
@@ -261,7 +276,7 @@ def main(operation):
             if operation == "stage":
                 step = "prebuilt staging"
                 api.context(config)
-                deployment = stage(root, sha, digest)
+                deployment = stage(root, sha, digest, sizes, live_sizes(config, previous))
                 step = "staging receipt"
                 verify_stage(config, deployment, sha, digest)
                 require(destination(config) == previous)
