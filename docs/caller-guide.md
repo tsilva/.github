@@ -952,3 +952,20 @@ against the protected Vercel production alias and the canonical hostname.
 A canonical edge challenge requires a fresh hosted observation of the same
 path. Never follow SSO redirects. Check their destination, return URL and
 no-store policy. Public, cached, challenged or unverified responses fail.
+
+## Static catalog pages
+
+The Next.js packager converts only the public catalog pages of AIgrounds,
+ModelArchViz and MinariViz. Catalog routes need a complete build-time
+parameter list and disabled runtime fallback. The build compares HTML,
+React payloads and segment bytes with the Next.js output before removing
+matching prerender aliases. Missing or changed inputs stop packaging.
+The AIgrounds iframe keeps its original URL. API functions, shared runtime
+bundles, error pages and provider routes stay outside the conversion.
+
+Run `node --test .github/actions/r2-prebuilt/static-pages.test.mjs` to check
+the conversion. Verify the staged routes and React navigation, including
+unknown paths, payload headers, anonymous cache hits, private bypasses and
+the immutable asset manifest before promotion. Adopt only a reviewed
+revision with matching broker and publisher registrations. Existing pins
+continue using their original implementation.

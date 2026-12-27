@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { projectFor } from "../publish-r2-assets/projects.mjs";
+import { staticPages } from "./static-pages.mjs";
 import { externalizeNext } from "./externalize-next.mjs";
 
 import { checkProtectedBuild } from "./protected/build.mjs";
@@ -35,6 +36,7 @@ export async function packageNext(output, directory, env) {
   assert.ok(Array.isArray(plan.objects) && (plan.objects.length || !policy.runtime), "Missing base manifest");
   await mkdir(directory, { recursive: true });
   const protectedSite = project.repository === "tsilva/reshoot";
+  staticPages(policy.project, output);
   const next = await externalizeNext(output, directory, { ...project, entry: policy.entry });
   if (["reshoot", "aigrounds", "modelarchviz", "llame", "curriculum-vitae"].includes(policy.project)) {
     assert.equal(plan.objects.length, 0);
