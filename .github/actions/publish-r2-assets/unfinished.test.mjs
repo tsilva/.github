@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {realpath,mkdtemp,readFile,rm,symlink,writeFile} from "node:fs/promises";
+import {realpath,mkdir,mkdtemp,readFile,rm,symlink,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {publisher} from "./unfinished/worker.mjs";
@@ -119,7 +119,8 @@ test("the signed-out probe depends on successful promotion, including after opti
   const check=workflow.split("\n  protection:\n")[1];
   assert.match(check,/^    needs: \[promote, observe-results\]\n/);
   const observe=workflow.split("\n  observe-results:\n")[1].split("\n  protection:\n")[0];
-  assert.match(observe,/needs: \[promote, stage\]/);
+  assert.match(observe,/needs: \[promote, stage, refresh-results\]/);
+  assert(observe.includes("needs.refresh-results.result == 'success'"));
   assert.match(observe,/needs\.promote\.result == 'success' &&\s+github.repository_id == '1453828526'/);
   assert(observe.includes("SCUMMBENCH_PHASE: after") && observe.includes("id-token: write"));
   assert(!check.includes("id-token:") && check.includes('test "$OBSERVATION" = success'));
@@ -162,5 +163,46 @@ test("version model URLs with the immutable graph and QR imports with the file d
   for(const item of entries) {
     validateAddress(item,qr);
     assert.equal(item.url,qr.cdn+"/"+item.key+(item.key.endsWith(".mjs") ? "?v="+version : ""));
+  }
+});
+
+test("ScummBench binds both documents to one immutable graph, excluding local and mutable files",async t=>{
+  const root=await mkdtemp(join(await realpath(tmpdir()),"bench-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const project=protectedSites.get("1453828526");
+  await mkdir(join(root,"fonts"));
+  const write=(name,text)=>writeFile(join(root,name),text);
+  const page=names=>'<head><meta name="release" content="'+"a".repeat(40)+'">'+
+    ["styles.css","library.css","favicon.png",...names].map(name=>name.endsWith(".js")?
+      '<script src="./'+name+'"></script>':'<link href="./'+name+'">').join("")+'</head>';
+  await write("index.html",page(["app.js"]));
+  await write("replays.html",page(["replays.js","watch.css"]));
+  for (const name of ["replays.js","stream.js","watch.js","action-overlay.js","replay-model.js","catalog.js",
+    "library.js","library-query.js","watch.css","replays.css","library.css","favicon.png","fonts/inter-variable.woff2",
+    "fonts/space-grotesk.woff2","spectator.js","results.json","build-info.json"]) await write(name,"fixture");
+  for(const name of ["chart.js","results-model.js","live-results.js","sample-data.js"]) await write(name,"fixture");
+  await write("build-info.json",JSON.stringify({commit:"a".repeat(40)}));
+  await write("app.js","import './library.js'");
+  await write("styles.css","src:url('./fonts/space-grotesk-ext.woff2')");
+  await assert.rejects(collect(root,join(root,"bad"),project),/CSS dependency/);
+  await write("fonts/space-grotesk-ext.woff2","font");
+  await assert.rejects(collect(root,join(root,"bad"),project),/replays.css/);
+  await write("replays.html",page(["replays.js","watch.css","replays.css"]));
+  await write("build-info.json",JSON.stringify({commit:"b".repeat(40)}));
+  await assert.rejects(collect(root,join(root,"bad"),project),/Unmatched page release/);
+  const info=JSON.stringify({commit:"a".repeat(40)});
+  await write("build-info.json",info);
+  const items=await collect(root,join(root,"out"),project);
+  validateBundle(items,project);
+  for (const item of items) validateAddress(item,project);
+  const base=new URL(".",items[0].url).href;
+  for(const [doc,entry] of [["index.html","app.js"],["replays.html","replays.js"]]) {
+    const html=await readFile(join(root,doc),"utf8");
+    for(const name of ["styles.css","favicon.png","library.css",entry]) assert(html.includes(base+name));
+    await assert.rejects(readFile(join(root,entry)),{code:"ENOENT"});
+  }
+  for(const name of ["results.json","build-info.json","spectator.js"]) {
+    assert(!items.some(x=>x.key.endsWith("/"+name)));
+    assert.equal(await readFile(join(root,name),"utf8"),name==="build-info.json" ? info : "fixture");
   }
 });

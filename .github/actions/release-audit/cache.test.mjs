@@ -246,7 +246,9 @@ test("public page families require an isolated same-revision hostname purge",()=
     assert.throws(()=>hostnameCoverage(entry,registeredCaller.replace("needs: publish","needs: build")));
     if(entry===sites.nesvibes)assert.throws(()=>hostnameCoverage(entry,caller));
   }
-  assert.match(workflow,/\.name == "publish \/ promote"/);
+  assert(workflow.includes('job="publish / promote"'));
+  assert(workflow.includes('if [[ "$GITHUB_REPOSITORY_ID" == 1453828526 ]]; then\n            job="Build, stage and promote the exact CI commit / promote / broker"'));
+  assert(workflow.includes('.name == $job') && workflow.includes('--arg job "$job"'));
   assert(workflow.includes('const hosts = [site + ".tsilva.eu"];'));
   assert(workflow.includes("await request(endpoint, secret.secretValue, { hosts })"));
   assert.doesNotMatch(workflow,/actions\/checkout|\buses:|inputs\.|purge_everything|\bfiles\b/);

@@ -131,14 +131,32 @@ export async function check(phase, sha, request, independent) {
   }
   const page = await get(site + "/", 200);
   assert.match(page.headers.get("content-type"), /^text\/html\b/i);
-  assert(!/^(HIT|STALE|UPDATING|REVALIDATED)$/i.test(page.headers.get("cf-cache-status")));
+  const cached = page.headers.get("x-scummbench-cache");
+  if (!cached) assert(!/^(HIT|STALE|UPDATING|REVALIDATED)$/i.test(page.headers.get("cf-cache-status")));
   const html = await page.text();
   assert(html.includes('id="results"') &&
     /src="https:\/\/assets-scummbench\.tsilva\.eu\/site-assets\/bundle\/[a-f0-9]{64}\/app\.js"/.test(html));
   assert(!/spectator\.js|\/api\/live\//.test(html));
-  const build = await (await get(site + "/build-info.json", 200)).json();
+  const info = await get(site + "/build-info.json", 200);
+  assert(!/^(HIT|STALE|UPDATING|REVALIDATED)$/i.test(info.headers.get("cf-cache-status")));
+  const build = await info.json();
   assert.match(build.commit, /^[a-f0-9]{40}$/);
-  if (phase === "after") assert.equal(build.commit, sha, "Stale public deployment");
+  const stamp = '<meta name="release" content="' + build.commit + '">';
+  if (cached || phase === "after") {
+    assert(cached === "HIT" || cached === "MISS");
+    assert(html.includes(stamp), "Stale homepage");
+    assert.match(page.headers.get("cache-control"), /max-age=0, must-revalidate/);
+  }
+  if (phase === "after") {
+    assert.equal(build.commit, sha, "Stale public deployment");
+    const again = await get(site + "/", 200);
+    assert.equal(again.headers.get("x-scummbench-cache"), "HIT");
+    const base = html.match(/src="(https:\/\/assets-scummbench\.tsilva\.eu\/site-assets\/bundle\/[a-f0-9]{64}\/)app\.js"/)[1];
+    const hit = await again.text();
+    assert(hit.includes(stamp) && hit.includes('src="' + base + 'app.js"'), "Stale cache hit");
+    const replay = await (await get(site + "/replays.html", 200)).text();
+    assert(replay.includes(stamp) && replay.includes('src="' + base + 'replays.js"'), "Stale replay entry");
+  }
   const redirect = await get(site + "/api/results", 307);
   assert.equal(redirect.headers.get("location"), feed);
   await redirect.body?.cancel();
