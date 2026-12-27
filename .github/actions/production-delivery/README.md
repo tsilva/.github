@@ -707,9 +707,33 @@ as the standalone `scummbench-release-observer` Worker without bindings.
 Review the exact broker revision when updating pins. Keep the existing
 site asset publisher separate. The observer never receives bucket access.
 
-The Worker authenticates the GitHub job and reads 11 fixed public routes.
+The Worker authenticates the GitHub job and checks 11 fixed public routes.
+After promotion it also repeats the homepage read and checks the replay document.
 The audience binds the phase, manifest and a fresh nonce. The job checks
 that the receipt matches the commit, run, first attempt and requested
 observation, with a maximum clock difference of one minute. After promotion
 the public build must also match the commit. A failed check blocks success.
 Protected projects retain their existing signed-out probes.
+
+### ScummBench homepage and asset rollout
+
+Keep the existing results publisher independent. The static asset publisher
+accepts the two entries' explicit module and stylesheet graph, WOFF2 subsets
+and favicon. The packager removes those copies from the Vercel artifact.
+The hosted CDN check must pass for the entire manifest before staging.
+
+Before adopting this revision, review the publisher and observer pins,
+the broker's Infisical trust and the ScummBench-only hostname purge grant
+for `refresh-public-pages.yml`. Deploy
+`.github/actions/r2-prebuilt/protected/homepage.mjs` as a separate Worker
+without bindings on `https://scummbench.tsilva.eu/` only. Keep the zone's
+shared rules unchanged. Verify route availability and Workers Free headroom.
+Old releases lack the opt-in header and stay uncached. Never activate the
+new site build with the previous asset allowlist.
+
+The anonymous root has a five-minute edge lifetime and browser revalidation.
+After promotion, require the same attempt's broker success and purge the
+hostname before checking the release stamp, cache hit and matching replay
+asset prefix. On rollback immediately purge the same hostname and verify
+the selected build, including the second request for cache-enabled builds.
+Keep the prior immutable object graph and the independent results feed.

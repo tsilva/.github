@@ -17,10 +17,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          job="publish / promote"
+          if [[ "$GITHUB_REPOSITORY_ID" == 1453828526 ]]; then
+            job="Build, stage and promote the exact CI commit / promote / broker"
+          fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
-            jq -e --arg sha "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" '
+            jq -e --arg job "$job" --arg sha "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" '
               .total_count == (.jobs | length) and
-              ([.jobs[] | select(.name == "publish / promote" and
+              ([.jobs[] | select(.name == $job and
                 .head_sha == $sha and .run_id == $run and .run_attempt == $attempt and
                 .status == "completed" and .conclusion == "success")] | length == 1)'
   purge:
@@ -34,6 +38,7 @@ jobs:
        (github.repository == 'tsilva/aipit' && github.repository_id == '1176180208') ||
        (github.repository == 'tsilva/dontflinch' && github.repository_id == '1501986294') ||
        (github.repository == 'tsilva/nesvibes' && github.repository_id == '1185444888') ||
+       (github.repository == 'tsilva/scummbench' && github.repository_id == '1453828526') ||
        (github.repository == 'tsilva/scummweb' && github.repository_id == '1194484994') ||
        (github.repository == 'tsilva/llame' && github.repository_id == '1174573273') ||
        (github.repository == 'tsilva/aigrounds' && github.repository_id == '1176162073') ||
@@ -62,6 +67,7 @@ jobs:
           const zone = "524c77bba4357898cc6ad2d6eed44027";
           const env = process.env;
           const site = new Map([
+            ["1453828526", "scummbench"],
             ["1194484994", "scummweb"],
             ["1185444888", "nesvibes"],
             ["1238743750", "modelviz"],

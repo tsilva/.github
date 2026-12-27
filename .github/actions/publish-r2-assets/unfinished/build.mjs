@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {appendFile,lstat,mkdir,readFile,readdir,realpath,writeFile} from "node:fs/promises";
+import {appendFile,lstat,mkdir,readFile,readdir,realpath,unlink,writeFile} from "node:fs/promises";
 import {dirname,join,resolve} from "node:path";
 import {bundleType,bundleDigest,bundleURL} from "./policy.mjs";
 import {projectFor} from "../projects.mjs";
@@ -65,23 +65,40 @@ export async function collect(root,dir,project) {
         assert(paths.has(path),"Unpublished JS dependency: "+path);
     }
   }
-  const index=join(root,"index.html");
-  let html=(await read(index)).toString();
-  const linked=new Set();
-  html=html.replace(/(src|href)="(?:\.\/|\/)?([^"?]+)(?:\?[^"]*)?"/g,(original,attr,name)=>{
-    if(!paths.has(name)) return original;
-    linked.add(name);
-    return attr+'="'+base+name+'"';
-  });
-  assert(html.includes("<head>") && html.includes("</head>"));
-  if(!tube) assert([...linked].some(x=>x.endsWith(".css")) && (vite || linked.has("app.js")),"Unlinked assets");
-  if(repository==="tsilva/waldofinder") {
-    assert(linked.has("hosted.js") && html.includes('rel="modulepreload" href="'+base+'hosted.js"'),
-      "Missing immutable hosted module preload");
+  const bench=repository==="tsilva/scummbench";
+  const pages=[];
+  let release;
+  if(bench) {
+    release=JSON.parse(await read(join(root,"build-info.json"))).commit;
+    assert.match(release,/^[a-f0-9]{40}$/);
+    // The closed allowlist contains exactly the required 21 public files.
+    assert.equal(paths.size,21,"Incomplete ScummBench graph");
   }
-  const hints='<link rel="preconnect" href="'+project.cdn+'" crossorigin>';
-  const meta=tube || repository==="tsilva/bodybeat" ? '<meta name="public-assets" content="'+base+'">' : "";
-  await writeFile(index,html.replace("<head>","<head>"+hints+meta));
+  for(const page of bench ? ["index.html","replays.html"] : ["index.html"]) {
+    const index=join(root,page);
+    let html=(await read(index)).toString();
+    const linked=new Set();
+    html=html.replace(/(src|href)="(?:\.\/|\/)?([^"?]+)(?:\?[^"]*)?"/g,(original,attr,name)=>{
+      if(!paths.has(name)) return original;
+      linked.add(name);
+      return attr+'="'+base+name+'"';
+    });
+    assert(html.includes("<head>") && html.includes("</head>"));
+    if(bench) {
+      const expected=page==="index.html" ? ["app.js"] : ["replays.js","watch.css","replays.css"];
+      for(const name of ["styles.css","library.css","favicon.png",...expected])
+        assert(linked.has(name),"Missing "+page+" dependency: "+name);
+      assert(!/data:font|(?:src|href)=["'](?:\.\/|\/)?[\w/-]+\.(?:js|css|woff2|png)\b/.test(html),"Unpublished page dependency");
+      assert(html.includes('<meta name="release" content="'+release+'">'),"Unmatched page release");
+    } else if(!tube) assert([...linked].some(x=>x.endsWith(".css")) && (vite || linked.has("app.js")),"Unlinked assets");
+    if(repository==="tsilva/waldofinder") {
+      assert(linked.has("hosted.js") && html.includes('rel="modulepreload" href="'+base+'hosted.js"'),
+        "Missing immutable hosted module preload");
+    }
+    const hints='<link rel="preconnect" href="'+project.cdn+'" crossorigin>';
+    const meta=tube || repository==="tsilva/bodybeat" ? '<meta name="public-assets" content="'+base+'">' : "";
+    pages.push([index,html.replace("<head>","<head>"+hints+meta)]);
+  }
   const objects=[];
   for(const {name,bytes,contentType,sha256} of files) {
     const key=prefix+name;
@@ -89,6 +106,10 @@ export async function collect(root,dir,project) {
     await writeFile(join(dir,key),bytes,{flag:"wx"});
     objects.push({key,contentType,sha256,size:bytes.length,url:bundleURL(project,key,sha256),cacheControl:immutableCacheControl});
   }
+  for(const [index,html] of pages) await writeFile(index,html);
+  // Only the two public documents and mutable projections need the app origin.
+  // Staging is gated on verifying these exact objects on the public CDN.
+  if(bench) for(const {name} of files) await unlink(join(root,name));
   return objects;
 }
 

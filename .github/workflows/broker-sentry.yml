@@ -182,11 +182,22 @@ jobs:
       previous: ${{ needs.stage.outputs.previous }}
       manifest: ${{ needs.stage.outputs.manifest }}
 
-  # Only the public results job may request observer credentials after promotion.
-  observe-results:
-    needs: [promote, stage]
+  refresh-results:
+    needs: promote
     if: >-
       !cancelled() && inputs.promote && needs.promote.result == 'success' &&
+      github.repository == 'tsilva/scummbench' && github.repository_id == '1453828526'
+    permissions:
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/refresh-public-pages.yml
+
+  # Only the public results job may request observer credentials after promotion.
+  observe-results:
+    needs: [promote, stage, refresh-results]
+    if: >-
+      !cancelled() && inputs.promote && needs.refresh-results.result == 'success' &&
+      needs.promote.result == 'success' &&
       github.repository_id == '1453828526'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

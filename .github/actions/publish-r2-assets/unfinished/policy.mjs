@@ -22,7 +22,7 @@ export function bundleType(repository, key) {
   if (!match) return null;
   const path = match[1];
   const files = {
-    "tsilva/scummbench": /^(?:(?:app|chart|results-model|live-results|sample-data)\.js|styles\.css|fonts\/inter-variable\.woff2)$/,
+    "tsilva/scummbench": /^(?:(?:app|chart|results-model|live-results|sample-data|library|library-query|catalog|replay-model|action-overlay|watch|stream|replays)\.js|(?:styles|library|replays|watch)\.css|favicon\.png|fonts\/(?:inter-variable|space-grotesk(?:-ext)?)\.woff2)$/,
     "tsilva/chatex": /^(?:app\.js|qr\.mjs|style\.css)$/,
     "tsilva/tubescribe": /^(?:app\.js|realtime\.js|style\.css)$/,
     "tsilva/shelfer": /^(?:(?:app|comparison|core|library|locations|prompts|workflow)\.js|styles\.css)$/,
@@ -31,7 +31,7 @@ export function bundleType(repository, key) {
     "tsilva/bodybeat": /^(?:assets\/index-[\w-]{8,64}\.css|models\/(?:hands\/(?:vision_bundle\.js|vision_wasm(?:_nosimd)?_internal\.(?:wasm|js)|hand_landmarker\.task)|movenet\/(?:model\.json|group1-shard[12]of2\.bin)))$/,
   };
   if (!Object.hasOwn(files,repository) || !files[repository].test(path)) return null;
-  return ({js:"text/javascript",mjs:"text/javascript",css:"text/css",woff:"font/woff",woff2:"font/woff2",
+  return ({js:"text/javascript",mjs:"text/javascript",css:"text/css",woff:"font/woff",woff2:"font/woff2",png:"image/png",
     task:"application/octet-stream",bin:"application/octet-stream",json:"application/json",wasm:"application/wasm"})[path.split(".").pop()];
 }
 

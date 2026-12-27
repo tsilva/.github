@@ -24,7 +24,7 @@ async function observeRelease(request, read = fetch) {
       checks++;
       return read(address, {redirect:"manual", headers:options.headers, signal:options.signal});
     }, () => { throw Error("Challenge"); });
-    assert.equal(checks, 11);
+    assert.equal(checks, phase === "after" ? 13 : 11);
     return Response.json({phase,manifest,sha,run,attempt,nonce,checks,checkedAt:Date.now()},
       {headers:{"Cache-Control":"no-store"}});
   } catch {
