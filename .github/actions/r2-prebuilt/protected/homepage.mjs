@@ -39,7 +39,7 @@ export async function homepage(request, cache, origin) {
   // Only the Worker copy may be reused. Bound stale time even if a purge fails.
   headers.delete("CDN-Cache-Control");
   headers.delete("Cloudflare-CDN-Cache-Control");
-  headers.set("Cache-Control", "public, max-age=300");
+  headers.set("Cache-Control", "public, max-age=86400");
   try {
     await cache.put(key,new Response(response.clone().body,{headers}));
   } catch { return respond(response,"BYPASS"); }
