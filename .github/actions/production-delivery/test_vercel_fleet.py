@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+from pathlib import Path
 import time
 import unittest
 from unittest.mock import patch
@@ -97,3 +98,34 @@ class Fleet(unittest.TestCase):
                 else:
                     f.revision(*args)
             ci.assert_called_once_with(cfg, self.sha)
+
+    def test_registered_cache_and_purge_pins_must_match_the_release(self):
+        root = Path(__file__).resolve().parent
+        releases = json.loads((root / "fleet-releases.json").read_text())
+        caller = ".github/workflows/production-delivery.yml"
+        for rid in ("1194484994", "1252573192"):
+            cfg = self.config(rid)
+            repo = cfg["repository"]
+            path = root.parents[1] / "fixtures" / repo.split("/")[1] / "production-delivery.yml.txt"
+            fixture = path.read_bytes()
+            jobs = (b"cache-contract.yml@PIN", b"refresh-public-pages.yml@PIN")
+            for job in jobs:
+                self.assertEqual(fixture.count(job), 1)
+            os.environ.update(GITHUB_WORKFLOW_REF=repo + "/" + caller + "@refs/heads/main",
+                              GITHUB_REF="refs/heads/main", GITHUB_SHA=self.sha,
+                              SHARED_DELIVERY_REVISION=self.pin, GH_TOKEN="fake")
+            with patch.object(f.api, "verify_ci") as ci, patch.object(f.api, "request") as http:
+                for mismatch in (None, *jobs):
+                    candidate = fixture
+                    if mismatch:
+                        candidate = candidate.replace(mismatch, mismatch.replace(b"PIN", b"c" * 40))
+                    data = candidate.replace(b"PIN", self.pin.encode())
+                    http.side_effect = [{"object": {"sha": self.sha}}, dict(
+                        type="file", encoding="base64", content=base64.b64encode(data))]
+                    args = cfg, caller, releases[rid]["digest"]
+                    if mismatch:
+                        with self.assertRaises(ValueError):
+                            f.revision(*args)
+                    else:
+                        self.assertEqual(f.revision(*args), (self.sha, self.pin))
+                ci.assert_called_once_with(cfg, self.sha)

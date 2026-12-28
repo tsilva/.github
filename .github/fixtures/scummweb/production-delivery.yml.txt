@@ -1,0 +1,142 @@
+name: Production delivery
+run-name: ${{ (github.event_name == 'schedule' || inputs.cache_audit == true) && 'Audit public HTML cache' || 'Production delivery' }}
+
+on:
+  schedule:
+    - cron: '47 3 * * *'
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      stage_prebuilt:
+        description: Stage without synchronization, asset publication or promotion
+        type: boolean
+        default: false
+      cache_audit:
+        type: boolean
+        description: Only audit public HTML caching without deployment or purge
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ (github.event_name == 'schedule' || inputs.cache_audit == true) && 'cache-audit' || 'production-secret-delivery' }}
+  cancel-in-progress: false
+
+jobs:
+  # Both / and /compatibility need old and new HITs in a matching location.
+  # A manual release sends the full archive. Use cache_audit for a read-only check.
+  cache:
+    needs: changes
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'schedule' || inputs.cache_audit == true) ||
+       (needs.changes.result == 'success' && needs.changes.outputs.skip_delivery != 'true'))
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/cache-contract.yml@PIN
+    with:
+      audit: ${{ (github.event_name == 'schedule' || inputs.cache_audit == true) }}
+
+  changes:
+    name: Check for documentation or test changes
+    if: >-
+      (github.event_name == 'workflow_dispatch' && !inputs.cache_audit) ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+       github.event.workflow_run.repository.id == github.repository_id &&
+       github.event.workflow_run.head_sha == github.sha &&
+       github.event.workflow_run.head_repository.id == github.repository_id)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      base: ${{ steps.diff.outputs.base }}
+      skip_delivery: ${{ steps.diff.outputs.skip_delivery }}
+      storage_only: ${{ steps.diff.outputs.storage_only }}
+      # Reuse only a completed scan from this commit and CI attempt.
+      snapshot_verified: ${{ steps.diff.outputs.verified }}
+    steps:
+      - name: Compare with the last confirmed promotion
+        id: diff
+        uses: tsilva/.github/.github/actions/r2-prebuilt/changes@PIN
+        with:
+          extra-test-pattern: '^(agent-backbone/test/[A-Za-z0-9._-]+[.]test[.]js|scripts/test/[A-Za-z0-9._-]+[.]test[.]mjs)\z'
+          full-check-pattern: '^(web-shell/|data/runtime-|scripts/(externalize-|prepare-public-|verify-public-|confirm-release-cdn|public-release-|materialize-static-|generate-runtime-|manage_scummvm_assets)|(lib/(site-config|public-release-assets|scummvm-shell-assets)|app/shared-catalog-data)[.])'
+
+      - name: Record intentional delivery skip
+        if: steps.diff.outputs.skip_delivery == 'true'
+        run: echo "Only documentation or test suites changed since the last promotion. Skipping delivery." >> "$GITHUB_STEP_SUMMARY"
+
+  checks:
+    name: Verify the exact Production CI run
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && !inputs.cache_audit) ||
+       (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        github.event.workflow_run.repository.id == github.repository_id &&
+        github.event.workflow_run.head_repository.id == github.repository_id))
+    permissions:
+      contents: read
+      actions: read
+    uses: tsilva/.github/.github/workflows/production-ci-check.yml@80d3ba6db89ed975a3c9abe44798f1b35bcf8113
+    with:
+      verify-caller-boundaries: false
+
+  secrets:
+    needs: changes
+    if: needs.changes.outputs.skip_delivery != 'true' && needs.changes.outputs.snapshot_verified != 'true'
+    name: Check committed secrets before production delivery
+    uses: ./.github/workflows/secret-scanning.yml
+
+  publish:
+    needs: [changes, checks, secrets]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      needs.changes.outputs.skip_delivery != 'true' && needs.checks.result == 'success' &&
+      (needs.secrets.result == 'success' ||
+       (needs.secrets.result == 'skipped' && needs.changes.outputs.snapshot_verified == 'true')) &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && !inputs.cache_audit) ||
+       (github.event_name == 'workflow_run' && github.event.action == 'completed' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        github.event.workflow_run.repository.id == github.repository_id &&
+        github.event.workflow_run.head_repository.id == github.repository_id))
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    # Reviewed broker for the local release adapter: vercel-fleet.yml@PIN
+    uses: ./.github/workflows/prebuilt-delivery.yml
+    with:
+      promote: ${{ !inputs.stage_prebuilt }}
+      previous-release: ${{ needs.changes.outputs.base }}
+      storage-only: ${{ needs.changes.outputs.storage_only == 'true' && vars.SCUMMWEB_FULL_CDN_CHECK != '1' }}
+
+  invalidate:
+    needs: publish
+    if: >-
+      !cancelled() && !inputs.stage_prebuilt && !inputs.cache_audit &&
+      (needs.publish.result == 'success' || needs.publish.result == 'failure')
+    permissions:
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/refresh-public-pages.yml@PIN
