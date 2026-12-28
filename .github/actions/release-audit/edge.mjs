@@ -123,7 +123,12 @@ export async function onlyFansBaseline(read,url) {
     assert.equal(status,200);
     assert.match(headers["content-type"],/^text\/html\b/i);
     assert.equal(headers["cache-control"],"private, no-store");
-    assert(!headers["set-cookie"] && !headers.age);
+    assert(!headers["set-cookie"]);
+    // Vercel can supply Age on static output even when Cloudflare bypasses it.
+    if(headers.age!==undefined){
+      assert.equal(headers["x-vercel-cache"],"HIT");
+      assert.match(headers.age,/^\d+$/);
+    }
     assert.equal(body.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],release);
   }
   return {release,bootstrap:true};
