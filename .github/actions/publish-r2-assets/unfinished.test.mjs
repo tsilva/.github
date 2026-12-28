@@ -208,8 +208,11 @@ test("ScummBench binds both documents to one immutable graph, excluding local an
 });
 
 test("Bodybeat keeps the worker and removes only complete, separately staged models", async t=>{
-  const root=await mkdtemp(join(await realpath(tmpdir()),"bodybeat-"));
-  t.after(()=>rm(root,{recursive:true,force:true}));
+  const baseDir=await mkdtemp(join(await realpath(tmpdir()),"bodybeat-"));
+  t.after(()=>rm(baseDir,{recursive:true,force:true}));
+  const root=join(baseDir,"static");
+  const config=join(baseDir,"config.json");
+  await writeFile(config,JSON.stringify({version:3,routes:[{handle:"filesystem"}]}));
   const project=protectedSites.get("1428799442");
   const out=join(root,"out");
   for(const name of ["assets","models/hands","models/movenet","workers"])
@@ -241,7 +244,12 @@ test("Bodybeat keeps the worker and removes only complete, separately staged mod
   await put("workers/hands.js",keep["workers/hands.js"]);
   await put("blocked","file");
   await assert.rejects(collect(root,join(root,"blocked"),project),{code:"ENOTDIR"});
-  const items=await collect(root,out,project);
+  const items=await collect(root,out,project,{prebuilt:true});
+  const {routes}=JSON.parse(await readFile(config));
+  assert.equal(routes.length,2);
+  assert.equal(routes[0].headers.Location,items.find(entry=>entry.key.endsWith(".css")).url);
+  await assert.rejects(readFile(join(root,"assets/index-aaaaaaaa.css")),{code:"ENOENT"});
+  delete keep["assets/index-aaaaaaaa.css"];
   assert.equal(items.length,10);
   validateBundle(items,project);
   const bound=await readFile(join(root,"index.html"),"utf8");
@@ -255,4 +263,39 @@ test("Bodybeat keeps the worker and removes only complete, separately staged mod
     await assert.rejects(readFile(join(root,name)),{code:"ENOENT"});
   }
   for(const [name,data] of Object.entries(keep)) assert.equal(await readFile(join(root,name),"utf8"),data);
+});
+
+test("prebuilt redirects cover only public bundle files and preserve private origin code",async t=>{
+  for(const [id,entries] of [
+    ["1325113680",{"assets/index-aaaaaaaa.css":"body{src:url(/assets/inter-latin-400-normal-abcdefgh.woff2)}",
+      "assets/inter-latin-400-normal-abcdefgh.woff2":"font"}],
+    ["1399606887",{"app.js":"import qr from './qr.mjs?v="+sha256Of("code")+"';","qr.mjs":"code","style.css":"body{}"}],
+    ["1420482088",{"app.js":"import('./comparison.js')","comparison.js":"export {}","styles.css":"main{}"}],
+  ]){
+    const base=await mkdtemp(join(await realpath(tmpdir()),"sealed-"));
+    t.after(()=>rm(base,{recursive:true,force:true}));
+    const project=protectedSites.get(id), root=join(base,"static"), out=join(base,"public");
+    await mkdir(join(root,"assets"),{recursive:true});
+    const config=join(base,"config.json");
+    await writeFile(config,JSON.stringify({version:3,routes:[{handle:"filesystem"}],overrides:{"app.js":{},"private.js":{}}}));
+    for(const [name,bytes] of Object.entries(entries)) await writeFile(join(root,name),bytes);
+    await writeFile(join(root,"private.js"),"private");
+    const css=Object.keys(entries).find(name=>name.endsWith(".css"));
+    await writeFile(join(root,"index.html"),'<head><link href="/'+css+'"><script src="/app.js"></script></head>');
+    const staged=await collect(root,out,project,{prebuilt:true});
+    const configAfter=JSON.parse(await readFile(config));
+    assert.deepEqual(configAfter.routes.pop(),{handle:"filesystem"});
+    assert.equal(configAfter.routes.length,staged.length);
+    assert.equal(await readFile(join(root,"private.js"),"utf8"),"private");
+    assert.deepEqual(configAfter.overrides["private.js"],{});
+    for(const name of Object.keys(entries)) {
+      const item=staged.find(item=>item.key.endsWith("/"+name));
+      assert.equal(sha256Of(await readFile(join(out,item.key))),item.sha256);
+      const route=configAfter.routes.find(rule=>new RegExp(rule.src).test("/"+name));
+      assert.equal(route.headers.Location,item.url);
+      assert.equal(route.status,307);
+      assert(!new RegExp(route.src).test("/"+name+".map"));
+      await assert.rejects(readFile(join(root,name)),{code:"ENOENT"});
+    }
+  }
 });
