@@ -160,6 +160,10 @@ different promotion stops the check.
   The dashboard preview can collapse whitespace. A rule change requires
   review of method matching (including PURGE), exclusions, order, scope
   and overrides before updating any digest. Never auto-accept drift.
+  The sixth request rule covers only anonymous GET and HEAD requests for
+  public modules under `assets-onlyfans.tsilva.eu/site-assets/bundle/<version>/*.mjs`.
+  It excludes queries, cookies, authorization headers and deeper paths.
+  Cloudflare bypasses caching unless the origin supplies a cache lifetime.
 - Authorize only the immutable `cache-rules.yml` reader in Infisical.
   It reads zone cache settings without a checkout. Only the redacted
   policy projection leaves the job. Keep purge and publisher credentials

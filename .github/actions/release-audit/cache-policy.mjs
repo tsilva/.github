@@ -36,6 +36,7 @@ const requestSettings = [
     {status_code_range:{from:201,to:303},value:-1},
     {status_code_range:{from:305},value:-1},
   ]}, // Public pages only
+  byOrigin, // Only Fans public JavaScript modules
 ];
 
 export function checkPolicy(site, policy, transition=false) {

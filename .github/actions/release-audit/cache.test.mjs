@@ -1,4 +1,5 @@
 import test from "node:test";
+import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import sites from "./cache-sites.json" with {type:"json"};
@@ -17,6 +18,7 @@ const example=()=>({
       {status_code_range:{from:201,to:303},value:-1},
       {status_code_range:{from:305},value:-1},
     ]},
+    {cache:true,edge:"bypass_by_default"},
   ].map((settings,i)=>({...settings,hash:hashes.request[i],active:true,action:"set_cache_settings",custom:false})),
   response:[
     {controls:["s-maxage"],ttl:{operation:"set",value:86400,cloudflare_only:true}},
@@ -38,6 +40,21 @@ test("deny unregistered callers, drift, method or order changes and extra rules"
     p=>p.response[0].ttl.value=20,p=>p.response[0].ttl.cloudflare_only=false,
   ]){
     const p=example();change(p);assert.throws(()=>checkPolicy(site,p));
+  }
+});
+test("require the scoped Only Fans module rule after the public page rule",()=>{
+  const expression='(http.host eq "assets-onlyfans.tsilva.eu" and http.request.method in {"GET" "HEAD"} and http.request.uri.path strict wildcard "/site-assets/bundle/*/*.mjs" and not (http.request.uri.path strict wildcard "/site-assets/bundle/*/*/*") and http.request.uri.query eq "" and http.cookie eq "" and not any(lower(http.request.headers.names[*])[*] eq "authorization"))';
+  assert.equal(hashes.request[5],createHash("sha256").update(expression).digest("hex"));
+  for (const change of [
+    p=>p.request.pop(),
+    p=>p.request[5].hash=p.request[3].hash,
+    p=>p.request[5].active=false,
+    p=>p.request[5].edge="respect_origin",
+    p=>p.request[5].custom=true,
+  ]) {
+    const policy=example();
+    change(policy);
+    assert.throws(()=>checkPolicy(sites["curriculum-vitae"],policy));
   }
 });
 test("require exact routes and Cloudflare TTL including origin-only CV",()=>{
@@ -105,7 +122,7 @@ test("reject previous, partial and reordered policies for every registered calle
     "a60a197caca77b03b2299dc414aeed731db0f049c3f49b9265080be1ea7c9216",
     "903a01d0c8cc8021d55f901c52d90e9be9d10a6105aa70c8e0ac32b2bba296ec"
 ];
-  assert.equal(hashes.request.length,5);
+  assert.equal(hashes.request.length,6);
   assert.equal(hashes.request[1],legacy[4],"Preserve the one-year runtime exception");
   assert.equal(hashes.response[0],"0992b094b50eda76f475f3fe89c3acec2642d3ad55b3f00e06c46bdac0b4e8d3");
   for(const s of Object.values(sites)){
