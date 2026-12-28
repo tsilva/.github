@@ -513,7 +513,11 @@ test("Only Fans enrollment requires the known uncached predecessor twice",async(
   let calls=0;
   assert((await onlyFansBaseline(async()=>{calls++;return prior},url)).bootstrap);
   assert.equal(calls,2);
-  for(const headers of [{"set-cookie":"x"},{"cf-cache-status":"HIT"},{"cache-control":"public"}])
+  const aged={...prior,headers:{...prior.headers,"cf-cache-status":"BYPASS","x-vercel-cache":"HIT",age:"1760"}};
+  assert((await onlyFansBaseline(async()=>aged,url)).bootstrap);
+  for(const headers of [{age:"1760"},{"x-vercel-cache":"HIT",age:"-1"},
+    {"x-vercel-cache":"HIT",age:"1760","cf-cache-status":"HIT"},
+    {"set-cookie":"x"},{"cf-cache-status":"HIT"},{"cache-control":"public"}])
     await assert.rejects(onlyFansBaseline(async()=>({...prior,headers:{...prior.headers,...headers}}),url));
   const next={status:200,body:'<html data-dpl-id="gha-52318745347-1">',
     headers:{"content-type":"text/html","cache-control":"public, max-age=0, must-revalidate","cf-cache-status":"HIT","cf-ray":"abc-LIS"}};
