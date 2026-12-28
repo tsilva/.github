@@ -16,10 +16,11 @@ async function read(path) {
 export async function collect(root,dir,project) {
   const repository=project.repository;
   const tube=repository==="tsilva/tubescribe";
-  const vite=["tsilva/bodybeat","tsilva/biginjapan"].includes(repository);
+  const bodybeat=repository==="tsilva/bodybeat";
+  const vite=bodybeat || repository==="tsilva/biginjapan";
   const folders=vite ? ["assets"] : [""];
   if(repository==="tsilva/scummbench") folders.push("fonts");
-  if(repository==="tsilva/bodybeat") folders.push("models/hands","models/movenet");
+  if(bodybeat) folders.push("models/hands","models/movenet");
   const files=[];
   for(const folder of folders) {
     for(const entry of await readdir(join(root,folder))) {
@@ -42,7 +43,16 @@ export async function collect(root,dir,project) {
   const base=project.cdn+"/"+prefix;
   const paths=new Set(files.map(x=>x.name));
   assert(files.some(f=>f.contentType==="text/css") && (vite || paths.has("app.js")),"Incomplete public entry");
-  if(repository==="tsilva/bodybeat") assert.equal(files.filter(f=>f.name.startsWith("models/")).length,9);
+  // bundleType admits only the six hand files and three MoveNet files.
+  const models=bodybeat ? files.filter(f=>f.name.startsWith("models/")) : [];
+  if(bodybeat) {
+    assert.equal(models.length,9,"Incomplete Bodybeat models");
+    const model=JSON.parse(models.find(f=>f.name==="models/movenet/model.json").bytes);
+    assert.deepEqual(model.weightsManifest.map(group=>group.paths),
+      [["group1-shard1of2.bin","group1-shard2of2.bin"]],"Unexpected MoveNet shards");
+    const worker=(await read(join(root,"workers/hands.js"))).toString();
+    assert(worker.includes(project.cdn+"/site-assets/bundle/"),"Missing hand worker CDN base");
+  }
   if(repository==="tsilva/chatex") {
     const qr=files.find(f=>f.name==="qr.mjs");
     assert(qr,"Missing QR module");
@@ -96,7 +106,8 @@ export async function collect(root,dir,project) {
         "Missing immutable hosted module preload");
     }
     const hints='<link rel="preconnect" href="'+project.cdn+'" crossorigin>';
-    const meta=tube || repository==="tsilva/bodybeat" ? '<meta name="public-assets" content="'+base+'">' : "";
+    if(bodybeat) assert(!/public-assets/i.test(html),"Conflicting model base");
+    const meta=tube || bodybeat ? '<meta name="public-assets" content="'+base+'">' : "";
     pages.push([index,html.replace("<head>","<head>"+hints+meta)]);
   }
   const objects=[];
@@ -107,6 +118,15 @@ export async function collect(root,dir,project) {
     objects.push({key,contentType,sha256,size:bytes.length,url:bundleURL(project,key,sha256),cacheControl:immutableCacheControl});
   }
   for(const [index,html] of pages) await writeFile(index,html);
+  if(bodybeat) {
+    // The independently staged bundle survives removal from the Vercel output.
+    // Validate the entire set before removing any file. Keep workers on-origin.
+    for(const {name,sha256} of models) {
+      assert.equal(sha256Of(await read(join(dir,prefix,name))),sha256,"Changed staged model");
+      assert.equal(sha256Of(await read(join(root,name))),sha256,"Changed origin model");
+    }
+    for(const {name} of models) await unlink(join(root,name));
+  }
   // Only the two public documents and mutable projections need the app origin.
   // Staging is gated on verifying these exact objects on the public CDN.
   if(bench) for(const {name} of files) await unlink(join(root,name));

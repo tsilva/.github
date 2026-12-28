@@ -206,3 +206,53 @@ test("ScummBench binds both documents to one immutable graph, excluding local an
     assert.equal(await readFile(join(root,name),"utf8"),name==="build-info.json" ? info : "fixture");
   }
 });
+
+test("Bodybeat keeps the worker and removes only complete, separately staged models", async t=>{
+  const root=await mkdtemp(join(await realpath(tmpdir()),"bodybeat-"));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const project=protectedSites.get("1428799442");
+  const out=join(root,"out");
+  for(const name of ["assets","models/hands","models/movenet","workers"])
+    await mkdir(join(root,name),{recursive:true});
+  const html='<head><link href="/assets/index-aaaaaaaa.css"></head>';
+  const entries={
+    "models/movenet/model.json":JSON.stringify({weightsManifest:[{paths:["group1-shard1of2.bin","group1-shard2of2.bin"]}]}),
+    "models/movenet/group1-shard1of2.bin":"one","models/movenet/group1-shard2of2.bin":"two",
+    "models/hands/vision_bundle.js":"loader","models/hands/hand_landmarker.task":"hand",
+    "models/hands/vision_wasm_internal.js":"simd","models/hands/vision_wasm_internal.wasm":"binary",
+    "models/hands/vision_wasm_nosimd_internal.js":"fallback","models/hands/vision_wasm_nosimd_internal.wasm":"other",
+  };
+  const keep={"assets/index-aaaaaaaa.css":"body{}", "models/hands/LICENSE":"license",
+    "workers/hands.js":'const base="'+project.cdn+'/site-assets/bundle/";',"assets/private.js":"private"};
+  const put=(name,data)=>writeFile(join(root,name),data);
+  await put("index.html",html);
+  for(const [name,data] of Object.entries(keep)) await put(name,data);
+  await assert.rejects(collect(root,out,project),/Incomplete Bodybeat/);
+  for(const [name,data] of Object.entries(entries)) await put(name,data);
+  const model="models/movenet/model.json";
+  await put(model,entries[model].replace("group1","other"));
+  await assert.rejects(collect(root,out,project),/Unexpected MoveNet/);
+  await put(model,entries[model]);
+  await put("index.html",html.replace("<head>",'<head><meta name="public-assets" content="/">'));
+  await assert.rejects(collect(root,out,project),/Conflicting model base/);
+  await put("index.html",html);
+  await put("workers/hands.js","local");
+  await assert.rejects(collect(root,out,project),/hand worker CDN/);
+  await put("workers/hands.js",keep["workers/hands.js"]);
+  await put("blocked","file");
+  await assert.rejects(collect(root,join(root,"blocked"),project),{code:"ENOTDIR"});
+  const items=await collect(root,out,project);
+  assert.equal(items.length,10);
+  validateBundle(items,project);
+  const bound=await readFile(join(root,"index.html"),"utf8");
+  const base=bound.match(/<meta name="public-assets" content="([^"]+)">/)[1];
+  for(const [name,data] of Object.entries(entries)) {
+    const item=items.find(obj=>obj.key.endsWith("/"+name));
+    validateAddress(item,project);
+    assert.equal(item.url.split("?")[0],base+name);
+    assert.equal(item.sha256,sha256Of(Buffer.from(data)));
+    assert.equal(await readFile(join(out,item.key),"utf8"),data);
+    await assert.rejects(readFile(join(root,name)),{code:"ENOENT"});
+  }
+  for(const [name,data] of Object.entries(keep)) assert.equal(await readFile(join(root,name),"utf8"),data);
+});
