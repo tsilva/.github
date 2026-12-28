@@ -10,7 +10,7 @@ test("the anonymous results page is shared and purge replaces its release", asyn
     async match(key){ assert.equal(key.url,home); return stored?.clone(); },
     async put(key,value){
       assert.equal(key.url,home);
-      assert.equal(value.headers.get("cache-control"),"public, max-age=300");
+      assert.equal(value.headers.get("cache-control"),"public, max-age=86400");
       stored=value;
     }
   };
@@ -24,6 +24,8 @@ test("the anonymous results page is shared and purge replaces its release", asyn
     const response=await homepage(new Request(home,{headers:{"X-Other":"ignore"}}),cache,origin);
     assert.equal(response.headers.get("x-scummbench-cache"),result);
     assert.equal(response.headers.get("cache-control"),headers["Cache-Control"]);
+    assert.equal(response.headers.get("cdn-cache-control"),"no-store");
+    assert.equal(response.headers.get("cloudflare-cdn-cache-control"),"no-store");
     assert.equal(await response.text(),version);
   }
   for(const request of [
@@ -39,7 +41,7 @@ test("the replay shell uses its own key, release marker and anonymous origin fet
   const cache={
     async match(key){ return stored.get(key.url)?.clone(); },
     async put(key,value){
-      assert.equal(value.headers.get("cache-control"),"public, max-age=300");
+      assert.equal(value.headers.get("cache-control"),"public, max-age=86400");
       stored.set(key.url,value);
     }
   };
@@ -55,6 +57,8 @@ test("the replay shell uses its own key, release marker and anonymous origin fet
     const response=await homepage(new Request(url,{headers:{"X-Other":"ignore"}}),cache,origin);
     assert.equal(response.headers.get("x-scummbench-cache"),expected);
     assert.equal(response.headers.get("cache-control"),headers["Cache-Control"]);
+    assert.equal(response.headers.get("cdn-cache-control"),"no-store");
+    assert.equal(response.headers.get("cloudflare-cdn-cache-control"),"no-store");
     assert.equal(await response.text(),url+version);
   }
   stored.set(replay,stored.get(home));
