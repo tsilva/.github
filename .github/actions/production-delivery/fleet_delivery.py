@@ -115,7 +115,7 @@ def authorize(operation):
         if cfg["repository"] == "tsilva/yomiru":
             require(operation == "sync")
     adapters = policy.get("workflows", {})
-    if cfg["repository"] in ("tsilva/demolab", "tsilva/scummweb"):
+    if cfg["repository"] in ("tsilva/demolab", "tsilva/scummweb", "tsilva/onlyfans"):
         require(set(adapters) == {"prebuilt-delivery.yml"})
     for name, digest in adapters.items():
         body = api.request("GET", api.GITHUB + "/repos/" + cfg["repository"]
