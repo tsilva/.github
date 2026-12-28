@@ -99,16 +99,18 @@ class Fleet(unittest.TestCase):
                     f.revision(*args)
             ci.assert_called_once_with(cfg, self.sha)
 
-    def test_registered_cache_and_purge_pins_must_match_the_release(self):
+    def test_registered_cache_and_delivery_pins_must_match_the_release(self):
         root = Path(__file__).resolve().parent
         releases = json.loads((root / "fleet-releases.json").read_text())
         caller = ".github/workflows/production-delivery.yml"
-        for rid in ("1194484994", "1252573192"):
+        for rid in ("1194484994", "1252573192", "1499240245"):
             cfg = self.config(rid)
             repo = cfg["repository"]
             path = root.parents[1] / "fixtures" / repo.split("/")[1] / "production-delivery.yml.txt"
             fixture = path.read_bytes()
-            jobs = (b"cache-contract.yml@PIN", b"refresh-public-pages.yml@PIN")
+            # Riftburn keeps the hostname purge in its separately verified adapter.
+            paired = b"vercel-fleet.yml@PIN" if rid == "1499240245" else b"refresh-public-pages.yml@PIN"
+            jobs = (b"cache-contract.yml@PIN", paired)
             for job in jobs:
                 self.assertEqual(fixture.count(job), 1)
             os.environ.update(GITHUB_WORKFLOW_REF=repo + "/" + caller + "@refs/heads/main",

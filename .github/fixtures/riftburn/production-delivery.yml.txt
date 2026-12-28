@@ -1,0 +1,94 @@
+name: Production delivery
+run-name: ${{ (github.event_name == 'schedule' || inputs.cache_audit) && 'Audit public HTML cache' || 'Production delivery' }}
+on:
+  schedule:
+    - cron: '38 3 * * *'
+  workflow_dispatch:
+    inputs:
+      cache_audit:
+        description: Only verify cache policy and the live release, without a purge
+        type: boolean
+        default: false
+      full_handoff:
+        description: Transfer all files even if a prior verified index is available
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: ${{ (github.event_name == 'schedule' || inputs.cache_audit) && 'cache-audit' || 'production-secret-delivery' }}
+  cancel-in-progress: false
+
+jobs:
+  cache:
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository_id == '1499240245' &&
+      github.repository == 'tsilva/riftburn' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && github.actor_id == github.repository_owner_id &&
+        github.triggering_actor == github.repository_owner))
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/cache-contract.yml@PIN
+    with:
+      audit: ${{ github.event_name == 'schedule' || inputs.cache_audit }}
+
+  checks:
+    name: Require exact CI and identify the previous promotion
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository_id == '1499240245' &&
+      github.repository == 'tsilva/riftburn' && github.event_name == 'workflow_dispatch' && !inputs.cache_audit &&
+      github.actor_id == github.repository_owner_id && github.triggering_actor == github.repository_owner
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      base: ${{ steps.diff.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - run: python3 -B -m unittest discover -s .github/scripts -p 'test_production_delivery*.py'
+      - run: python3 .github/scripts/production_delivery.py check
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: diff
+        if: ${{ !inputs.full_handoff && github.run_attempt == '1' }}
+        uses: tsilva/.github/.github/actions/r2-prebuilt/changes@PIN
+
+  scan:
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository_id == '1499240245' &&
+      github.repository == 'tsilva/riftburn' && github.event_name == 'workflow_dispatch' && !inputs.cache_audit &&
+      github.actor_id == github.repository_owner_id && github.triggering_actor == github.repository_owner
+    uses: tsilva/.github/.github/workflows/secret-scanning.yml@PIN
+    with:
+      current_files: true
+
+  sync:
+    name: Sync the allowlisted Production settings
+    needs: [checks, scan]
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@PIN
+    with:
+      operation: sync
+
+  publish:
+    needs: [checks, scan, sync]
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/prebuilt-delivery.yml
+    with:
+      previous-release: ${{ needs.checks.outputs.base }}

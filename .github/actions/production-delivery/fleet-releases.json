@@ -457,7 +457,7 @@
   },
   "1499240245": {
     "assets": true,
-    "digest": "5960246df57853597ed6c7707d21b5619e642c103044108111eab68650533fb7",
+    "digest": "bf27608ac2adda5924f0564707436537283de2ff56efd8af2e377663d810d01d",
     "framework": "vite",
     "layout": "riftburn",
     "manualOnly": true,
