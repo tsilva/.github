@@ -749,7 +749,7 @@ new site build with the previous asset allowlist.
 
 Install the Worker before enabling the replay marker. Each anonymous shell has
 its own cache key and `X-ScummBench-Page` value (`public-results-v1` for the
-root, `public-replays-v1` for replays), a five-minute edge lifetime and browser
+root, `public-replays-v1` for replays), a 24-hour edge lifetime and browser
 revalidation. Requests with query strings, cookies, credentials, framework
 headers or ranges bypass the cache. Confirm that run and live links bypass
 both keys. Leave all other paths and the results feed outside these routes.
