@@ -142,7 +142,7 @@
   },
   "1194484994": {
     "assets": true,
-    "digest": "f5d59acd96a520a07b32b236da49f5dd28bd534ac02fa511b6bcefa2df9bae35",
+    "digest": "b85a51f32422c5b9b104ff1040684326d38ce69885eddeaf2eea384474480b02",
     "framework": "nextjs",
     "layout": "scummweb",
     "node": "24",
@@ -186,7 +186,7 @@
   },
   "1252573192": {
     "assets": true,
-    "digest": "c57b1d32307cb5af7b4de216ba8b0ac9b332388183595efefced0c0cb7679e8e",
+    "digest": "a601d5f365fed83faf8bf92ae7a61e3199c07687f1ac8f466f9d35260a5beb70",
     "node": "24",
     "operations": [
       "sync",
