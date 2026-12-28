@@ -13,6 +13,15 @@ The deployment helper rechecks that commit before writing and verifies the final
 Vercel Production deployment is READY for that exact SHA. The reviewed direct
 callers perform final verification in a separate completion-event job below.
 
+## Only Fans registration
+
+The owner can dispatch runtime synchronization for the disconnected Only Fans
+project before its first deployment. The broker verifies the pinned caller,
+exact main CI and Vercel destination before reading runtime settings. This
+registration permits only synchronization. Staging and promotion require a
+separate reviewed caller digest and asset enrollment. Artwork publication
+credentials are excluded.
+
 ## Call contract
 
 The entry workflow must be `.github/workflows/production-delivery.yml` in an

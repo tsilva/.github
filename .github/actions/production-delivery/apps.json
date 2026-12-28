@@ -523,5 +523,34 @@
       "dontflinch.tsilva.eu"
     ],
     "syncOnly": true
+  },
+  "1514899483": {
+    "repository": "tsilva/onlyfans",
+    "vercelProjectId": "prj_cauBv9SZVJmTFsmsFI4c18ZCsvyg",
+    "vercelProjectName": "onlyfans",
+    "githubRepositoryId": 1514899483,
+    "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
+    "infisicalProjectId": "85a630af-aad1-4042-a42a-ef21966edd9e",
+    "secretNames": [
+      "DATABASE_URL",
+      "PUBLIC_GA_MEASUREMENT_ID",
+      "PUBLIC_SENTRY_DSN",
+      "R2_ACCOUNT_ID",
+      "R2_PRIVATE_BUCKET",
+      "R2_READ_ACCESS_KEY_ID",
+      "R2_READ_SECRET_ACCESS_KEY",
+      "TURNSTILE_HOSTNAME",
+      "TURNSTILE_SECRET_KEY",
+      "TURNSTILE_SITE_KEY"
+    ],
+    "destination": "vercel",
+    "vercelTeamId": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "configNames": [
+      "PUBLIC_GA_MEASUREMENT_ID",
+      "PUBLIC_SENTRY_DSN",
+      "TURNSTILE_HOSTNAME",
+      "TURNSTILE_SITE_KEY"
+    ],
+    "syncOnly": true
   }
 }

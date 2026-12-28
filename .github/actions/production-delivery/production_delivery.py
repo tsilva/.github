@@ -334,7 +334,12 @@ def dontflinch_access(config, values):
 
 def verify_vercel(config):
     project = vercel_request(config, "GET", "/v9/projects/" + config["vercelProjectId"])
-    if config.get("githubRepositoryId") == 1501986294:
+    if config.get("githubRepositoryId") == 1514899483:
+        linked = (not project.get("link") and project.get("name") == "onlyfans"
+                  and config.get("repository") == "tsilva/onlyfans"
+                  and config.get("vercelProjectId") == "prj_cauBv9SZVJmTFsmsFI4c18ZCsvyg"
+                  and config.get("vercelTeamId") == "team_eE2Iv7IMqPOx8ZVN2xNfR2f0")
+    elif config.get("githubRepositoryId") == 1501986294:
         # This static project intentionally has no Git integration or source builds.
         linked = (not project.get("link") and project.get("name") == "dontflinch"
                   and config.get("repository") == "tsilva/dontflinch")
@@ -388,6 +393,8 @@ def config_names(config):
         "SENTRY_TRACES_SAMPLE_RATE",
         "TUBESCRIBE_PUBLIC_ORIGIN",
     }
+    if config.get("githubRepositoryId") == 1514899483 and config.get("repository") == "tsilva/onlyfans":
+        allowed.update({"TURNSTILE_SITE_KEY", "TURNSTILE_HOSTNAME"})
     if config.get("githubRepositoryId") == 1462854175 and config.get("repository") == "tsilva/yomiru":
         allowed.update({
             "SOURCE_ARCHIVE_R2_BUCKET_NAME",
@@ -665,6 +672,10 @@ def event_driven(config):
 
 def allowed_event(config):
     event = required("GITHUB_EVENT_NAME")
+    if config.get("githubRepositoryId") == 1514899483:
+        return (config.get("repository") == "tsilva/onlyfans"
+                and event == "workflow_dispatch" and required("GITHUB_ACTOR_ID") == "26742"
+                and required("GITHUB_TRIGGERING_ACTOR") == "tsilva")
     if config.get("githubRepositoryId") == 1501986294:
         return (config.get("repository") == "tsilva/dontflinch"
                 and event == "workflow_dispatch" and required("GITHUB_ACTOR_ID") == "26742"

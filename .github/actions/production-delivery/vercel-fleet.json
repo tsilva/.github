@@ -240,5 +240,15 @@
     "vault": "26bf145f-20d2-4ac2-803f-59c67ff7f47d",
     "vercelProjectId": "prj_r3jpAdDLcGZ4u6N7kvmjwXLZh2kN",
     "vercelProjectName": "curriculum-vitae"
+  },
+  "1514899483": {
+    "repository": "tsilva/onlyfans",
+    "vercelProjectId": "prj_cauBv9SZVJmTFsmsFI4c18ZCsvyg",
+    "vercelProjectName": "onlyfans",
+    "productionDomains": [
+      "onlyfans.tsilva.eu"
+    ],
+    "subject": "repo:tsilva@26742/onlyfans@1514899483",
+    "vault": "8c59b1c6-a913-450a-9b5a-e9c3bb469b73"
   }
 }

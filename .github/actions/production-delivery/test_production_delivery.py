@@ -926,10 +926,33 @@ class SharedBoundaryTests(unittest.TestCase):
                 with self.assertRaises(d.DeliveryError):
                     d.verify_vercel(app)
 
-    def test_mapping_has_twenty_separate_fixed_sources_and_destinations(self):
-        self.assertEqual(len(self.apps), 20)
-        self.assertEqual(len({v["infisicalProjectId"] for v in self.apps.values()}), 20)
-        self.assertEqual(len({v["vercelProjectId"] for v in self.apps.values()}), 20)
+    def test_onlyfans_sync_is_owner_only_and_cannot_access_artwork_writes(self):
+        app = self.apps["1514899483"]
+        self.assertIs(app["syncOnly"], True)
+        self.assertEqual(d.config_names(app), {"TURNSTILE_HOSTNAME", "TURNSTILE_SITE_KEY",
+                                              "PUBLIC_GA_MEASUREMENT_ID", "PUBLIC_SENTRY_DSN"})
+        self.assertEqual(set(app["secretNames"]) - d.config_names(app),
+                         {"DATABASE_URL", "R2_ACCOUNT_ID", "R2_PRIVATE_BUCKET", "R2_READ_ACCESS_KEY_ID",
+                          "R2_READ_SECRET_ACCESS_KEY", "TURNSTILE_SECRET_KEY"})
+        owner = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_ACTOR_ID="26742",
+                     GITHUB_TRIGGERING_ACTOR="tsilva")
+        with patch.dict(os.environ, owner):
+            self.assertTrue(d.allowed_event(app))
+            for k, v in zip(owner, ["workflow_run", "1", "other"]):
+                with patch.dict(os.environ, {k: v}):
+                    self.assertFalse(d.allowed_event(app))
+        project = dict(id=app["vercelProjectId"], name="onlyfans", accountId=app["vercelTeamId"])
+        with patch.object(d, "vercel_request", return_value=project):
+            d.verify_vercel(app)
+        for override in [dict(id="other"), dict(name="other"), dict(accountId="other"),
+                         dict(link=dict(repoId=1514899483))]:
+            with patch.object(d, "vercel_request", return_value=project | override), self.assertRaises(d.DeliveryError):
+                d.verify_vercel(app)
+
+    def test_mapping_has_separate_fixed_sources_and_destinations(self):
+        self.assertEqual(len(self.apps), 21)
+        self.assertEqual(len({v["infisicalProjectId"] for v in self.apps.values()}), 21)
+        self.assertEqual(len({v["vercelProjectId"] for v in self.apps.values()}), 21)
         self.assertFalse({"GITHUB_PRODUCTION_DISPATCH_TOKEN", "INFISICAL_WEBHOOK_SIGNING_KEYS"} & set(self.config["secretNames"]))
         for key, app in self.apps.items():
             self.assertEqual(key, str(app["githubRepositoryId"]))
