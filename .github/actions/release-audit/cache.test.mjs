@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 import sites from "./cache-sites.json" with {type:"json"};
 import hashes from "./cache-expressions.json" with {type:"json"};
 import {nextPublisher,cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,ready,coverage} from "./cache-policy.mjs";
-import {registered,transition,inspectHTML,bypass,warm,verifyRiftburnOrigin} from "./edge.mjs";
+import {onlyFansBaseline,registered,transition,inspectHTML,bypass,warm,verifyRiftburnOrigin} from "./edge.mjs";
 const site=sites.scummweb;
 const env={GITHUB_REPOSITORY:"tsilva/scummweb",GITHUB_REPOSITORY_ID:site.id,GITHUB_RUN_ID:"7",GITHUB_RUN_ATTEMPT:"2",GITHUB_SHA:"abc"};
 const example=()=>({
@@ -201,11 +201,14 @@ test("Riftburn requires the owner-only purge",()=>{
 
 test("only existing sites can preflight an ordered rollout",()=>{
   const prior=example();
-  for(const [phase,index,hash] of [["request", 4, "3f9d43f4fc6c69e88582a5a6223a803a1a6bb3f39942660c3a6d76bf1c6de890"], ["response", 1, "83608b3bfae36323e094f04335b597811f4d9c14a4adbc80366c4fd67567edae"], ["request", 2, "4f130df430535cf9bdd69e71642ba13f1b9016c9e10be13a59e69bd24bc021ef"]]){
-    prior[phase][index].hash=hash;
+  for(const [index,hash] of [
+    [4,"751e26fc93e7628e0416eefc538cafa5ee49c00952aaa11cf982269e3fc878fd"],
+    [2,"a39d43dcce37d0fb0eba2726b3eefa83119e75cd99814df27584358cd6da9e6c"]
+  ]){
+    prior.request[index].hash=hash;
     for(const current of Object.values(sites)){
       assert.throws(()=>checkPolicy(current,prior));
-      if(["1126848827"].includes(current.id)) assert.throws(()=>checkPolicy(current,prior,true));
+      if(current.id==="1514899483") assert.throws(()=>checkPolicy(current,prior,true));
       else assert.equal(checkPolicy(current,prior,true),false);
     }
   }
@@ -501,4 +504,35 @@ test("Next brokers match the cache verifier and keep their pinned purge targets"
   for (const bad of [source+use("cv-next"),source.replace(pin,"b".repeat(40)),source.replace(refresh,"main")]) {
     assert.throws(()=>cvRefresh(cv,bad));
   }
+});
+
+test("Only Fans enrollment requires the known uncached predecessor twice",async()=>{
+  const url="https://onlyfans.tsilva.eu/";
+  const prior={status:200,body:'<html data-dpl-id="gha-52318745346-1">',
+    headers:{"content-type":"text/html","cache-control":"private, no-store","cf-cache-status":"BYPASS"}};
+  let calls=0;
+  assert((await onlyFansBaseline(async()=>{calls++;return prior},url)).bootstrap);
+  assert.equal(calls,2);
+  for(const headers of [{"set-cookie":"x"},{"cf-cache-status":"HIT"},{"cache-control":"public"}])
+    await assert.rejects(onlyFansBaseline(async()=>({...prior,headers:{...prior.headers,...headers}}),url));
+  const next={status:200,body:'<html data-dpl-id="gha-52318745347-1">',
+    headers:{"content-type":"text/html","cache-control":"public, max-age=0, must-revalidate","cf-cache-status":"HIT","cf-ray":"abc-LIS"}};
+  assert.equal((await onlyFansBaseline(async()=>next,url)).cache,"HIT");
+  await assert.rejects(onlyFansBaseline(async()=>calls++===2?prior:next,url));
+});
+test("Only Fans purges one URL for the exact owner promotion, including a release reverting content",()=>{
+  const entry=sites.onlyfans;
+  const source=readFileSync(new URL("../../workflows/refresh-onlyfans.yml",import.meta.url),"utf8");
+  assert.deepEqual(entry.routes,["/"]);
+  assert.match(source,/\.name == "publish \/ promote"/);
+  assert.match(source,/claims\.event_name !== "workflow_dispatch"/);
+  assert.match(source,/claims\.actor_id !== "26742"/);
+  assert.match(source,/claims\.run_attempt !== "1"/);
+  assert.doesNotMatch(source,/actions\/checkout|inputs\.|workflow_run|purge_everything|\{ hosts \}/i);
+  const caller="uses: "+entry.purge;
+  coverage(entry,caller,source);
+  assert.throws(()=>coverage(entry,caller,source.replace("https://onlyfans.tsilva.eu/","https://onlyfans.tsilva.eu/events")));
+  const headers=[{key:"Cloudflare-CDN-Cache-Control",value:"public, max-age=86400"},{key:"Cache-Control",value:"public, max-age=0, must-revalidate"}];
+  headerPolicy(entry,{headers:[{source:"/",headers}]});
+  assert.throws(()=>headerPolicy(entry,{headers:[{source:"/",headers:headers.slice(0,1)}]}));
 });

@@ -10,21 +10,8 @@ import {registered} from "./edge.mjs";
 // Existing sites can preflight during the ordered addition of the new host.
 // The new site and daily checks always require the complete reviewed policy.
 const previous = [
-  [
-    "request",
-    2,
-    "4f130df430535cf9bdd69e71642ba13f1b9016c9e10be13a59e69bd24bc021ef"
-  ],
-  [
-    "response",
-    1,
-    "83608b3bfae36323e094f04335b597811f4d9c14a4adbc80366c4fd67567edae"
-  ],
-  [
-    "request",
-    4,
-    "3f9d43f4fc6c69e88582a5a6223a803a1a6bb3f39942660c3a6d76bf1c6de890"
-  ]
+  ["request", 2, "a39d43dcce37d0fb0eba2726b3eefa83119e75cd99814df27584358cd6da9e6c"],
+  ["request", 4, "751e26fc93e7628e0416eefc538cafa5ee49c00952aaa11cf982269e3fc878fd"]
 ];
 const byOrigin = {cache:true, edge:"bypass_by_default"};
 const requestSettings = [
@@ -41,8 +28,8 @@ const requestSettings = [
 
 export function checkPolicy(site, policy, transition=false) {
   assert.equal(hashes.request.length,requestSettings.length);
-  const rollout = transition && !["1126848827"].includes(site.id) &&
-    [0,1,2].some(n=>previous.every(([phase,index,hash],i)=>
+  const rollout = transition && site.id!=="1514899483" &&
+    [0,1].some(n=>previous.every(([phase,index,hash],i)=>
       policy[phase][index]?.hash===(i<n?hashes[phase][index]:hash)));
   for(const phase of ["request","response"]){
     assert.equal(policy[phase].length,hashes[phase].length,"Unexpected "+phase+" rule count");
@@ -78,6 +65,7 @@ export function headerPolicy(site, config) {
     const headers=config.headers.filter(rule=>rule.source===route).flatMap(rule=>rule.headers);
     const values=key=>headers.filter(h=>h.key.toLowerCase()===key).map(h=>h.value);
     assert.deepEqual(values("cloudflare-cdn-cache-control"),["public, max-age="+site.ttl],"Unexpected Cloudflare-only lifetime");
+    if(site.id==="1514899483")assert.deepEqual(values("cache-control"),["public, max-age=0, must-revalidate"]);
     for(const cc of values("cache-control"))assert.match(cc,/^public, max-age=0, must-revalidate$/);
   }
 }

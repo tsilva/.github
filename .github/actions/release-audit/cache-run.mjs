@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync,appendFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
-import {registered,browserCheck,warm,variants,prepareObservers,replacement,wireReader,wireVariants,verifyRiftburnOrigin,verifyPrefetch} from "./edge.mjs";
+import {registered,browserCheck,onlyFansBaseline,warm,variants,prepareObservers,replacement,wireReader,wireVariants,verifyRiftburnOrigin,verifyPrefetch} from "./edge.mjs";
 import {nextPublisher,cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
@@ -57,7 +57,7 @@ function setup(){
       "-H","Accept: application/vnd.github.raw+json"],{encoding:"utf8",timeout:12000});
   }
   assert(caller.includes("cache-contract: true") || caller.includes("mode: cache-gate"),"Missing promotion gate");
-  const policySite=["1126848827","1166859429","1172540229","1252573192","1176180208","1501986294"].includes(site.id) ?
+  const policySite=["1514899483","1126848827","1166859429","1172540229","1252573192","1176180208","1501986294"].includes(site.id) ?
     {...site,purge:site.purge.replace("@same-revision","@"+caller.match(/workflows\/cache-contract\.yml@([a-f0-9]{40})/)[1])} :
     site.id==="1185444888" ? {...site,purge:site.purge.replace("@same-revision","@"+caller.match(/workflows\/nesvibes\.yml@([a-f0-9]{40})/)[1])} :
     site.id==="1238743750" ? {...site,purge:site.purge.replace("@same-revision","@"+caller.match(/workflows\/modelviz\.yml@([a-f0-9]{40})/)[1])} :
@@ -115,6 +115,7 @@ await check(async (read,session,browserPrefetch)=>{
     // The preflight HIT is mandatory even if no extra location is reachable.
     await drain(urls.map(async url=>{
       assert(baseline[url],"Missing previous release");
+      if(site.id==="1514899483" && baseline[url].bootstrap)return;
       observers[url]=await prepareObservers(url,baseline[url],session,wire?.read);
     }));
     expected=await confirmed();
@@ -122,9 +123,14 @@ await check(async (read,session,browserPrefetch)=>{
   const priorPromotion=monitor && mode==="after" && expected!=="gha-"+env.GITHUB_RUN_ID+"-"+env.GITHUB_RUN_ATTEMPT;
   if(priorPromotion)summary("Rechecking "+expected+" after its confirmed promotion and purge. No new eviction was measured.");
   await drain(urls.map(async url=>{
+    if(mode==="before" && site.id==="1514899483"){
+      const now=records[url]=await onlyFansBaseline(read,url);
+      summary("- "+url+(now.bootstrap?" verified uncached predecessor ":" "+now.pop+" HIT ")+now.release);
+      return;
+    }
     const [{current:now,before,previousLocations},count]=await drain([
       priorPromotion?monitor.verifyPriorPromotion(observers[url],url,expected,env):
-      mode==="after"?replacement(observers[url],url,expected,site.ttl):
+      mode==="after" && observers[url]?replacement(observers[url],url,expected,site.ttl):
         warm(read,url,expected).then(current=>({current})),
       mode==="before"?0:variants(read,url,site.framework),
       mode!=="before" && site.framework==="static" ? wireVariants(url) : undefined

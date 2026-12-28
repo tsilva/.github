@@ -145,6 +145,21 @@ export async function probe(page, url, prefix, deployment, collect, config) {
   assert.equal(mainResponse.url(), url.href, "Unexpected redirect");
   assert.equal(page.url(), url.href, "Unexpected navigation");
   const html = await readDocument(mainResponse);
+  if (process.env.FRAMEWORK === "onlyfans") {
+    assert.equal(url.href,"https://onlyfans.tsilva.eu/");
+    assert.equal(prefix,"https://assets-onlyfans.tsilva.eu");
+    assert.equal(html.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],deployment);
+    const graph=html.match(/<script[^>]+src="([^"]+\/site-assets\/bundle\/[a-f0-9]{64}\/)play\.js"/)?.[1];
+    assert(graph && graph.startsWith(prefix+"/site-assets/bundle/"));
+    for(const name of ["art/of.png","art/share.png","art/title-750.webp","art/title-1125.webp","art/sky-portrait.webp"])
+      assert(html.includes(graph+name),"Missing versioned "+name);
+    for(const name of ["play.js","crowd.css"]){
+      assert(artifacts.DevtoolsLog.some(({method,params})=>method==="Network.responseReceived" &&
+        params.response.url===graph+name && params.response.status===200 &&
+        !params.response.fromDiskCache && !params.response.fromServiceWorker),"Missing live "+name);
+    }
+    return;
+  }
   if (process.env.FRAMEWORK === "dontflinch") {
     assert.equal(url.origin,"https://dontflinch.tsilva.eu");
     assert.equal(prefix,"https://assets-dontflinch.tsilva.eu");

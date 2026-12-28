@@ -25,7 +25,8 @@ test("Only Fans restricts the publisher to an exact owner dispatch and pin",asyn
 
 test("Only the complete interface graph is eligible for publication",()=>{
   const files=["play.js","neoprint.js","crowd.css",...["allocation","fans","layout","motion","resolution","speech","world"].map(n=>n+".mjs"),
-    ...["eye","hand","hat","sky","soot","title"].map(n=>"art/"+n+".webp")];
+    "art/of.png","art/share.png",
+    ...["eye","hand","hat","sky","sky-portrait","soot","title","title-750","title-1125"].map(n=>"art/"+n+".webp")];
   const sha256="d".repeat(64);
   const prefix="site-assets/bundle/"+bundleDigest(files.map(name=>({name,sha256})))+"/";
   const objects=files.map(name=>({key:prefix+name,sha256}));
@@ -38,6 +39,6 @@ test("Only the complete interface graph is eligible for publication",()=>{
   assert.throws(()=>validateBundle(objects.slice(1),onlyFans));
   assert.throws(()=>validateBundle([...objects.slice(1),objects[1]],onlyFans));
   assert.throws(()=>validateBundle(objects.map(item=>({...item,sha256:"c".repeat(64)})),onlyFans));
-  for (const name of ["catalogue.json","art/private.webp","play.js.map","index.html","../play.js"])
+  for (const name of ["catalogue.json","art/private.webp","art/title-375.webp","art/private.png","art/share.webp","play.js.map","index.html","../play.js"])
     assert.equal(bundleType(onlyFans.repository,prefix+name),null);
 });

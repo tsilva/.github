@@ -48,6 +48,7 @@ jobs:
             ["1172540229", "dedrive"],
             ["1252573192", "waxon"],
             ["1176180208", "aipit"],
+            ["1514899483", "onlyfans"],
             ["1501986294", "dontflinch"],
             ["1228841811", "embeddingviz"],
             ["1174573273", "llame"],
@@ -55,7 +56,7 @@ jobs:
             ["1253290016", "modelarchviz"],
           ]).get(env.GITHUB_REPOSITORY_ID);
           if (!site || env.GITHUB_REPOSITORY !== "tsilva/" + site) throw Error("Unknown homepage");
-          if (["riftburn","dontflinch"].includes(site) && !["workflow_dispatch", "schedule"].includes(env.GITHUB_EVENT_NAME))
+          if (["riftburn","dontflinch","onlyfans"].includes(site) && !["workflow_dispatch", "schedule"].includes(env.GITHUB_EVENT_NAME))
             throw Error("Unexpected owner-only event");
           const {createHash} = await import("node:crypto");
           const {appendFileSync} = await import("node:fs");
