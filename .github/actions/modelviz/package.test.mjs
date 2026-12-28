@@ -20,8 +20,10 @@ test("ModelViz permits only its release and owner dispatch",()=>{
   }
 });
 test("sealed graph, public files and immutable create-only publisher agree",async t=>{
-  const root=await mkdtemp(join(tmpdir(),"modelviz-"));
-  t.after(()=>rm(root,{recursive:true,force:true}));
+  const base=await mkdtemp(join(tmpdir(),"modelviz-"));
+  t.after(()=>rm(base,{recursive:true,force:true}));
+  const root=join(base,"static");
+  await writeFile(join(base,"config.json"),JSON.stringify({version:3}));
   const output=join(root,"out");
   for(const name of [...files,"assets/index-ABCD1234.js","assets/lazy-ABCD1234.js","brand/sources/private.png","models/local.onnx"]){
     await mkdir(dirname(join(root,name)),{recursive:true});
@@ -34,6 +36,14 @@ test("sealed graph, public files and immutable create-only publisher agree",asyn
   assert(html.includes(sha256Of(manifest)) && html.includes('name="modelviz-logo"') && html.includes('name="modelviz-graph"'));
   const {objects}=JSON.parse(manifest);
   assert.equal(objects.length,files.length+2);
+  const config=JSON.parse(await readFile(join(base,"config.json")));
+  for(const name of files){
+    await assert.rejects(readFile(join(root,name)),{code:"ENOENT"});
+    const route=config.routes.find(rule=>rule.src && new RegExp(rule.src).test("/"+name));
+    assert.equal(route.status,307);
+    assert.equal(route.headers.Location,objects.find(item=>item.sha256===sha256Of(name)).url);
+  }
+  assert.equal(await readFile(join(root,"models/local.onnx"),"utf8"),"models/local.onnx");
   const pin="1".repeat(40);
   await assert.rejects(renderWorker("main"));
   const source=await renderWorker(pin);
@@ -57,4 +67,29 @@ test("sealed graph, public files and immutable create-only publisher agree",asyn
     assert.equal((await serve(req(),bucket)).status,401);
     for(const code of [201,204])assert.equal((await serve(req(),bucket,()=>true)).status,code);
   }
+});
+
+test("the entire publication must match before any static copy is removed",async t=>{
+  const {redirectCopies}=await import("../r2-prebuilt/redirect-copies.mjs");
+  const base=await mkdtemp(join(tmpdir(),"matching-"));
+  t.after(()=>rm(base,{recursive:true,force:true}));
+  const root=join(base,"static"), directory=join(base,"cdn");
+  await mkdir(root);
+  await writeFile(join(base,"config.json"),JSON.stringify({version:3}));
+  const copies=[];
+  for(const source of ["one.png","two.png"]){
+    const sha256=sha256Of(source), key="site-assets/"+sha256+"/"+source;
+    await mkdir(dirname(join(directory,key)),{recursive:true});
+    await writeFile(join(directory,key),source);
+    await writeFile(join(root,source),source);
+    copies.push({source,sha256,key,url:project.cdn+"/"+key+"?v="+sha256});
+  }
+  const run=()=>redirectCopies(root,directory,project.cdn,copies);
+  const last=copies.at(-1), url=last.url;
+  last.url="https://example.org/file";
+  await assert.rejects(run,/Unexpected public address/);
+  last.url=url;
+  await writeFile(join(directory,last.key),"stale");
+  await assert.rejects(run,/Changed copy/);
+  assert.equal(await readFile(join(root,"one.png"),"utf8"),"one.png");
 });

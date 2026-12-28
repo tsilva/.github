@@ -648,6 +648,11 @@ to the exact shared workflow revision, caller, owner, branch and environment.
 The pinned Vercel project stays disconnected from Git. Its separate deployment
 policy cannot grant configuration writes.
 
+### Verified public copies
+
+See [verified static copies](../r2-prebuilt/verified-copies.md) for eligible
+files, old URL checks, protected application checks and rollback instructions.
+
 ### ModelViz
 
 Use the same reviewed revision of `vercel-fleet.yml`, `cache-contract.yml`,

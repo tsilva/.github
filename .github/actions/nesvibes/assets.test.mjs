@@ -13,7 +13,10 @@ test("the sealed graph preserves relative imports and rewrites document and rout
   const rom="roms/licensed/nes/library/demo/game.nes";
   for(const name of ["play/demo","_app/immutable/entry","roms/licensed/nes/library/demo"])
     await mkdir(join(root,name),{recursive:true});
+  await writeFile(join(dir,"config.json"),JSON.stringify({version:3,routes:[{handle:"filesystem"}]}));
   await writeFile(join(root,rom),"game");
+  await writeFile(join(root,"roms/licensed/nes/catalog.json"),"[]");
+  await writeFile(join(root,"roms/licensed/nes/library/demo/license.txt"),"license");
   await writeFile(join(root,"_app/immutable/entry/start.js"),"export {}");
   for(const base of ["","play/demo"]){
     await writeFile(join(root,base?base+".html":"index.html"),
@@ -31,7 +34,16 @@ test("the sealed graph preserves relative imports and rewrites document and rout
   const url=origin+"/site-assets/"+sha("game")+"/"+rom;
   assert((await readFile(join(root,"index.html"),"utf8")).includes(url));
   assert.deepEqual(JSON.parse(await readFile(join(root,"play/demo/__data.json"))),[url]);
-  assert.equal(await readFile(join(root,rom),"utf8"),"game");
+  const {routes}=JSON.parse(await readFile(join(dir,"config.json")));
+  assert.deepEqual(routes.pop(),{handle:"filesystem"});
+  assert.equal(routes.length,3);
+  for(const {file,key} of manifest.files.filter(f=>f.file.startsWith("roms/"))){
+    await assert.rejects(readFile(join(root,file)),{code:"ENOENT"});
+    const rule=routes.find(rule=>new RegExp(rule.src).test("/"+file));
+    assert.equal(rule.status,307);
+    assert.equal(rule.headers.Location,origin+"/"+key);
+    assert.equal(rule.headers["Cache-Control"],"no-cache");
+  }
 });
 test("reject unknown paths, unauthenticated writes, altered bytes and overwrites",async()=>{
   const hash=sha("game");

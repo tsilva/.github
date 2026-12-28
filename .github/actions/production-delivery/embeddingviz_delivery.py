@@ -139,6 +139,29 @@ def artifact(sha):
     return path, digest
 
 
+PUBLIC_IMAGES = (
+    "favicon/favicon-32.png", "favicon/favicon-16.png", "favicon/favicon.ico",
+    "apple-touch-icon.png", "og-image-1200x630.png", "android-chrome-192.png",
+)
+
+
+def image_routes(static, html):
+    # The static handoff includes these bytes for independent validation.
+    # Only this trusted adapter constructs routes. No caller-supplied URLs.
+    images = []
+    for name in PUBLIC_IMAGES:
+        source = "brand/web-seo/" + name
+        path = static / source
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        url = f"https://assets-embeddingviz.tsilva.eu/site-assets/{digest}/{path.name}?v={digest}"
+        require(f'"{url}"' in html)
+        images.append((path, {"src": "^/" + source.replace(".", r"\.") + "$", "status": 307,
+                              "headers": {"Location": url, "Cache-Control": "no-cache"}}))
+    for path, _ in images:
+        path.unlink()
+    return [route for _, route in images]
+
+
 def assemble(archive, root, manifest=None):
     # Reconstruct the CLI input from scratch. No caller project files,
     # functions, routes, symlinks or executable hooks are accepted.
@@ -154,7 +177,6 @@ def assemble(archive, root, manifest=None):
     if manifest:
         headers["Link"] = "<https://assets-embeddingviz.tsilva.eu>; rel=preconnect; crossorigin"
     routes = [{"src": "^/$", "headers": headers, "continue": True}, {"handle": "filesystem"}]
-    (build / "config.json").write_text(json.dumps({"version": 3, "routes": routes}))
     with zipfile.ZipFile(archive) as bundle:
         items = bundle.infolist()
         require(1 <= len(items) <= 512 and sum(i.file_size for i in items) <= MAX_SIZE)
@@ -176,6 +198,8 @@ def assemble(archive, root, manifest=None):
             require(f'<meta name="release-manifest" content="{expected}">' in html)
             require(not (static / "assets").exists())
             require('src="https://assets-embeddingviz.tsilva.eu/site-assets/vite/' in html)
+            routes[1:1] = image_routes(static, html)
+    (build / "config.json").write_text(json.dumps({"version": 3, "routes": routes}))
 
 
 class ClientFailure(Exception):

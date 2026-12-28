@@ -86,6 +86,43 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ev.artifact(self.sha)
 
+    def test_only_exact_embedded_public_images_can_be_redirected(self):
+        manifest = "1" * 64
+        host = "https://assets-embeddingviz.tsilva.eu/site-assets/"
+        html = (f'<html data-dpl-id="gha-50-1"><meta name="release-manifest" '
+                f'content="{host}{manifest}/publication.json?v={manifest}">'
+                f'<script src="{host}vite/entry.js"></script>')
+        sources = {}
+        for name in ev.PUBLIC_IMAGES:
+            digest = hashlib.sha256(name.encode()).hexdigest()
+            url = f"{host}{digest}/{Path(name).name}?v={digest}"
+            sources["brand/web-seo/" + name] = (name, url)
+            html += f'<link href="{url}">'
+        sample = self.root / "sample"
+        for mismatch in (True, False):
+            with zipfile.ZipFile(self.root / "archive", "w") as archive:
+                sample.write_text(html)
+                archive.write(sample, "index.html")
+                for source, (name, _) in sources.items():
+                    sample.write_text(name + ("changed" if mismatch and name == ev.PUBLIC_IMAGES[-1] else ""))
+                    archive.write(sample, source)
+            root = self.root / str(mismatch)
+            output = root / ".vercel/output"
+            if mismatch:
+                with self.assertRaises(ValueError):
+                    ev.assemble(self.root / "archive", root, manifest)
+                self.assertTrue(all((output / "static" / path).exists() for path in sources))
+                continue
+            ev.assemble(self.root / "archive", root, manifest)
+            routes = json.loads((output / "config.json").read_text())["routes"]
+            self.assertEqual(len(routes), 8)
+            self.assertEqual(routes[-1], {"handle": "filesystem"})
+            for rule, (source, (_, url)) in zip(routes[1:-1], sources.items()):
+                self.assertFalse((output / "static" / source).exists())
+                self.assertEqual(rule["src"], "^/" + source.replace(".", r"\.") + "$")
+                self.assertEqual(rule["status"], 307)
+                self.assertEqual(rule["headers"], {"Location": url, "Cache-Control": "no-cache"})
+
     def test_assemble_only_static_files(self):
         sample = self.root / "sample"
         sample.write_text('<html data-dpl-id="gha-50-1">')

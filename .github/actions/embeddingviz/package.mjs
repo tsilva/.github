@@ -35,5 +35,7 @@ export async function pack(root,dir,project) {
   await writeFile(join(dir,"public.json"),JSON.stringify(descriptors),{flag:"wx"});
   await writeFile(index,html);
   await packageVite(root,dir,project,"all");
+  const sealed=await readFile(index,"utf8");
+  for(const {url} of Object.values(descriptors)) assert(sealed.includes('"'+url+'"'),"Missing immutable image");
 }
 if(import.meta.main)await pack(".vercel/output/static",join(process.env.RUNNER_TEMP,"embeddingviz-public"),projectFor(process.env));

@@ -1,3 +1,4 @@
+import {redirectCopies} from "../r2-prebuilt/redirect-copies.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {lstat, mkdir, readFile, readdir, rm, writeFile} from "node:fs/promises";
@@ -59,7 +60,9 @@ export async function pack(root, output, release) {
       await writeFile(path,body);
     }
   }
-  // Keep old same-origin ROM links and licensing material usable.
+  // Keep the exact catalog, game and license links usable on the same host.
+  await redirectCopies(root,output,origin,files.filter(item=>item.file.startsWith("roms/"))
+    .map(({file,key,sha256})=>({source:file,key,sha256,url:paths.get("/"+file)})));
   await rm(join(root,"_app/immutable"),{recursive:true});
   const manifest=JSON.stringify({release,graph,files,pages});
   await writeFile(join(output,"publication.json"),manifest,{flag:"wx"});

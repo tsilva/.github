@@ -1,3 +1,4 @@
+import {redirectCopies} from "../r2-prebuilt/redirect-copies.mjs";
 import assert from "node:assert/strict";
 import {mkdir,readFile,writeFile,realpath,lstat} from "node:fs/promises";
 import {join,basename} from "node:path";
@@ -26,7 +27,7 @@ export async function pack(root,dir,project) {
     const file=basename(name);
     const {url}=publicReleaseAsset("/"+file,sha256Of(bytes),project.cdn);
     const contentType=file.endsWith(".json")?"application/json":file.endsWith(".ico")?"image/x-icon":"image/png";
-    // Keep the original same-origin public URLs available to old links.
+    // packageVite seals the flat basename. Retire the nested copy only after sealing.
     await writeFile(join(root,file),bytes,{flag:"wx"});
     descriptors[file]={url,contentType};
     if(contentType==="application/json" || file==="modelviz-header-96.png"){
@@ -40,5 +41,13 @@ export async function pack(root,dir,project) {
   await writeFile(join(dir,"public.json"),JSON.stringify(descriptors),{flag:"wx"});
   await writeFile(path,html.replaceAll('"/assets/','"./assets/'));
   await packageVite(root,dir,project,"all");
+  const {objects}=JSON.parse(await readFile(join(dir,"publication.json"),"utf8"));
+  const copies=files.map(source=>{
+    const url=descriptors[basename(source)].url;
+    const matches=objects.filter(object=>object.url===url);
+    assert.equal(matches.length,1,"Missing public file: "+source);
+    return {...matches[0],source};
+  });
+  await redirectCopies(root,dir,project.cdn,copies);
 }
 if(import.meta.main)await pack(".vercel/output/static",join(process.env.RUNNER_TEMP,"modelviz-public"),projectFor(process.env));

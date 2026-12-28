@@ -1,3 +1,4 @@
+import {redirectCopies} from "../../r2-prebuilt/redirect-copies.mjs";
 import assert from "node:assert/strict";
 import {appendFile,lstat,mkdir,readFile,readdir,realpath,unlink,writeFile} from "node:fs/promises";
 import {dirname,join,resolve} from "node:path";
@@ -13,7 +14,7 @@ async function read(path) {
   return readFile(path);
 }
 
-export async function collect(root,dir,project) {
+export async function collect(root,dir,project,{prebuilt=false}={}) {
   const repository=project.repository;
   const tube=repository==="tsilva/tubescribe";
   const bodybeat=repository==="tsilva/bodybeat";
@@ -28,6 +29,7 @@ export async function collect(root,dir,project) {
       const contentType=bundleType(repository,"site-assets/bundle/"+"0".repeat(64)+"/"+name);
       if(!contentType) continue;
       let bytes=await read(join(root,name));
+      const sourceSha256=sha256Of(bytes);
       if(vite && contentType==="text/css") {
         // Vite emits root-relative font references. Keep them within this graph.
         bytes=Buffer.from(bytes.toString().replace(/url\((["']?)\/assets\//g,"url($1./"));
@@ -35,7 +37,7 @@ export async function collect(root,dir,project) {
       if(/\.(?:m?js|css)$/.test(name)) {
         assert(!/sourceMappingURL\s*=\s*data:/i.test(bytes.toString()),"Embedded source map");
       }
-      files.push({name,contentType,bytes,sha256:sha256Of(bytes)});
+      files.push({name,contentType,bytes,sourceSha256,sha256:sha256Of(bytes)});
     }
   }
   files.sort((a,b)=>a.name<b.name ? -1 : 1);
@@ -127,6 +129,13 @@ export async function collect(root,dir,project) {
     }
     for(const {name} of models) await unlink(join(root,name));
   }
+  if(prebuilt && (vite || repository==="tsilva/chatex" || repository==="tsilva/shelfer")) {
+    // Use only existing public bundle entries. No private Vite code, workers,
+    // worklets or model files are eligible for a new redirect.
+    const copies=files.flatMap(({name,sourceSha256},index)=>name.startsWith("models/") ? [] :
+      [{source:name,sourceSha256,...objects[index]}]);
+    await redirectCopies(root,dir,project.cdn,copies);
+  }
   // Only the two public documents and mutable projections need the app origin.
   // Staging is gated on verifying these exact objects on the public CDN.
   if(bench) for(const {name} of files) await unlink(join(root,name));
@@ -147,7 +156,7 @@ if(import.meta.main) {
   const dir=join(process.env.RUNNER_TEMP,"protected-public");
   await mkdir(dir);
   const objects=project.allowNext ? await externalizeNext(output,dir,project) :
-    await collect(documentRoot(root,project.repository),dir,project);
+    await collect(documentRoot(root,project.repository),dir,project,{prebuilt:true});
   const manifest=JSON.stringify({objects})+"\n";
   await writeFile(join(dir,"publication.json"),manifest,{flag:"wx"});
   await appendFile(process.env.GITHUB_OUTPUT,"manifest="+sha256Of(manifest)+"\n");
