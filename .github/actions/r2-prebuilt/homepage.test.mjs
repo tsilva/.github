@@ -4,7 +4,7 @@ import {homepage} from "./protected/homepage.mjs";
 
 const home="https://scummbench.tsilva.eu/";
 const headers={"X-ScummBench-Page":"public-results-v1","Cache-Control":"public, max-age=0, must-revalidate","Content-Type":"text/html"};
-test("only the anonymous results page is shared and purge replaces its release", async()=>{
+test("the anonymous results page is shared and purge replaces its release", async()=>{
   let stored, calls=0;
   const cache={
     async match(key){ assert.equal(key.url,home); return stored?.clone(); },
@@ -28,9 +28,51 @@ test("only the anonymous results page is shared and purge replaces its release",
   }
   for(const request of [
     ...["cookie","authorization","range","rsc","cf-access-jwt-assertion","x-vercel-protection-bypass"].map(key=>new Request(home,{headers:{[key]:"test"}})),
-    ...["?game=foo","results.json","build-info.json","replays.html","api/results","api/live"].map(path=>new Request(home+path)),
+    ...["?game=foo","results.json","build-info.json","replays.html/","api/results","api/live"].map(path=>new Request(home+path)),
     new Request(home,{method:"POST"}),new Request(home,{method:"HEAD"}),
   ]) assert.equal(await homepage(request,cache,async req=>req),request);
+});
+
+test("the replay shell uses its own key, release marker and anonymous origin fetch",async()=>{
+  const replay=home+"replays.html";
+  const stored=new Map();
+  const cache={
+    async match(key){ return stored.get(key.url)?.clone(); },
+    async put(key,value){
+      assert.equal(value.headers.get("cache-control"),"public, max-age=300");
+      stored.set(key.url,value);
+    }
+  };
+  let version=1;
+  const origin=async request=>{
+    assert.deepEqual([...request.headers],[]);
+    assert.equal(request.redirect,"manual");
+    const marker=request.url===home ? "public-results-v1" : "public-replays-v1";
+    return new Response(request.url+version,{headers:{...headers,"X-ScummBench-Page":marker}});
+  };
+  for (const url of [home,replay,home,replay]) {
+    const expected=stored.has(url) ? "HIT" : "MISS";
+    const response=await homepage(new Request(url,{headers:{"X-Other":"ignore"}}),cache,origin);
+    assert.equal(response.headers.get("x-scummbench-cache"),expected);
+    assert.equal(response.headers.get("cache-control"),headers["Cache-Control"]);
+    assert.equal(await response.text(),url+version);
+  }
+  stored.set(replay,stored.get(home));
+  assert.equal((await homepage(new Request(replay),cache,origin)).headers.get("x-scummbench-cache"),"MISS");
+  stored.clear();
+  version++;
+  for (const url of [home,replay]) {
+    assert.equal(await (await homepage(new Request(url),cache,origin)).text(),url+version);
+  }
+  for (const request of [
+    ...["cookie","range","authorization","upgrade","rsc","next-router-state-tree","next-router-segment-prefetch",
+      "next-url","next-router-prefetch","x-vercel-protection-bypass","x-vercel-set-bypass-cookie","cf-access-jwt-assertion"]
+      .map(key=>new Request(replay,{headers:{[key]:"test"}})),
+    ...["?live=1","?run=one","?game=foo","/extra"].map(path=>new Request(replay+path)),
+    new Request(replay.replace("scummbench.","other.")),new Request(replay,{method:"POST"}),new Request(replay,{method:"HEAD"}),
+  ]) assert.equal(await homepage(request,cache,async req=>req),request);
+  const unmarked=new Response("old release",{headers});
+  assert.equal(await homepage(new Request(replay),{match(){},put(){assert.fail();}},async()=>unmarked),unmarked);
 });
 
 test("do not cache redirects, errors, cookies, challenges, private or unmarked responses",async()=>{

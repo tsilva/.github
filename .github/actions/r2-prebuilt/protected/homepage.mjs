@@ -1,5 +1,6 @@
-// Standalone Worker on the exact ScummBench homepage. No bindings or secrets.
+// Standalone Worker on two exact ScummBench URLs. No bindings or secrets.
 const home = "https://scummbench.tsilva.eu/";
+const pages = new Map([[home, "public-results-v1"], [home + "replays.html", "public-replays-v1"]]);
 const browser = "public, max-age=0, must-revalidate";
 
 function respond(response, status) {
@@ -12,22 +13,24 @@ function respond(response, status) {
 }
 
 export async function homepage(request, cache, origin) {
-  if (request.url !== home || request.method !== "GET" ||
-      ["cookie","authorization","range","rsc","next-router-prefetch","x-vercel-protection-bypass",
+  const marker = pages.get(request.url);
+  if (!marker || request.method !== "GET" ||
+      ["cookie","authorization","range","rsc","next-router-prefetch","next-router-state-tree",
+        "next-router-segment-prefetch","next-url","x-vercel-protection-bypass",
         "x-vercel-set-bypass-cookie","cf-access-jwt-assertion","upgrade"].some(key => request.headers.has(key)))
     return origin(request);
 
   // The key and the origin fetch are identical for every anonymous reader.
   // Never send client-specific headers to the origin on a cache fill.
-  const key = new Request(home, {redirect:"manual"});
+  const key = new Request(request.url, {redirect:"manual"});
   let cached;
   try { cached = await cache.match(key); } catch { return origin(request); }
-  if (cached?.status === 200 && cached.headers.get("x-scummbench-page") === "public-results-v1")
+  if (cached?.status === 200 && cached.headers.get("x-scummbench-page") === marker)
     return respond(cached,"HIT");
 
   const response = await origin(key);
   const headers = new Headers(response.headers);
-  if (response.status !== 200 || headers.get("x-scummbench-page") !== "public-results-v1" ||
+  if (response.status !== 200 || headers.get("x-scummbench-page") !== marker ||
       !/^text\/html\b/i.test(headers.get("content-type")) || headers.has("set-cookie") ||
       headers.has("cf-mitigated") || headers.get("cache-control") !== browser ||
       (headers.has("vary") && !/^accept-encoding$/i.test(headers.get("vary"))))
