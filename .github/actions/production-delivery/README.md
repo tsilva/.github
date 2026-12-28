@@ -708,14 +708,15 @@ Review the exact broker revision when updating pins. Keep the existing
 site asset publisher separate. The observer never receives bucket access.
 
 The Worker authenticates the GitHub job and checks 11 fixed public routes.
-After promotion it also repeats the homepage read and checks the replay document.
+After promotion it repeats the homepage read and checks the replay document
+twice, requiring a warm hit for each page.
 The audience binds the phase, manifest and a fresh nonce. The job checks
 that the receipt matches the commit, run, first attempt and requested
 observation, with a maximum clock difference of one minute. After promotion
 the public build must also match the commit. A failed check blocks success.
 Protected projects retain their existing signed-out probes.
 
-### ScummBench homepage and asset rollout
+### ScummBench public pages and asset rollout
 
 Keep the existing results publisher independent. The static asset publisher
 accepts the two entries' explicit module and stylesheet graph, WOFF2 subsets
@@ -726,14 +727,22 @@ Before adopting this revision, review the publisher and observer pins,
 the broker's Infisical trust and the ScummBench-only hostname purge grant
 for `refresh-public-pages.yml`. Deploy
 `.github/actions/r2-prebuilt/protected/homepage.mjs` as a separate Worker
-without bindings on `https://scummbench.tsilva.eu/` only. Keep the zone's
+without bindings on exactly `https://scummbench.tsilva.eu/` and
+`https://scummbench.tsilva.eu/replays.html`. Keep the zone's
 shared rules unchanged. Verify route availability and Workers Free headroom.
 Old releases lack the opt-in header and stay uncached. Never activate the
 new site build with the previous asset allowlist.
 
-The anonymous root has a five-minute edge lifetime and browser revalidation.
+Install the Worker before enabling the replay marker. Each anonymous shell has
+its own cache key and `X-ScummBench-Page` value (`public-results-v1` for the
+root, `public-replays-v1` for replays), a five-minute edge lifetime and browser
+revalidation. Requests with query strings, cookies, credentials, framework
+headers or ranges bypass the cache. Confirm that run and live links bypass
+both keys. Leave all other paths and the results feed outside these routes.
+Update the independent observer with the corresponding broker revision.
+It requires 11 checks before promotion and 14 afterward.
 After promotion, require the same attempt's broker success and purge the
-hostname before checking the release stamp, cache hit and matching replay
-asset prefix. On rollback immediately purge the same hostname and verify
+hostname before checking both release stamps, second-request hits and the
+shared asset prefix. On rollback immediately purge the same hostname and verify
 the selected build, including the second request for cache-enabled builds.
 Keep the prior immutable object graph and the independent results feed.

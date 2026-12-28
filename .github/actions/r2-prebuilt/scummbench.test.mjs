@@ -5,7 +5,9 @@ import {verify} from "./protected/scummbench.mjs";
 const sha = "a".repeat(40);
 const site = "https://scummbench.tsilva.eu";
 const feed = "https://scummbench-results.tsilva.eu/results/current.json";
-function fixture({commit = sha, stamp = commit, cache = "HIT", replay = commit, leak, login, extra, cors = site} = {}) {
+function fixture({commit = sha, stamp = commit, cache = "HIT", replay = commit, replayHit = replay,
+  replayCache = "HIT", replayHeaders = {}, leak, login, extra, cors = site} = {}) {
+  let firstReplay = true;
   const run = {id:"test", points:[{actions:2, progress:3}], ...extra};
   const data = {schema_version:1, diagnostics:{plotted:1, counts_only:0},
     games:[{benchmarks:[{contract:{}, runs:[run]}]}]};
@@ -17,8 +19,14 @@ function fixture({commit = sha, stamp = commit, cache = "HIT", replay = commit, 
       '"><div id="results"></div><script src="' + base + 'app.js"></script>',
       {status:login ? 302 : 200, headers:{"content-type":"text/html","x-scummbench-cache":cache,
         "cache-control":"public, max-age=0, must-revalidate"}});
-    if (url === site + "/replays.html") return new Response('<meta name="release" content="' + replay +
-      '"><script src="' + base + 'replays.js"></script>');
+    if (url === site + "/replays.html") {
+      const first = firstReplay;
+      firstReplay = false;
+      return new Response('<meta name="release" content="' + (first ? replay : replayHit) +
+        '"><script src="' + base + 'replays.js"></script>', {headers:{
+          "content-type":"text/html","x-scummbench-cache":first ? "MISS" : replayCache,
+          "x-scummbench-page":"public-replays-v1","cache-control":"public, max-age=0, must-revalidate",...replayHeaders}});
+    }
     if (url === site + "/build-info.json") return Response.json({commit});
     if (url === site + "/api/results") return Response.redirect(feed, 307);
     if (url === feed) return Response.json(data, {headers:{"access-control-allow-origin":cors}});
@@ -32,6 +40,10 @@ test("ScummBench accepts the previous build only before promotion", async () => 
   await verify("after", sha, fixture());
   await verify("before", sha, fixture({cache:"",stamp:""}));
   for (const bad of [{stamp:"b".repeat(40)},{replay:"b".repeat(40)},{cache:"MISS"},{cache:""}])
+    await assert.rejects(verify("after",sha,fixture(bad)));
+  for (const bad of [{replayHit:"b".repeat(40)}, {replayCache:"MISS"}, {replayCache:""},
+    {replayHeaders:{"x-scummbench-page":"public-results-v1"}}, {replayHeaders:{"cache-control":"private"}},
+    {replayHeaders:{"content-type":"application/json"}}])
     await assert.rejects(verify("after",sha,fixture(bad)));
   await assert.rejects(verify("after", sha, fixture({commit:"b".repeat(40)})));
   await assert.rejects(verify("after", sha, fixture({login:true})));
@@ -118,7 +130,7 @@ test("only confirmed challenges permit an independent, uncached browser observat
   assert.equal(opened, 0);
   await verify("after", sha, challenge, observer(fixture()));
   assert.equal(opened, 1);
-  assert.equal(contexts, 13);
+  assert.equal(contexts, 14);
   assert.equal(new Set(visited).size, 12);
   assert.equal(visited[0], site + "/");
   assert(visited.includes(feed));
@@ -211,7 +223,7 @@ test("rendered observer verifies the pinned identity and performs only the fixed
   }
   const response = await observe();
   assert.equal(response.status,200);
-  assert.equal((await response.json()).checks,13);
+  assert.equal((await response.json()).checks,14);
   for (const change of [{aud:url+"other"},{repository_id:"1"},{ref:"refs/heads/other"},
     {job_workflow_sha:sha},{job_workflow_ref:"other"},{run_attempt:"2"},{environment:"Preview"},
     {event_name:"pull_request"},{workflow_ref:"different"}]) {

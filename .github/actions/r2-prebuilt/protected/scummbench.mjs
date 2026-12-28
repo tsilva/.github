@@ -154,8 +154,16 @@ export async function check(phase, sha, request, independent) {
     const base = html.match(/src="(https:\/\/assets-scummbench\.tsilva\.eu\/site-assets\/bundle\/[a-f0-9]{64}\/)app\.js"/)[1];
     const hit = await again.text();
     assert(hit.includes(stamp) && hit.includes('src="' + base + 'app.js"'), "Stale cache hit");
-    const replay = await (await get(site + "/replays.html", 200)).text();
-    assert(replay.includes(stamp) && replay.includes('src="' + base + 'replays.js"'), "Stale replay entry");
+    for (const warm of [false, true]) {
+      const response = await get(site + "/replays.html", 200);
+      const state = response.headers.get("x-scummbench-cache");
+      assert(state === "HIT" || (!warm && state === "MISS"), "Replay cache did not warm");
+      assert.equal(response.headers.get("x-scummbench-page"), "public-replays-v1");
+      assert.match(response.headers.get("content-type"), /^text\/html\b/i);
+      assert.equal(response.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+      const replay = await response.text();
+      assert(replay.includes(stamp) && replay.includes('src="' + base + 'replays.js"'), "Stale replay entry");
+    }
   }
   const redirect = await get(site + "/api/results", 307);
   assert.equal(redirect.headers.get("location"), feed);

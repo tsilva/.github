@@ -22,7 +22,7 @@ export async function confirm(env, request = fetch) {
   assert(!response.headers.has("cf-mitigated"));
   const {checkedAt, ...receipt} = await response.json();
   assert(Number.isSafeInteger(checkedAt) && Math.abs(Date.now()-checkedAt) < 60000);
-  assert.deepEqual(receipt, {phase, manifest, sha, run, attempt, nonce, checks:phase === "after" ? 13 : 11});
+  assert.deepEqual(receipt, {phase, manifest, sha, run, attempt, nonce, checks:phase === "after" ? 14 : 11});
   console.log("Verified public route checks independently", phase, sha, run, attempt, manifest);
 }
 
