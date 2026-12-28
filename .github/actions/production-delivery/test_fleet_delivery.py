@@ -180,7 +180,7 @@ class FleetDelivery(unittest.TestCase):
 
     def test_onlyfans_first_sync_requires_project_verification_before_writes(self):
         policy = d.RELEASES["1514899483"]
-        self.assertEqual(policy["operations"], ["sync"])
+        self.assertEqual(policy["operations"], ["sync", "settings", "stage", "promote"])
         self.assertTrue(policy["manualOnly"])
         self.assertEqual(policy["sync"], ["runtime"])
         cfg = dict(d.fleet.REGISTRY["1514899483"], githubRepositoryId=1514899483)
@@ -195,7 +195,10 @@ class FleetDelivery(unittest.TestCase):
                 d.main()
             sync.assert_not_called()
             verify.side_effect = None
-            d.main()
+            verify.return_value = {"id": cfg["vercelProjectId"], "targets": {}}
+            domain = {"name": cfg["productionDomains"][0], "verified": True, "projectId": cfg["vercelProjectId"]}
+            with patch.object(d.api, "vercel_request", side_effect=[domain, d.api.ProviderHTTPError(404)]):
+                d.main()
             sync.assert_called_once_with(cfg, policy)
             live.assert_not_called()
 

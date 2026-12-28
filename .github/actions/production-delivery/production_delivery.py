@@ -353,6 +353,7 @@ def verify_vercel(config):
         raise DeliveryError(
             "Vercel team, project or linked repository mismatch; no writes."
         )
+    return project
 
 
 def production_matches(items, key):

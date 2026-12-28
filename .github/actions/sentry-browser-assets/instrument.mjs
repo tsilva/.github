@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, transform } from "esbuild";
+import { gameError } from "./onlyfans.mjs";
 import { analyticsBootstrap } from "./analytics.mjs";
 
 const cli = fileURLToPath(new URL("./node_modules/.bin/sentry-cli", import.meta.url));
@@ -33,7 +34,7 @@ export function verifyProjectSettings(dsn, release, project) {
   }
 }
 
-async function monitoringBootstrap(dsn, release) {
+async function monitoringBootstrap(dsn, release, project) {
   const result = await build({
     stdin: {
       contents: `
@@ -46,6 +47,7 @@ async function monitoringBootstrap(dsn, release) {
             userInfo: false, cookies: false, httpHeaders: false,
             httpBodies: [], urlQueryParams: false
           },
+          ${project === "onlyfans" ? "beforeSend: " + gameError.toString() + ", autoSessionTracking: false," : ""}
           beforeBreadcrumb: () => null
         });
       `,
@@ -66,7 +68,7 @@ export async function prepareBrowserAssets({
 }) {
   verifyProjectSettings(dsn, release, project);
   const files = await resolveSources(root, sources);
-  const sdk = await monitoringBootstrap(dsn, release);
+  const sdk = await monitoringBootstrap(dsn, release, project);
   const header = sdk + analyticsBootstrap(measurementId, productionHosts);
   for (const [index, file] of files.entries()) {
     const target = path.join(scratch, file.relative);

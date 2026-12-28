@@ -240,5 +240,15 @@
     "productionDomains": [
       "riftburn.tsilva.eu"
     ]
+  },
+  "1514899483": {
+    "repository": "tsilva/onlyfans",
+    "githubRepositoryId": 1514899483,
+    "sentryProject": "onlyfans",
+    "vercelProjectId": "prj_cauBv9SZVJmTFsmsFI4c18ZCsvyg",
+    "vercelProjectName": "onlyfans",
+    "productionDomains": [
+      "onlyfans.tsilva.eu"
+    ]
   }
 }

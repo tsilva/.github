@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import {sha256Of} from "../assets.mjs";
 
+export const onlyFans = {
+  repository: "tsilva/onlyfans", protectedAssets: true, minObjects: 16,
+  site: "https://onlyfans.tsilva.eu", cdn: "https://assets-onlyfans.tsilva.eu",
+  publisher: "https://onlyfans-site-asset-publisher.eng-tiago-silva.workers.dev",
+};
+
 export const protectedSites = new Map([
   ["1334242277","paperclean-web"], ["1428799442","bodybeat"],
   ["1453828526","scummbench"], ["1399606887","chatex"],
@@ -22,6 +28,7 @@ export function bundleType(repository, key) {
   if (!match) return null;
   const path = match[1];
   const files = {
+    "tsilva/onlyfans": /^(?:(?:play|neoprint)\.js|(?:allocation|fans|layout|motion|resolution|speech|world)\.mjs|crowd\.css|art\/(?:eye|hand|hat|sky|soot|title)\.webp)$/,
     "tsilva/scummbench": /^(?:(?:app|chart|results-model|live-results|sample-data|library|library-query|catalog|replay-model|action-overlay|watch|stream|replays)\.js|(?:styles|library|replays|watch)\.css|favicon\.png|fonts\/(?:inter-variable|space-grotesk(?:-ext)?)\.woff2)$/,
     "tsilva/chatex": /^(?:app\.js|qr\.mjs|style\.css)$/,
     "tsilva/tubescribe": /^(?:app\.js|realtime\.js|style\.css)$/,
@@ -31,7 +38,7 @@ export function bundleType(repository, key) {
     "tsilva/bodybeat": /^(?:assets\/index-[\w-]{8,64}\.css|models\/(?:hands\/(?:vision_bundle\.js|vision_wasm(?:_nosimd)?_internal\.(?:wasm|js)|hand_landmarker\.task)|movenet\/(?:model\.json|group1-shard[12]of2\.bin)))$/,
   };
   if (!Object.hasOwn(files,repository) || !files[repository].test(path)) return null;
-  return ({js:"text/javascript",mjs:"text/javascript",css:"text/css",woff:"font/woff",woff2:"font/woff2",png:"image/png",
+  return ({js:"text/javascript",mjs:"text/javascript",css:"text/css",woff:"font/woff",woff2:"font/woff2",png:"image/png",webp:"image/webp",
     task:"application/octet-stream",bin:"application/octet-stream",json:"application/json",wasm:"application/wasm"})[path.split(".").pop()];
 }
 
@@ -42,6 +49,10 @@ export function bundleDigest(entries) {
 
 export function validateBundle(objects,project) {
   if (!project.protectedAssets || project.allowNext) return;
+  if (project.repository === onlyFans.repository) {
+    assert.equal(objects.length, onlyFans.minObjects);
+    assert.equal(new Set(objects.map(item=>item.key)).size, objects.length);
+  }
   const digest = bundleDigest(objects.map(({key,sha256})=>({name:key.split("/").slice(3).join("/"),sha256})));
   assert(objects.every(({key})=>key.startsWith("site-assets/bundle/"+digest+"/")), "Changed public file set");
 }

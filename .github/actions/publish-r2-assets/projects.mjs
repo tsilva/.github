@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 
 // Each origin pair must own an isolated site-assets/ namespace. The Worker
 // independently verifies the signed repository, environment, caller and job.
-import {protectedSites} from "./unfinished/policy.mjs";
+import {onlyFans,protectedSites} from "./unfinished/policy.mjs";
 const projects = new Map([
   ...protectedSites,
+  ["1514899483", onlyFans],
   ["1126848827", {
     repository: "tsilva/demosim",
     publisher: "https://demosim-site-asset-publisher.eng-tiago-silva.workers.dev",
@@ -144,6 +145,10 @@ const projects = new Map([
 
 export function projectFor(env) {
   const project = projects.get(env.GITHUB_REPOSITORY_ID);
+  if (project === onlyFans) {
+    assert(env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_ACTOR_ID === "26742" &&
+      env.GITHUB_TRIGGERING_ACTOR === "tsilva" && env.GITHUB_RUN_ATTEMPT === "1");
+  }
   assert.ok(project && ((!project.allowVite && project.repository !== "tsilva/dontflinch") ||
     (["tsilva/modelviz","tsilva/embeddingviz"].includes(project.repository) && env.GITHUB_EVENT_NAME === "workflow_run") ||
     (env.GITHUB_EVENT_NAME === "workflow_dispatch" &&

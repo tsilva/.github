@@ -11,7 +11,7 @@ import sentry_project
 # Keep 24 reads per hostname and the last poll at 115 seconds of total sleep.
 ALIAS_DELAYS = (0, 1, 2) + (5,) * 14 + (6,) * 7
 
-def promote(gallery=None):
+def promote(gallery=None, *, initial=False):
     if gallery is None:
         config = sentry_project.configuration()
     else:
@@ -49,10 +49,15 @@ def promote(gallery=None):
         or metadata.get("prebuiltAttempt") != delivery.required("GITHUB_RUN_ATTEMPT")
     ):
         raise delivery.DeliveryError("The staged deployment is outside this exact commit and run attempt.")
-    for domain in domains:
-        alias = delivery.vercel_request(config, "GET", f"/v4/aliases/{domain}")
-        if alias.get("alias") != domain or alias.get("projectId") != project:
-            raise delivery.DeliveryError("Production hostname is no longer assigned to the pinned project.")
+    if initial:
+        import vercel_fleet
+        if not vercel_fleet.before_first_release(config):
+            raise delivery.DeliveryError("A live deployment appeared during initial promotion.")
+    else:
+        for domain in domains:
+            alias = delivery.vercel_request(config, "GET", f"/v4/aliases/{domain}")
+            if alias.get("alias") != domain or alias.get("projectId") != project:
+                raise delivery.DeliveryError("Production hostname is no longer assigned to the pinned project.")
     delivery.context(config)
     # Vercel accepts this request with an empty 201 or 202 response. The
     # Production alias below is the confirmation that promotion completed.

@@ -504,16 +504,25 @@
   },
   "1514899483": {
     "assets": true,
-    "digest": "3572ab373fe857ee38cd1f774486909459e7b79880f159379b3e1a4113f6232c",
+    "digest": "09ef066271308a505d1096706d6f58fdcbe696b2fd8ae780d365223000e67cbb",
     "manualOnly": true,
     "node": "24",
     "operations": [
-      "sync"
+      "sync",
+      "settings",
+      "stage",
+      "promote"
     ],
-    "public": [],
+    "public": [
+      "PUBLIC_GA_MEASUREMENT_ID",
+      "PUBLIC_SENTRY_DSN"
+    ],
     "root": ".",
     "sync": [
       "runtime"
-    ]
+    ],
+    "workflows": {
+      "prebuilt-delivery.yml": "dc1927e99805efc6ba2c317d0dbb160b60f078048fdc0031d86ace5ef25470a6"
+    }
   }
 }

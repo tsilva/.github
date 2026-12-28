@@ -115,7 +115,7 @@ def authorize(operation):
         if cfg["repository"] == "tsilva/yomiru":
             require(operation == "sync")
     adapters = policy.get("workflows", {})
-    if cfg["repository"] in ("tsilva/demolab", "tsilva/scummweb"):
+    if cfg["repository"] in ("tsilva/demolab", "tsilva/scummweb", "tsilva/onlyfans"):
         require(set(adapters) == {"prebuilt-delivery.yml"})
     for name, digest in adapters.items():
         body = api.request("GET", api.GITHUB + "/repos/" + cfg["repository"]
@@ -494,15 +494,8 @@ def main():
             step = "registered binding"
             os.environ["VERCEL_TOKEN"] = fleet.read(cfg, access)
             step = "live project"
-            # A new project has no live alias. This registration permits
-            # settings sync only, with the exact disconnected project checked.
-            if (cfg["githubRepositoryId"] == 1514899483 and cfg["repository"] == "tsilva/onlyfans"
-                    and operation == "sync" and policy["operations"] == ["sync"]):
-                api.verify_vercel(cfg)
-                synchronize(cfg, policy)
-                return
-            live = fleet.live_deployment(cfg)
-            previous = live["id"]
+            live = fleet.release_base(cfg)
+            previous = "initial" if live is None else live["id"]
             if operation == "inspect":
                 step = "live release provenance"
                 inspect_live(cfg, previous, sha)
@@ -520,7 +513,10 @@ def main():
                 deployment = stage(cfg, policy, root, sha, digest, sizes, live)
                 step = "staging receipt"
                 verify_stage(cfg, policy, deployment, sha, digest)
-                require(fleet.destination(cfg) == previous)
+                if live is None:
+                    require(fleet.before_first_release(cfg))
+                else:
+                    require(fleet.destination(cfg) == previous)
                 output("deployment", deployment)
                 output("digest", digest)
                 print(f"Verified staged prebuilt deployment {deployment} for {sha}.")
@@ -534,6 +530,9 @@ def main():
                 step = "promotion and alias check"
                 if cfg["repository"] == "tsilva/demolab":
                     sentry_promote.promote(cfg)
+                elif live is None:
+                    require(fleet.onlyfans(cfg))
+                    sentry_promote.promote(initial=True)
                 else:
                     sentry_promote.promote()
                 require(fleet.destination(cfg) == deployment)
