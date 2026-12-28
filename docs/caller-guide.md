@@ -921,6 +921,16 @@ The manifest and client must request the same URLs. For these objects the
 public probe requires a Cloudflare HIT within four reads, including when
 using the hosted browser. Each read must pass content and header validation.
 
+For Bodybeat, use the same reviewed revision for both delivery calls after
+authorizing the reader and publisher. The build moves only the nine allowlisted
+MediaPipe and MoveNet files out of the Vercel artifact after checking their
+staged copies. Local builds keep the models. Require full CDN verification
+before staging. Check the signed-in page's bundle URL and same-origin hand
+worker, the nine public URLs and the absence of those paths in Vercel Resources.
+Keep the previous deployment and immutable bundle together for rollback.
+After restoring that deployment, repeat the signed-in and signed-out checks
+against its own bundle.
+
 Provision a separate public site-assets bucket with a custom domain and GET
 and HEAD CORS for that application origin. Bind only that bucket as SITE_ASSETS.
 Render the publisher with \`node .github/actions/publish-r2-assets/unfinished/worker.mjs REPOSITORY_NAME SHARED_COMMIT\`.
