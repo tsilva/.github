@@ -69,5 +69,6 @@ export function bundleURL(project,key,sha256) {
 }
 
 export function needsEdgeHit(asset) {
+  if(asset.url.startsWith(onlyFans.cdn+"/site-assets/"))return true;
   return asset.key.startsWith("site-assets/bundle/") && asset.url.includes("?v=");
 }
