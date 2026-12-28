@@ -777,3 +777,16 @@ no live production target and no assigned alias. It repeats these checks
 after staging and before promotion. Subsequent releases require the existing
 live deployment and use the normal rollback target. If a first promotion
 fails, keep the site offline and investigate before retrying.
+
+Only Fans publishes an exact 21-file interface graph including the title
+widths, portrait background, OF icon and share image. Keep the two delivery
+callers, cache contract, publisher, Sentry and fleet reader on one reviewed
+revision. Enroll the cache-rules and refresh-onlyfans workflow pins as well.
+The first cache preflight accepts two uncached observations of the specific
+pre-enrollment release. Later promotions require a warm homepage. Only the
+canonical anonymous homepage is eligible for a one-day edge lifetime with
+browser revalidation. The purge job verifies promotion in the same attempt,
+then invalidates that URL. The cache probe checks release replacement and
+request bypasses. Roll back by releasing reverted application code through
+the same gates on main. Keep the delivery adapter intact. A direct alias
+switch would skip invalidation and release evidence.

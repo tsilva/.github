@@ -248,6 +248,18 @@
     "pageSources": [],
     "config": ".github/public-pages.json"
   },
+  "onlyfans": {
+    "id": "1514899483",
+    "host": "onlyfans.tsilva.eu",
+    "routes": [
+      "/"
+    ],
+    "ttl": 86400,
+    "framework": "onlyfans",
+    "config": "hosted/cache.json",
+    "prefix": "https://assets-onlyfans.tsilva.eu",
+    "purge": "tsilva/.github/.github/workflows/refresh-onlyfans.yml@same-revision"
+  },
   "demosim": {
     "id": "1126848827",
     "host": "demosim.tsilva.eu",

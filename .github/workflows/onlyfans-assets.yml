@@ -53,6 +53,6 @@ jobs:
         run: |
           [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
           jq -es --arg digest "$EXPECTED" 'length == 1 and (.[0] |
-            .mode == "full" and .manifestSha256 == $digest and .assets == 16 and
+            .mode == "full" and .manifestSha256 == $digest and .assets == 21 and
             .publicChecks == .assets and .uploaded + .reused == .assets)' <<< "$RECEIPT"
           echo "verified=$EXPECTED" >> "$GITHUB_OUTPUT"

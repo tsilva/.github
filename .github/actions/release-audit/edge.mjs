@@ -110,9 +110,29 @@ export async function warm(read,url,expected,before,ttl=86400,retry=false) {
   }
 }
 
+// Only the last pre-cache release may have no warm object to replace.
+// Never let missing cache evidence on a subsequent release reopen enrollment.
+export async function onlyFansBaseline(read,url) {
+  assert.equal(url,"https://onlyfans.tsilva.eu/");
+  const release="gha-52318745346-1";
+  for(let n=0;n<2;n++){
+    const response=await read(url);
+    const {status,headers,body}=response;
+    if(n===0 && !body.includes('data-dpl-id="'+release+'"'))return warm(read,url);
+    bypass(response);
+    assert.equal(status,200);
+    assert.match(headers["content-type"],/^text\/html\b/i);
+    assert.equal(headers["cache-control"],"private, no-store");
+    assert(!headers["set-cookie"] && !headers.age);
+    assert.equal(body.match(/<html\b[^>]*\bdata-dpl-id="([^"]+)"/i)?.[1],release);
+  }
+  return {release,bootstrap:true};
+}
+
 export async function variants(read,url,framework) {
   const cases=[["?cache_probe=1",{}],["",{cookie:"cache_probe=1"}],["",{authorization:"Bearer cache-probe"}],["",{range:"bytes=0-242"}]];
-  if(framework==="next")cases.push(["",{rsc:"1"}],["",{"next-router-prefetch":"1"}]);
+  if(framework==="onlyfans")cases.push(["",{origin:"https://onlyfans.tsilva.eu"}]);
+  if(framework==="next" || framework==="onlyfans")cases.push(["",{rsc:"1"}],["",{"next-router-prefetch":"1"}]);
   const values=await Promise.allSettled(cases.map(async ([suffix,headers])=>{
     try{bypass(await read(url+suffix,headers))}catch(e){throw Error(url+" "+(suffix||Object.keys(headers)[0])+" "+e.message)}
   }));

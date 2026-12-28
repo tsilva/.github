@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {sha256Of} from "../assets.mjs";
 
 export const onlyFans = {
-  repository: "tsilva/onlyfans", protectedAssets: true, minObjects: 16,
+  repository: "tsilva/onlyfans", protectedAssets: true, minObjects: 21,
   site: "https://onlyfans.tsilva.eu", cdn: "https://assets-onlyfans.tsilva.eu",
   publisher: "https://onlyfans-site-asset-publisher.eng-tiago-silva.workers.dev",
 };
@@ -28,7 +28,7 @@ export function bundleType(repository, key) {
   if (!match) return null;
   const path = match[1];
   const files = {
-    "tsilva/onlyfans": /^(?:(?:play|neoprint)\.js|(?:allocation|fans|layout|motion|resolution|speech|world)\.mjs|crowd\.css|art\/(?:eye|hand|hat|sky|soot|title)\.webp)$/,
+    "tsilva/onlyfans": /^(?:(?:play|neoprint)\.js|(?:allocation|fans|layout|motion|resolution|speech|world)\.mjs|crowd\.css|art\/(?:eye|hand|hat|sky|sky-portrait|soot|title|title-750|title-1125)\.webp|art\/(?:of|share)\.png)$/,
     "tsilva/scummbench": /^(?:(?:app|chart|results-model|live-results|sample-data|library|library-query|catalog|replay-model|action-overlay|watch|stream|replays)\.js|(?:styles|library|replays|watch)\.css|favicon\.png|fonts\/(?:inter-variable|space-grotesk(?:-ext)?)\.woff2)$/,
     "tsilva/chatex": /^(?:app\.js|qr\.mjs|style\.css)$/,
     "tsilva/tubescribe": /^(?:app\.js|realtime\.js|style\.css)$/,
@@ -69,5 +69,6 @@ export function bundleURL(project,key,sha256) {
 }
 
 export function needsEdgeHit(asset) {
+  if(asset.url.startsWith(onlyFans.cdn+"/site-assets/"))return true;
   return asset.key.startsWith("site-assets/bundle/") && asset.url.includes("?v=");
 }

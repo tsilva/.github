@@ -4,7 +4,7 @@ import { appendFile, lstat, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { assetLimit, isRecording, immutableCacheControl, publicReleaseAsset, nextAddress, viteAddress, sha256Of } from "./assets.mjs";
 import { findMissing, pool, retryRequest, verifyDelivery } from "./delivery.mjs";
-import {bundleType,validateBundle,bundleURL} from "./unfinished/policy.mjs";
+import {bundleType,validateBundle,bundleURL,onlyFans} from "./unfinished/policy.mjs";
 import { sampleType } from "./reshoot.mjs";
 import { projectFor } from "./projects.mjs";
 
@@ -144,11 +144,11 @@ export async function publishSiteAssets(directory, project, expectedDigest, requ
     storageMs: Date.now() - started,
   };
   return checkPublication(publication, objects, project, fetchWithRetry, started,
-    {mode});
+    {mode,manifestBytes:manifest.length});
 }
 
 async function checkPublication(publication, objects, project, request, started,
-  {mode, independent}) {
+  {mode, independent, manifestBytes}) {
   const {manifestSha256} = publication;
   const {mask, writes} = publication;
   if (mask !== undefined) {
@@ -159,10 +159,10 @@ async function checkPublication(publication, objects, project, request, started,
   }
   const checks = mode === "full" ? objects.filter((_,i)=>!mask || mask[i]==="1") : [];
   const uploadedAt = Date.now();
-  const probes = publication.writes && mode==="full" ? [
+  const probes = (publication.writes || project.repository===onlyFans.repository) && mode==="full" ? [
     ...checks.flatMap(a=>a.key.startsWith("site-assets/vite/") ? [a,{...a,url:project.cdn+"/"+a.key}] : [a]),
     {...publicReleaseAsset("/publication.json",manifestSha256,project.cdn),sha256:manifestSha256,
-      contentType:"application/json",size:publication.manifestBytes},
+      contentType:"application/json",size:manifestBytes},
   ] : checks;
   const challenged = await verifyDelivery(probes, request, independent, project.site);
   const checkedAt = Date.now();
@@ -194,7 +194,7 @@ export async function finishPublication(bytes, stored, digest, project, independ
   const verifiedRead = project.protectedAssets === true || project.publicBundles === true;
   return checkPublication(stored.writes ? {...stored,manifestBytes:bytes.length} : stored, objects, project,
     (url, opts) => retryRequest(request, url, opts, undefined, verifiedRead),
-    Date.now() - stored.storageMs, {mode:"full", independent});
+    Date.now() - stored.storageMs, {mode:"full", independent,manifestBytes:bytes.length});
 }
 
 export function finishVite(bytes, stored, digest, project, ...args) {
