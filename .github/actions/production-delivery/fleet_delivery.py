@@ -494,6 +494,13 @@ def main():
             step = "registered binding"
             os.environ["VERCEL_TOKEN"] = fleet.read(cfg, access)
             step = "live project"
+            # A new project has no live alias. This registration permits
+            # settings sync only, with the exact disconnected project checked.
+            if (cfg["githubRepositoryId"] == 1514899483 and cfg["repository"] == "tsilva/onlyfans"
+                    and operation == "sync" and policy["operations"] == ["sync"]):
+                api.verify_vercel(cfg)
+                synchronize(cfg, policy)
+                return
             live = fleet.live_deployment(cfg)
             previous = live["id"]
             if operation == "inspect":

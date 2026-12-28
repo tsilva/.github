@@ -178,6 +178,27 @@ class FleetDelivery(unittest.TestCase):
             result = d.subprocess.CompletedProcess([], 1, b"", message + b" private-provider-text")
             self.assertEqual(d.upload_failure(result), label)
 
+    def test_onlyfans_first_sync_requires_project_verification_before_writes(self):
+        policy = d.RELEASES["1514899483"]
+        self.assertEqual(policy["operations"], ["sync"])
+        self.assertTrue(policy["manualOnly"])
+        self.assertEqual(policy["sync"], ["runtime"])
+        cfg = dict(d.fleet.REGISTRY["1514899483"], githubRepositoryId=1514899483)
+        with patch.dict(os.environ, OPERATION="sync"), \
+                patch.object(d, "authorize", return_value=(cfg, policy, self.sha, self.sha)), \
+                patch.object(d.fleet, "login", return_value="fixture"), \
+                patch.object(d.fleet, "read", return_value="fixture"), \
+                patch.object(d.api, "verify_vercel") as verify, patch.object(d, "synchronize") as sync, \
+                patch.object(d.fleet, "live_deployment") as live:
+            verify.side_effect = ValueError()
+            with self.assertRaises(SystemExit):
+                d.main()
+            sync.assert_not_called()
+            verify.side_effect = None
+            d.main()
+            sync.assert_called_once_with(cfg, policy)
+            live.assert_not_called()
+
     def test_scoped_releases(self):
         for rid, policy in d.RELEASES.items():
             self.assertIn(rid, d.fleet.REGISTRY)

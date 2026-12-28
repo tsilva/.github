@@ -501,5 +501,19 @@
     "sync": [
       "runtime"
     ]
+  },
+  "1514899483": {
+    "assets": true,
+    "digest": "3572ab373fe857ee38cd1f774486909459e7b79880f159379b3e1a4113f6232c",
+    "manualOnly": true,
+    "node": "24",
+    "operations": [
+      "sync"
+    ],
+    "public": [],
+    "root": ".",
+    "sync": [
+      "runtime"
+    ]
   }
 }
