@@ -100,6 +100,37 @@ def destination(config):
     return live_deployment(config)["id"]
 
 
+def onlyfans(config):
+    return (config.get("githubRepositoryId") == 1514899483 and config["repository"] == "tsilva/onlyfans"
+            and config["productionDomains"] == ["onlyfans.tsilva.eu"])
+
+
+def before_first_release(config):
+    """Treat only a verified, empty destination as a first release. Fail closed on ambiguous reads."""
+    require(onlyfans(config))
+    project = api.verify_vercel(config)
+    name, = config["productionDomains"]
+    domain = api.vercel_request(config, "GET", "/v9/projects/" + config["vercelProjectId"] + "/domains/" + name)
+    require(domain["name"] == name and domain["projectId"] == project["id"] and domain["verified"] is True
+            and not domain.get("gitBranch") and not domain.get("redirect") and not domain.get("customEnvironmentId"))
+    if project["targets"].get("production") is not None:
+        return False
+    try:
+        row = api.vercel_request(config, "GET", "/v4/aliases/" + name)
+    except api.ProviderHTTPError as error:
+        if error.status != 404:
+            raise
+        return True
+    require(row["projectId"] == project["id"] and row["alias"] == name)
+    return row["deploymentId"] is None
+
+
+def release_base(config):
+    if onlyfans(config) and before_first_release(config):
+        return None
+    return live_deployment(config)
+
+
 def live_deployment(config):
     project = config["vercelProjectId"]
     api.verify_vercel(config)

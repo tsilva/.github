@@ -755,3 +755,20 @@ hostname before checking both release stamps, second-request hits and the
 shared asset prefix. On rollback immediately purge the same hostname and verify
 the selected build, including the second request for cache-enabled builds.
 Keep the prior immutable object graph and the independent results feed.
+
+### Only Fans
+
+Only the registered owner can dispatch the reviewed caller on the current
+main commit after CI passes. The settings job supplies two public browser
+settings. The Sentry uploader receives encrypted browser maps. The interface
+publisher validates the complete file set and CDN receipt before staging.
+Render the publisher with the reviewed shared revision using
+`node .github/actions/publish-r2-assets/unfinished/worker.mjs onlyfans REVISION`.
+Bind only the separate site assets bucket as `SITE_ASSETS`. Never bind the
+game catalogue. Pin both the fleet and Sentry OIDC workflows to that revision.
+
+On the first deployment, the broker requires the verified project domain,
+no live production target and no assigned alias. It repeats these checks
+after staging and before promotion. Subsequent releases require the existing
+live deployment and use the normal rollback target. If a first promotion
+fails, keep the site offline and investigate before retrying.

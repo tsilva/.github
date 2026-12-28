@@ -1,0 +1,58 @@
+name: Verify the Only Fans public interface
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        type: string
+        required: true
+      manifest:
+        type: string
+        required: true
+    outputs:
+      verified:
+        value: ${{ jobs.publish.outputs.verified }}
+
+permissions:
+  actions: read
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'tsilva/onlyfans' && github.repository_id == '1514899483' &&
+      github.repository_owner_id == '26742' && github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'tsilva/onlyfans/.github/workflows/production-delivery.yml@refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && github.actor_id == '26742' &&
+      github.triggering_actor == 'tsilva' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment:
+      name: Production
+      deployment: false
+    outputs:
+      verified: ${{ steps.check.outputs.verified }}
+    steps:
+      - id: store
+        uses: $/.github/actions/publish-r2-assets
+        with:
+          artifact-id: ${{ inputs.artifact }}
+          manifest: ${{ inputs.manifest }}
+          verification: storage
+      - id: verify
+        uses: $/.github/actions/publish-r2-assets/verify-public
+        with:
+          manifest: ${{ inputs.manifest }}
+          manifest-path: ${{ steps.store.outputs.manifest-path }}
+          storage: ${{ steps.store.outputs.receipt }}
+      - id: check
+        shell: bash
+        env:
+          RECEIPT: ${{ steps.verify.outputs.receipt }}
+          EXPECTED: ${{ inputs.manifest }}
+        run: |
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          jq -es --arg digest "$EXPECTED" 'length == 1 and (.[0] |
+            .mode == "full" and .manifestSha256 == $digest and .assets == 16 and
+            .publicChecks == .assets and .uploaded + .reused == .assets)' <<< "$RECEIPT"
+          echo "verified=$EXPECTED" >> "$GITHUB_OUTPUT"
