@@ -105,9 +105,13 @@ def onlyfans(config):
             and config["productionDomains"] == ["onlyfans.tsilva.eu"])
 
 
+def initial_candidate(config):
+    return onlyfans(config) or api.turbotoot(config)
+
+
 def before_first_release(config):
     """Treat only a verified, empty destination as a first release. Fail closed on ambiguous reads."""
-    require(onlyfans(config))
+    require(initial_candidate(config))
     project = api.verify_vercel(config)
     name, = config["productionDomains"]
     domain = api.vercel_request(config, "GET", "/v9/projects/" + config["vercelProjectId"] + "/domains/" + name)
@@ -126,7 +130,7 @@ def before_first_release(config):
 
 
 def release_base(config):
-    if onlyfans(config) and before_first_release(config):
+    if initial_candidate(config) and before_first_release(config):
         return None
     return live_deployment(config)
 

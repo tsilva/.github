@@ -332,9 +332,19 @@ def dontflinch_access(config, values):
         raise DeliveryError("Vercel Config identity exchange failed.") from None
 
 
+def turbotoot(config):
+    return (config.get("githubRepositoryId") == 1520966559
+            and config.get("repository") == "tsilva/turbotoot"
+            and config.get("vercelProjectId") == "prj_QdE0y4qZ6yw144jX1LeKcA7z1L6S"
+            and config.get("vercelTeamId") == "team_eE2Iv7IMqPOx8ZVN2xNfR2f0"
+            and config.get("productionDomains") == ["turbotoot.tsilva.eu"])
+
+
 def verify_vercel(config):
     project = vercel_request(config, "GET", "/v9/projects/" + config["vercelProjectId"])
-    if config.get("githubRepositoryId") == 1514899483:
+    if config.get("githubRepositoryId") == 1520966559:
+        linked = turbotoot(config) and not project.get("link") and project.get("name") == "turbotoot"
+    elif config.get("githubRepositoryId") == 1514899483:
         linked = (not project.get("link") and project.get("name") == "onlyfans"
                   and config.get("repository") == "tsilva/onlyfans"
                   and config.get("vercelProjectId") == "prj_cauBv9SZVJmTFsmsFI4c18ZCsvyg"
@@ -673,6 +683,9 @@ def event_driven(config):
 
 def allowed_event(config):
     event = required("GITHUB_EVENT_NAME")
+    if config.get("githubRepositoryId") == 1520966559:
+        return (turbotoot(config) and event == "workflow_dispatch" and required("GITHUB_ACTOR_ID") == "26742"
+                and required("GITHUB_TRIGGERING_ACTOR") == "tsilva" and required("GITHUB_RUN_ATTEMPT") == "1")
     if config.get("githubRepositoryId") == 1514899483:
         return (config.get("repository") == "tsilva/onlyfans"
                 and event == "workflow_dispatch" and required("GITHUB_ACTOR_ID") == "26742"

@@ -24,7 +24,7 @@ class Fleet(unittest.TestCase):
         return f.registered()
 
     def test_isolation(self):
-        self.assertEqual(len(f.REGISTRY), 25)
+        self.assertEqual(len(f.REGISTRY), 26)
         for rid in f.REGISTRY:
             config = self.config(rid)
             self.assertEqual(f.scope(config), dict(projectId=config["vault"], environment="prod", secretPath="/"))

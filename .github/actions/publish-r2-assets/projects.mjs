@@ -5,6 +5,14 @@ import assert from "node:assert/strict";
 import {onlyFans,protectedSites} from "./unfinished/policy.mjs";
 const projects = new Map([
   ...protectedSites,
+  ["1520966559", {
+    repository: "tsilva/turbotoot",
+    publisher: "https://turbotoot-site-asset-publisher.eng-tiago-silva.workers.dev",
+    site: "https://turbotoot.tsilva.eu",
+    cdn: "https://assets-turbotoot.tsilva.eu",
+    allowVite: true,
+    minObjects: 6,
+  }],
   ["1514899483", onlyFans],
   ["1126848827", {
     repository: "tsilva/demosim",
@@ -145,7 +153,7 @@ const projects = new Map([
 
 export function projectFor(env) {
   const project = projects.get(env.GITHUB_REPOSITORY_ID);
-  if (project === onlyFans) {
+  if (project === onlyFans || env.GITHUB_REPOSITORY_ID === "1520966559") {
     assert(env.GITHUB_EVENT_NAME === "workflow_dispatch" && env.GITHUB_ACTOR_ID === "26742" &&
       env.GITHUB_TRIGGERING_ACTOR === "tsilva" && env.GITHUB_RUN_ATTEMPT === "1");
   }

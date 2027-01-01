@@ -196,5 +196,18 @@
     ],
     "required": [],
     "forbidden": []
+  },
+  "1520966559": {
+    "repository": "tsilva/turbotoot",
+    "project": "turbotoot",
+    "projectId": "prj_QdE0y4qZ6yw144jX1LeKcA7z1L6S",
+    "team": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "runtime": false,
+    "entry": "index.html",
+    "staticRoutes": [
+      "index"
+    ],
+    "required": [],
+    "forbidden": []
   }
 }

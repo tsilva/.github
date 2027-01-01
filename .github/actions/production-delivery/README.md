@@ -13,6 +13,23 @@ The deployment helper rechecks that commit before writing and verifies the final
 Vercel Production deployment is READY for that exact SHA. The reviewed direct
 callers perform final verification in a separate completion-event job below.
 
+## Turbo Toot first release
+
+The owner dispatches Turbo Toot from main. The first release requires the
+registered Vercel team and disconnected project, the verified production
+domain and an empty destination. Recheck the empty destination at promotion.
+A project with a live alias follows the normal replacement checks.
+
+Render the publisher with `node .github/actions/publish-r2-assets/turbotoot-worker.mjs`.
+Bind its `SITE_ASSETS` only to `turbotoot-assets`. The Worker accepts the
+versioned game script and stylesheet, two fonts, two audio files and the
+publication manifest. It verifies the owner, caller, job, commit, first
+attempt and Production identity before any write.
+
+The project registration alone grants no release access. Verify the pinned
+caller, release policy, Production OIDC reader, Sentry upload and exact CDN
+receipt before staging the prebuilt site.
+
 ## Only Fans registration
 
 The owner can dispatch runtime synchronization for the disconnected Only Fans

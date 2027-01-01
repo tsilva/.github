@@ -3,6 +3,11 @@
 set -euo pipefail
 [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
 [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ && "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]] || exit 1
+if [[ "$GITHUB_REPOSITORY_ID" == 1520966559 ]]; then
+  [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_ACTOR_ID" == 26742 &&
+     "$GITHUB_TRIGGERING_ACTOR" == tsilva && "$GITHUB_RUN_ATTEMPT" == 1 &&
+     "$GITHUB_WORKFLOW_REF" == "tsilva/turbotoot/.github/workflows/production-delivery.yml@refs/heads/main" ]] || exit 1
+fi
 if [[ "$GITHUB_REPOSITORY_ID" == 1499240245 ]]; then
   [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_ACTOR_ID" == 26742 &&
      "$GITHUB_TRIGGERING_ACTOR" == tsilva &&
