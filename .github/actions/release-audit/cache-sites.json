@@ -39,6 +39,7 @@
   "curriculum-vitae": {
     "id": "751968666",
     "host": "www.tsilva.eu",
+    "portfolio": ["/projects/win-atlas/", "/oss/pokegen/"],
     "routes": [
       "/"
     ],
