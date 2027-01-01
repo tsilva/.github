@@ -115,7 +115,7 @@ def authorize(operation):
         if cfg["repository"] == "tsilva/yomiru":
             require(operation == "sync")
     adapters = policy.get("workflows", {})
-    if cfg["repository"] in ("tsilva/demolab", "tsilva/scummweb", "tsilva/onlyfans"):
+    if cfg["repository"] in ("tsilva/demolab", "tsilva/scummweb", "tsilva/onlyfans", "tsilva/turbotoot"):
         require(set(adapters) == {"prebuilt-delivery.yml"})
     for name, digest in adapters.items():
         body = api.request("GET", api.GITHUB + "/repos/" + cfg["repository"]
@@ -531,7 +531,7 @@ def main():
                 if cfg["repository"] == "tsilva/demolab":
                     sentry_promote.promote(cfg)
                 elif live is None:
-                    require(fleet.onlyfans(cfg))
+                    require(fleet.initial_candidate(cfg))
                     sentry_promote.promote(initial=True)
                 else:
                     sentry_promote.promote()
