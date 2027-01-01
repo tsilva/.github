@@ -540,3 +540,44 @@ test("Only Fans purges one URL for the exact owner promotion, including a releas
   headerPolicy(entry,{headers:[{source:"/",headers}]});
   assert.throws(()=>headerPolicy(entry,{headers:[{source:"/",headers:headers.slice(0,1)}]}));
 });
+
+test("CV portfolio requires the fixed hostname purge and registered live checks",()=>{
+  const cv=sites["curriculum-vitae"];
+  const refresh=readFileSync(new URL("../../workflows/refresh-cv.yml",import.meta.url),"utf8");
+  const source="uses: "+cv.purge;
+  coverage(cv,source,refresh);
+  for(const path of cv.portfolio)assert(refresh.includes("https://www.tsilva.eu"+path+"\n"));
+  for(const bad of [refresh.replace('["www.tsilva.eu"]','["tsilva.eu"]'),
+    refresh.replace("{ hosts }","{ files }"),refresh+"purge_everything"]){
+    assert.throws(()=>coverage(cv,source,bad));
+  }
+});
+
+test("CV portfolio evidence cannot substitute an origin HIT or another page",async()=>{
+  const {portfolioReader,checkRedirect}=await import("./portfolio.mjs");
+  const cv=sites["curriculum-vitae"];
+  const home="https://www.tsilva.eu/";
+  const url=home.slice(0,-1)+cv.portfolio[0];
+  const body='<html data-dpl-id="gha-2-1"><link rel="canonical" href="'+url+'"><script src="'+cv.prefix+'/_next/static/a.js?dpl=gha-2-1">';
+  const headers={"cf-cache-status":"DYNAMIC","x-portfolio-cache":"HIT","x-portfolio-release":"gha-2-1"};
+  const read=portfolioReader(async()=>({headers,body}));
+  assert.equal((await read(url)).headers["cf-cache-status"],"HIT");
+  assert.equal((await read(home)).headers["cf-cache-status"],"DYNAMIC");
+  await assert.rejects(read(url+"?a"));
+  await assert.rejects(read(url,{cookie:"x"}));
+  await assert.rejects(read(home.slice(0,-1)+cv.portfolio[1]));
+  headers["x-portfolio-release"]="gha-1-1";
+  await assert.rejects(read(url));
+  delete headers["x-portfolio-cache"];
+  headers["cf-cache-status"]="HIT";
+  await assert.rejects(read(url));
+  const redirect=location=>async(target,options)=>{
+    assert.equal(target,url.slice(0,-1));
+    assert.equal(options.redirect,"manual");
+    assert.equal(options.method,"HEAD");
+    return new Response(null,{status:308,headers:{location,"x-portfolio-cache":"REDIRECT"}});
+  };
+  await checkRedirect(url,redirect(cv.portfolio[0]));
+  await assert.rejects(checkRedirect(url,redirect(home)));
+  await assert.rejects(checkRedirect(home,redirect(home)));
+});

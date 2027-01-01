@@ -290,8 +290,8 @@ Next.js navigation payloads or ScummWEB's in-app browser rewrites.
 
 For curriculum-vitae, call `refresh-cv.yml` as `refresh` after a successful
 Production promotion. Authorize the exact purge workflow revision in
-Infisical first. Pin the cache contract and `cv-next.yml` to the same
-revision and retain the approved refresh pin. Inside `cv-next.yml`, pin
+Infisical first. Pin the cache contract, `broker-cv.yml` and `refresh-cv.yml` together.
+For callers still using `cv-next.yml`, pin
 `next-release.yml` to the exact revision trusted by the CV asset publisher.
 Change that pin only when rotating the publisher's authorization. Keep
 the publisher bound to its existing bucket.
@@ -301,10 +301,13 @@ files by digest and Next assets by immutable path on `curriculum-vitae-r2.tsilva
 Check byte ranges before promotion. Preserve gallery keys and previous release
 objects for old links and rollback. Roll back the caller and publisher pin together.
 
-Only the anonymous canonical homepage is eligible for
-24-hour HTML caching with browser revalidation. Exclude query strings, cookies, credentials,
-range and framework requests. Verify the served HTML and assets after the
-single-URL purge. Use `daily-lighthouse.yml` with `shared-browser: true`
+The anonymous homepage and allowlisted portfolio HTML can cache for 24 hours
+with browser revalidation. The CV Worker handles portfolio pages and slash
+redirects. Exclude queries, cookies, credentials, ranges and framework requests.
+Warm the homepage and one registered page from each collection before promotion.
+Purge only `www.tsilva.eu` after promotion or rollback, including retired paths.
+Verify fresh cache hits, redirects, bypasses and the matching asset release.
+Detach the portfolio routes and purge before reverting to a homepage-only pin. Use `daily-lighthouse.yml` with `shared-browser: true`
 for scheduled and manual score audits.
 
 ### Static gallery releases

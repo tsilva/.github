@@ -878,9 +878,11 @@ Keep the small scope artifact for seven days. It only becomes reusable
 after a successful matching publisher, promotion and workflow. Missing,
 expired, ambiguous or mismatched history selects full verification, as do
 retries, delivery configuration changes and uncertain comparisons.
-For CV, update the cache contract and `cv-next.yml` together. Keep the
-nested `next-release.yml` publisher and the standalone `refresh-cv.yml`
-purge workflow at their separately authorized revisions.
+For CV portfolio caching, authorize the new delivery and purge revisions
+before pinning `cache-contract.yml`, `broker-cv.yml` and `refresh-cv.yml` together.
+Ensure no earlier delivery is in flight when attaching the CV Worker. Check
+the two registered portfolio paths and homepage before dispatch. Follow
+[the CV invalidation procedure](workflow-catalog.md) on rollback.
 
 ### Verified staging tooling and independent checks
 

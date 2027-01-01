@@ -96,7 +96,7 @@ test("CV refresh has fixed scope and requires promotion before the isolated purg
   const source = await readFile(new URL("../../workflows/refresh-cv.yml", import.meta.url), "utf8");
   assert.match(source, /Production \/ publish \/ promote/);
   assert.match(source, /purge:\n    needs: evidence/);
-  assert.match(source, /const files = \["https:\/\/www\.tsilva\.eu\/"\];/);
+  assert.match(source, /const hosts = \["www\.tsilva\.eu"\];/);
   assert.doesNotMatch(source, /purge_everything|actions\/checkout|inputs\./);
 });
 

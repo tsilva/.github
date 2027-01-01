@@ -5,11 +5,12 @@ import {fileURLToPath} from "node:url";
 import {join} from "node:path";
 import {registered,browserCheck,onlyFansBaseline,warm,variants,prepareObservers,replacement,wireReader,wireVariants,verifyRiftburnOrigin,verifyPrefetch} from "./edge.mjs";
 import {nextPublisher,cvRefresh,demoRefresh,hostnameCoverage,localAdapter,checkPolicy,headerPolicy,coverage} from "./cache-policy.mjs";
+import {portfolioReader,checkRedirect} from "./portfolio.mjs";
 import {checkPages} from "./verify/pages.mjs";
 
 const env=process.env;
 const site=registered(env);
-const urls=site.routes.map(route=>"https://"+site.host+route);
+const urls=[...site.routes,...(site.portfolio??[])].map(route=>"https://"+site.host+route);
 const summary=text=>appendFileSync(env.GITHUB_STEP_SUMMARY,text+"\n");
 const file=join(env.RUNNER_TEMP,"warm-html.json");
 const mode=process.argv[2];
@@ -71,7 +72,7 @@ function setup(){
   coverage(policySite,caller,source);
   if(site.id==="1497743468")summary("Purge covers the entire DemoLab hostname, including added and removed pages.");
   summary("### Cloudflare cache policy\n\nReviewed cache expressions and ordering match. Cloudflare TTL is "+site.ttl+"s. Purge coverage is "+urls.length+"/"+urls.length+".");
-  if(site.pageSources)summary("The hostname purge also covers added and retired pages on "+site.host+".");
+  if(site.pageSources || site.portfolio)summary("The hostname purge also covers added and retired pages on "+site.host+".");
   return enabled;
 }
 let expected;
@@ -108,7 +109,9 @@ const wire=site.framework==="static" || (mode==="after" && ["tsilva/llame","tsil
 const monitor=site.id==="1185444888" ? await import("../nesvibes/cache-browser.mjs") : null;
 const check=monitor ? monitor.withCacheReader : browserCheck;
 try {
-await check(async (read,session,browserPrefetch)=>{
+await check(async (rawRead,rawSession,browserPrefetch)=>{
+  const read=site.portfolio?portfolioReader(rawRead):rawRead;
+  const session=site.portfolio?async()=>portfolioReader(await rawSession()):rawSession;
   const observers={};
   if(mode==="after"){
     // Run alongside the credentialed evidence waiter in its own process.
@@ -116,7 +119,7 @@ await check(async (read,session,browserPrefetch)=>{
     await drain(urls.map(async url=>{
       assert(baseline[url],"Missing previous release");
       if(site.id==="1514899483" && baseline[url].bootstrap)return;
-      observers[url]=await prepareObservers(url,baseline[url],session,wire?.read);
+      observers[url]=await prepareObservers(url,baseline[url],session,site.portfolio && new URL(url).pathname!=="/" ? undefined : wire?.read);
     }));
     expected=await confirmed();
   }
@@ -128,6 +131,7 @@ await check(async (read,session,browserPrefetch)=>{
       summary("- "+url+(now.bootstrap?" verified uncached predecessor ":" "+now.pop+" HIT ")+now.release);
       return;
     }
+    if(site.portfolio?.includes(new URL(url).pathname))await checkRedirect(url);
     const [{current:now,before,previousLocations},count]=await drain([
       priorPromotion?monitor.verifyPriorPromotion(observers[url],url,expected,env):
       mode==="after" && observers[url]?replacement(observers[url],url,expected,site.ttl):

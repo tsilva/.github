@@ -140,6 +140,11 @@ export function coverage(site, source, purgeSource) {
     assert(purgeSource.includes('const hosts = [site + ".tsilva.eu"];'));
     assert(purgeSource.includes('await request(endpoint, secret.secretValue, { hosts })'));
     assert(!purgeSource.includes("const files ="));
+  } else if(site.id==="751968666"){
+    assert.equal(site.host,"www.tsilva.eu");
+    assert(purgeSource.includes('const hosts = ["www.tsilva.eu"];'),"Invalid CV purge scope");
+    assert(purgeSource.includes("await request(endpoint, secret.secretValue, { hosts });"));
+    assert(!purgeSource.includes("const files ="));
   } else if(site.id==="1499240245"){
     assert.equal(site.host,"riftburn.tsilva.eu");
     assert(purgeSource.includes('const hosts = ["riftburn.tsilva.eu"];'),"Invalid Riftburn purge scope");
