@@ -29,7 +29,10 @@ export function portfolioReader(read){
 
 export async function checkRedirect(url,request=fetch){
   assert(urls.has(url),"Unregistered portfolio probe");
-  const response=await request(url.slice(0,-1),{method:"HEAD",redirect:"manual",signal:AbortSignal.timeout(8000)});
+  const response=await request(url.slice(0,-1),{
+    method:"HEAD",redirect:"manual",headers:{"User-Agent":"production-delivery"},signal:AbortSignal.timeout(8000)
+  });
+  assert(!response.headers.has("cf-mitigated"),"Unexpected portfolio challenge");
   assert.equal(response.status,308);
   assert.equal(response.headers.get("x-portfolio-cache"),"REDIRECT");
   const location=response.headers.get("location");

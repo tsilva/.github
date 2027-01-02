@@ -94,7 +94,8 @@ export function cvRefresh(site, caller) {
   const publisher=pins["broker-cv"] ? "broker-cv" : "cv-next";
   assert.deepEqual(matches.map(m=>m[1]).sort(),["cache-contract",publisher,"refresh-cv"].sort());
   assert(pins["cache-contract"]===pins[publisher] &&
-    [pins[publisher],"62e48784a13aab649caa93a3581aa035a0741e65"].includes(pins["refresh-cv"]),"Mixed CV delivery revisions");
+    ([pins[publisher],"62e48784a13aab649caa93a3581aa035a0741e65"].includes(pins["refresh-cv"]) ||
+     (publisher==="broker-cv" && pins["refresh-cv"]==="d0659520b3a49cd14c52652eb5e9acec8b1e7a2e")),"Mixed CV delivery revisions");
   return {...site, purge:site.purge.replace("@same-revision","@"+pins["refresh-cv"])};
 }
 

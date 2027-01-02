@@ -501,6 +501,9 @@ test("Next brokers match the cache verifier and keep their pinned purge targets"
   const refresh="62e48784a13aab649caa93a3581aa035a0741e65";
   const source=use("cache-contract")+use("broker-cv")+use("refresh-cv",refresh);
   assert.equal(cvRefresh(cv,source).purge,"tsilva/.github/.github/workflows/refresh-cv.yml@"+refresh);
+  const isolated=source.replace(refresh,"d0659520b3a49cd14c52652eb5e9acec8b1e7a2e");
+  assert.equal(cvRefresh(cv,isolated).purge,"tsilva/.github/.github/workflows/refresh-cv.yml@d0659520b3a49cd14c52652eb5e9acec8b1e7a2e");
+  assert.throws(()=>cvRefresh(cv,isolated.replace("broker-cv","cv-next")));
   for (const bad of [source+use("cv-next"),source.replace(pin,"b".repeat(40)),source.replace(refresh,"main")]) {
     assert.throws(()=>cvRefresh(cv,bad));
   }
@@ -571,13 +574,15 @@ test("CV portfolio evidence cannot substitute an origin HIT or another page",asy
   delete headers["x-portfolio-cache"];
   headers["cf-cache-status"]="HIT";
   await assert.rejects(read(url));
-  const redirect=location=>async(target,options)=>{
+  const redirect=(location,extra={})=>async(target,options)=>{
     assert.equal(target,url.slice(0,-1));
     assert.equal(options.redirect,"manual");
     assert.equal(options.method,"HEAD");
-    return new Response(null,{status:308,headers:{location,"x-portfolio-cache":"REDIRECT"}});
+    assert.equal(options.headers["User-Agent"],"production-delivery");
+    return new Response(null,{status:308,headers:{location,"x-portfolio-cache":"REDIRECT",...extra}});
   };
   await checkRedirect(url,redirect(cv.portfolio[0]));
+  await assert.rejects(checkRedirect(url,redirect(cv.portfolio[0],{"cf-mitigated":"challenge"})));
   await assert.rejects(checkRedirect(url,redirect(home)));
   await assert.rejects(checkRedirect(home,redirect(home)));
 });
