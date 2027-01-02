@@ -1,1 +1,242 @@
-{}
+{
+  "aigrounds-site-asset-publisher": {
+    "previous": "5064d8d1-56d1-4f4b-964b-4a5771c1ed1e",
+    "date": "2026-12-16",
+    "bucket": "aigrounds-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_AIGROUNDS_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/aigrounds"
+  },
+  "aipit-site-asset-publisher": {
+    "previous": "7338e3b4-7e54-450e-b37e-2e8195c97725",
+    "date": "2026-12-19",
+    "bucket": "aipit-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_AIPIT_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/aipit"
+  },
+  "biginjapan-site-asset-publisher": {
+    "previous": "1c90ce9c-cc2a-4e95-83de-a2bac8aa2f32",
+    "date": "2026-12-19",
+    "bucket": "biginjapan-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_BIGINJAPAN_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/biginjapan@1325113680"
+  },
+  "bodybeat-site-asset-publisher": {
+    "previous": "8d5c86de-8eae-45bd-a1ac-78ad588c2cc5",
+    "date": "2026-12-19",
+    "bucket": "bodybeat-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_BODYBEAT_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/bodybeat@1428799442"
+  },
+  "chatex-site-asset-publisher": {
+    "previous": "3b0f017e-33f6-45a7-b93d-9d402d854daa",
+    "date": "2026-12-19",
+    "bucket": "chatex-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_CHATEX_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/chatex@1399606887"
+  },
+  "curriculum-vitae-site-asset-publisher": {
+    "previous": "ad33f1a8-1e1d-4b99-96dd-0dc918ef4823",
+    "date": "2026-12-17",
+    "bucket": "curriculum-vitae",
+    "flags": [],
+    "key": "CF_WORKER_CURRICULUM_VITAE_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/curriculum-vitae"
+  },
+  "dedrive-site-asset-publisher": {
+    "previous": "1ecf6ba1-e0ec-4604-96f0-5350efed96f6",
+    "date": "2026-12-19",
+    "bucket": "dedrive-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_DEDRIVE_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/dedrive"
+  },
+  "demolab-site-asset-publisher": {
+    "previous": "f2f99770-532c-408a-94b5-bb5a2321f94d",
+    "date": "2026-12-16",
+    "bucket": "demolab-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_DEMOLAB_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/demolab@1497743468"
+  },
+  "demosim-site-asset-publisher": {
+    "previous": "6293aa07-1e6e-49f7-b52e-930833ed7295",
+    "date": "2026-12-19",
+    "bucket": "demosim-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_DEMOSIM_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/demosim"
+  },
+  "dontflinch-site-asset-publisher": {
+    "previous": "adb3c78b-cdf9-4329-aa08-0690c0c5de24",
+    "date": "2026-12-19",
+    "bucket": "dontflinch-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_DONTFLINCH_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/dontflinch@1501986294"
+  },
+  "embeddingviz-site-asset-publisher": {
+    "previous": "9cb4fa72-ccc3-47b0-b484-df56029e1f17",
+    "date": "2026-12-19",
+    "bucket": "embeddingviz-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_EMBEDDINGVIZ_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/embeddingviz"
+  },
+  "llame-site-asset-publisher": {
+    "previous": "ec7a04c8-7beb-4333-9030-46f47c266dd0",
+    "date": "2026-12-17",
+    "bucket": "llame-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_LLAME_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/llame"
+  },
+  "minariviz-site-asset-publisher": {
+    "previous": "4c7fa913-efed-4b9a-b841-5f8890b59d67",
+    "date": "2026-12-19",
+    "bucket": "minariviz-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_MINARIVIZ_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/minariviz"
+  },
+  "modelarchviz-site-asset-publisher": {
+    "previous": "168ca559-00cb-4c8e-a151-92f9f92b3d86",
+    "date": "2026-12-16",
+    "bucket": "modelarchviz-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_MODELARCHVIZ_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/modelarchviz"
+  },
+  "modelviz-site-asset-publisher": {
+    "previous": "6c06d867-2682-456f-a22d-95ac9e8f637e",
+    "date": "2026-12-19",
+    "bucket": "modelviz-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_MODELVIZ_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/modelviz"
+  },
+  "nesvibes-edge-monitor": {
+    "previous": "e28705e8-643b-42ae-a384-91469a42f2fc",
+    "date": "2026-12-18",
+    "bucket": null,
+    "flags": [],
+    "key": "CF_WORKER_NESVIBES_EDGE_MONITOR_TOKEN",
+    "subject": "repo:tsilva/nesvibes"
+  },
+  "nesvibes-site-asset-publisher": {
+    "previous": "fabe6554-624d-4a61-b486-48cd07750797",
+    "date": "2026-12-18",
+    "bucket": "nesvibes-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_NESVIBES_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/nesvibes"
+  },
+  "onlyfans-site-asset-publisher": {
+    "previous": "ccff9d5c-2198-4987-b49f-53a8683b652c",
+    "date": "2026-12-28",
+    "bucket": "onlyfans-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_ONLYFANS_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/onlyfans@1514899483"
+  },
+  "paperclean-site-asset-publisher": {
+    "previous": "73469565-aa89-42cf-b761-3f217daec1e0",
+    "date": "2026-12-19",
+    "bucket": "paperclean-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_PAPERCLEAN_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/paperclean-web@1334242277"
+  },
+  "reshoot-site-asset-publisher": {
+    "previous": "1e0858c0-8867-4379-9d8e-0db70eb3340f",
+    "date": "2026-12-17",
+    "bucket": "reshoot-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_RESHOOT_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/reshoot@1317499522"
+  },
+  "riftburn-site-asset-publisher": {
+    "previous": "42f8304f-7832-4d38-a64b-8d1f46d98db5",
+    "date": "2026-12-16",
+    "bucket": "riftburn-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_RIFTBURN_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/riftburn@1499240245"
+  },
+  "scummbench-homepage": {
+    "previous": "ccb66758-a0f9-4500-b613-6e2762d5636c",
+    "date": "2026-12-27",
+    "bucket": null,
+    "flags": [],
+    "key": "CF_WORKER_SCUMMBENCH_HOMEPAGE_TOKEN",
+    "subject": "repo:tsilva@26742/scummbench@1453828526"
+  },
+  "scummbench-release-observer": {
+    "previous": "6bdbce94-36eb-489f-b825-f93c3d1c6511",
+    "date": "2026-12-21",
+    "bucket": null,
+    "flags": [],
+    "key": "CF_WORKER_SCUMMBENCH_RELEASE_OBSERVER_TOKEN",
+    "subject": "repo:tsilva@26742/scummbench@1453828526"
+  },
+  "scummbench-site-asset-publisher": {
+    "previous": "a2273f77-3b78-4281-84c7-ca4bf117fb48",
+    "date": "2026-12-19",
+    "bucket": "scummbench-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_SCUMMBENCH_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/scummbench@1453828526"
+  },
+  "shelfer-site-asset-publisher": {
+    "previous": "6aefad94-0221-493a-a802-9053005ae43b",
+    "date": "2026-12-19",
+    "bucket": "shelfer-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_SHELFER_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/shelfer@1420482088"
+  },
+  "sitefactory-preview-publisher": {
+    "previous": "700ac849-1fcb-4daf-a4d9-2dca04baa54a",
+    "date": "2026-12-20",
+    "bucket": "sitefactory-preview-assets",
+    "flags": [],
+    "key": "CF_WORKER_SITEFACTORY_PREVIEW_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/sitefactory@1501042727"
+  },
+  "turbotoot-site-asset-publisher": {
+    "previous": "e160223e-b06e-4375-9884-bb8a3b1bb68f",
+    "date": "2026-01-01",
+    "bucket": "turbotoot-assets",
+    "flags": [],
+    "key": "CF_WORKER_TURBOTOOT_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/turbotoot@1520966559"
+  },
+  "waldofinder-site-asset-publisher": {
+    "previous": "e450e6e9-9f3c-4c68-bb2c-4be64deee6ad",
+    "date": "2026-12-19",
+    "bucket": "waldofinder-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_WALDOFINDER_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/waldofinder@1427252678"
+  },
+  "waxon-site-asset-publisher": {
+    "previous": "f35597a0-cd9e-405e-83f0-251d3f89f22f",
+    "date": "2026-12-19",
+    "bucket": "waxon-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_WAXON_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva/waxon"
+  },
+  "yomiru-site-asset-publisher": {
+    "previous": "4f42e326-cd99-4209-9185-38879873b706",
+    "date": "2026-12-15",
+    "bucket": "yomiru-site-assets",
+    "flags": [],
+    "key": "CF_WORKER_YOMIRU_SITE_ASSET_PUBLISHER_TOKEN",
+    "subject": "repo:tsilva@26742/yomiru@1462854175"
+  }
+}

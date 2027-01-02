@@ -2,6 +2,9 @@ name: Build and publish a registered Cloudflare Worker
 on:
   workflow_call:
     inputs:
+      promote:
+        type: boolean
+        default: false
       worker:
         required: true
         type: string
@@ -121,8 +124,9 @@ jobs:
           path: ${{ runner.temp }}/worker-transfer
           skip-decompress: true
           digest-mismatch: error
-      - name: Verify the artifact, stage a version, promote and probe
+      - name: Verify the artifact and live target, then publish only when requested
         env:
+          PROMOTE: ${{ inputs.promote }}
           WORKER_NAME: ${{ inputs.worker }}
           BUILD_REVISION: ${{ inputs.revision }}
           SHARED_DELIVERY_REVISION: ${{ steps.trust.outputs.revision }}

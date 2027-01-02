@@ -18,7 +18,7 @@ WORKERS = json.loads((ROOT / "workers.json").read_text())
 GRANTS = json.loads((ROOT / "worker-grants.json").read_text())
 UUID = r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"
 WORKFLOW = "worker-release.yml"
-TOKEN = "CLOUDFLARE_WORKER_TOKEN"
+ACCESS = json.loads((ROOT / "worker-access.json").read_text())
 
 
 def digest(data):
@@ -75,10 +75,23 @@ def read_module(cfg):
     return module
 
 
+def secret_key(name):
+    require(name in WORKERS and re.fullmatch("[a-z0-9-]{1,63}", name))
+    return "CF_WORKER_" + name.upper().replace("-", "_") + "_TOKEN"
+
+
 def enrollment(cfg):
     # No automatic grants. A binding change needs independent setup and review.
-    grant = GRANTS[cfg["name"]]
-    require(set(grant) == {"vault", "identity", "subject", "account", "bucket", "date", "flags", "previous"})
+    name = cfg["name"]
+    row = WORKERS[name]
+    require(all(cfg.get(k) == row[k] for k in ("repository", "githubRepositoryId", "adapter")))
+    require(set(ACCESS) == {"vault", "identity", "account"})
+    require(set(GRANTS) <= set(WORKERS))
+    grant = GRANTS[name]
+    require(set(grant) == {"subject", "bucket", "date", "flags", "previous", "key"})
+    require(grant["key"] == secret_key(name))
+    require(sum(other["key"] == grant["key"] for other in GRANTS.values()) == 1)
+    grant = dict(grant, **ACCESS)
     require(all(re.fullmatch(UUID, grant[k]) for k in ("vault", "identity", "previous")))
     repo = cfg["repository"]
     rid = str(cfg["githubRepositoryId"])
@@ -88,8 +101,6 @@ def enrollment(cfg):
             all(row["vault"] != grant["vault"] for row in fleet.REGISTRY.values()))
     require(re.fullmatch(r"20\d\d-\d\d-\d\d", grant["date"]) and isinstance(grant["flags"], list)
             and all(re.fullmatch("[a-z0-9_]+", v) for v in grant["flags"]))
-    for key in ("vault", "identity"):
-        require(sum(other[key] == grant[key] for other in GRANTS.values()) == 1)
     if cfg["adapter"] in ("monitor", "observer", "homepage"):
         require(grant["bucket"] is None)
     else:
@@ -99,7 +110,9 @@ def enrollment(cfg):
 
 
 def credential(cfg, grant):
-    # Use a dedicated machine identity per Worker. Never reuse the Vercel reader.
+    # Resolve the secret exclusively from the reviewed checkout. No caller path or identifier.
+    require(grant == enrollment(cfg))
+    key = secret_key(cfg["name"])
     from urllib.parse import urlsplit
     url = api.required("ACTIONS_ID_TOKEN_REQUEST_URL")
     host = urlsplit(url)
@@ -111,9 +124,9 @@ def credential(cfg, grant):
                          payload={"identityId": grant["identity"], "jwt": jwt})["accessToken"]
     query = urlencode(dict(projectId=grant["vault"], environment="prod", secretPath="/", type="shared",
                            includeImports="false", expandSecretReferences="false", viewSecretValue="true"))
-    item = api.request("GET", SECRETS + "/" + TOKEN + "?" + query, access)["secret"]
+    item = api.request("GET", SECRETS + "/" + key + "?" + query, access)["secret"]
     require(item["workspace"] == grant["vault"] and item["environment"] == "prod" and item["type"] == "shared"
-            and item["secretKey"] == TOKEN and re.fullmatch("[!-~]{1,4096}", item["secretValue"]))
+            and item["secretPath"] == "/" and item["secretKey"] == key and re.fullmatch("[!-~]{1,4096}", item["secretValue"]))
     return item["secretValue"]
 
 
@@ -250,7 +263,18 @@ def main(mode="publish"):
         health(cfg)
         return
     data = read_module(cfg)
-    publish(cfg, grant, data, Versions(cfg, grant, credential(cfg, grant)))
+    promote = api.required("PROMOTE")
+    require(promote in ("true", "false"))
+    cf = Versions(cfg, grant, credential(cfg, grant))
+    if promote == "false":
+        previous = cf.active()
+        require(previous == grant["previous"])
+        cf.verify(previous)
+        health(cfg)
+        require(cf.active() == previous and authorize(cfg["name"]) == cfg)
+        print("Read-only verification passed", cfg["name"], cfg["sha"], previous, digest(data))
+        return
+    publish(cfg, grant, data, cf)
 
 
 if __name__ == "__main__":

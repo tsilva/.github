@@ -1,6 +1,11 @@
 name: Release WORKER_NAME
 on:
   workflow_dispatch:
+    inputs:
+      promote:
+        description: Stage and promote after verification (off for read-only checks)
+        type: boolean
+        default: false
 permissions: {}
 concurrency:
   group: release-WORKER_NAME
@@ -20,3 +25,4 @@ jobs:
     with:
       worker: WORKER_NAME
       revision: HUB_PIN
+      promote: ${{ inputs.promote }}
