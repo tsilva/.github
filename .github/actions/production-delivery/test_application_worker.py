@@ -109,6 +109,9 @@ class Applications(unittest.TestCase):
         record = dict(id=grant["previous"],resources=resources)
         obj.request = Mock(return_value=record)
         revision = resources["bindings"][1]
+        self.assertEqual(revision["text"], "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d")
+        with self.assertRaises(ValueError):
+            obj.verify(record["id"])
         revision["text"]="49a12c42579682db8ed2978388d6a6cb8c3405f5"
         obj.verify(record["id"])
         with self.assertRaises(ValueError):

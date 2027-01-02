@@ -41,3 +41,39 @@ test("standalone publisher copies remain byte-identical to their registered temp
     assert.equal(await render(name,"direct"),await readFile(new URL(name+"-worker.mjs",import.meta.url),"utf8"));
   }
 });
+
+test("the Chatex publisher accepts only the registered website workflow and repository", async () => {
+  const name = "chatex-site-asset-publisher";
+  const {revision} = workers[name];
+  const old = "1f0d2cb9dfc3910f73a2607d6ccdfaf5d2f6839a";
+  const source = await build(name);
+  assert.notEqual(revision, old);
+  assert.equal(source, (await render("chatex","protected",old)).replaceAll(old,revision));
+  const service = await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
+  const keys = await crypto.subtle.generateKey({
+    name:"RSASSA-PKCS1-v1_5", modulusLength:2048, publicExponent:new Uint8Array([1,0,1]), hash:"SHA-256",
+  },false,["sign","verify"]);
+  const jwk = {...await crypto.subtle.exportKey("jwk",keys.publicKey),kid:"fixture"};
+  const request = async () => Response.json({keys:[jwk]});
+  const encode = obj => Buffer.from(JSON.stringify(obj)).toString("base64url");
+  const prefix = "tsilva/.github/.github/workflows/broker-sentry.yml@";
+  async function allowed(overrides) {
+    const claims = {
+      iss:"https://token.actions.githubusercontent.com", repository_id:"1399606887", repository_owner_id:"26742",
+      aud:"https://"+name+".eng-tiago-silva.workers.dev", repository:"tsilva/chatex", ref:"refs/heads/main",
+      environment:"Production", runner_environment:"github-hosted", event_name:"workflow_run",
+      workflow_ref:"tsilva/chatex/.github/workflows/production-delivery.yml@refs/heads/main",
+      sha:"c".repeat(40), job_workflow_sha:revision, job_workflow_ref:prefix+revision,
+      nbf:1000, iat:1000, exp:1300, ...overrides,
+    };
+    const data = encode({alg:"RS256",kid:"fixture"})+"."+encode(claims);
+    const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5",keys.privateKey,Buffer.from(data));
+    return service.authorized(data+"."+Buffer.from(signature).toString("base64url"),request,1100,()=>{});
+  }
+  assert.equal(await allowed({}),true);
+  for (const change of [{repository_id:"1"},{repository:"tsilva/other"},{job_workflow_ref:prefix+old},
+    {job_workflow_sha:old},{job_workflow_sha:old,job_workflow_ref:prefix+old},{workflow_ref:"other"},
+    {aud:"https://chatex-rooms.eng-tiago-silva.workers.dev"},{environment:"Preview"}]) {
+    assert.equal(await allowed(change),false);
+  }
+});
