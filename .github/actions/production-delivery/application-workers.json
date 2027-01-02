@@ -1,0 +1,100 @@
+{
+  "cv-portfolio-cache": {
+    "repository": "tsilva/curriculum-vitae",
+    "githubRepositoryId": 751968666,
+    "caller": ".github/workflows/portfolio-release.yml",
+    "subject": "repo:tsilva/curriculum-vitae",
+    "date": "2026-12-17",
+    "previous": "7107eebc-2dd8-4305-bdbe-407c1fed877e",
+    "modules": [
+      "portfolio.mjs"
+    ],
+    "key": "CF_WORKER_CV_PORTFOLIO_CACHE_TOKEN"
+  },
+  "scummweb-runtime-publisher": {
+    "repository": "tsilva/scummweb",
+    "githubRepositoryId": 1194484994,
+    "caller": ".github/workflows/release-runtime.yml",
+    "subject": "repo:tsilva/scummweb",
+    "date": "2026-01-01",
+    "previous": "7e3aadba-a2ce-4e44-834e-4fc7432f1de6",
+    "modules": [
+      "runtime-publisher.mjs",
+      "site-asset-publisher.mjs"
+    ],
+    "key": "CF_WORKER_SCUMMWEB_RUNTIME_PUBLISHER_TOKEN"
+  },
+  "scummweb-site-asset-publisher": {
+    "repository": "tsilva/scummweb",
+    "githubRepositoryId": 1194484994,
+    "caller": ".github/workflows/release-site-assets.yml",
+    "subject": "repo:tsilva/scummweb",
+    "date": "2026-12-13",
+    "previous": "b92fde9a-19da-4ee8-88fb-d52abf09c1b6",
+    "modules": [
+      "site-asset-publisher.mjs"
+    ],
+    "key": "CF_WORKER_SCUMMWEB_SITE_ASSET_PUBLISHER_TOKEN"
+  },
+  "scummweb-privacy-prompt": {
+    "repository": "tsilva/scummweb",
+    "githubRepositoryId": 1194484994,
+    "caller": ".github/workflows/release-privacy.yml",
+    "subject": "repo:tsilva/scummweb",
+    "date": "2026-12-28",
+    "previous": "a8a9e853-dba2-47d8-a511-68a9dba6d64c",
+    "modules": [
+      "privacy-prompt.mjs"
+    ],
+    "key": "CF_WORKER_SCUMMWEB_PRIVACY_PROMPT_TOKEN"
+  },
+  "scummweb-legacy-assets": {
+    "repository": "tsilva/scummweb",
+    "githubRepositoryId": 1194484994,
+    "caller": ".github/workflows/release-redirects.yml",
+    "subject": "repo:tsilva/scummweb",
+    "date": "2026-01-01",
+    "previous": "2e23d6fc-1ff3-490a-ab25-f08d9f998179",
+    "modules": [
+      "index.mjs",
+      "legacy-assets.mjs"
+    ],
+    "key": "CF_WORKER_SCUMMWEB_LEGACY_ASSETS_TOKEN"
+  },
+  "riftburn-arena": {
+    "repository": "tsilva/riftburn",
+    "githubRepositoryId": 1499240245,
+    "caller": ".github/workflows/arena-delivery.yml",
+    "subject": "repo:tsilva@26742/riftburn@1499240245",
+    "date": "2026-10-01",
+    "previous": "f08989e9-4804-409f-a28b-39d00138eacf",
+    "modules": [
+      "arena.mjs"
+    ],
+    "key": "CF_WORKER_RIFTBURN_ARENA_TOKEN"
+  },
+  "dontflinch-companion": {
+    "repository": "tsilva/dontflinch",
+    "githubRepositoryId": 1501986294,
+    "caller": ".github/workflows/companion-delivery.yml",
+    "subject": "repo:tsilva@26742/dontflinch@1501986294",
+    "date": "2025-11-20",
+    "previous": "490f4371-f134-40a6-b6b9-e1e199f8a56b",
+    "modules": [
+      "worker.js"
+    ],
+    "key": "CF_WORKER_DONTFLINCH_COMPANION_TOKEN"
+  },
+  "chatex-rooms": {
+    "repository": "tsilva/chatex",
+    "githubRepositoryId": 1399606887,
+    "caller": ".github/workflows/rooms-delivery.yml",
+    "subject": "repo:tsilva@26742/chatex@1399606887",
+    "date": "2026-09-28",
+    "previous": "2af1f9a7-d906-4d8a-88db-a7b9e0046fb8",
+    "modules": [
+      "index.js"
+    ],
+    "key": "CF_WORKER_CHATEX_ROOMS_TOKEN"
+  }
+}

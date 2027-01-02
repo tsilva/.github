@@ -76,7 +76,12 @@ def read_module(cfg):
 
 
 def secret_key(name):
-    require(name in WORKERS and re.fullmatch("[a-z0-9-]{1,63}", name))
+    require(name in WORKERS)
+    return key_name(name)
+
+
+def key_name(name):
+    require(re.fullmatch("[a-z0-9-]{1,63}", name))
     return "CF_WORKER_" + name.upper().replace("-", "_") + "_TOKEN"
 
 
@@ -112,14 +117,19 @@ def enrollment(cfg):
 def credential(cfg, grant):
     # Resolve the secret exclusively from the reviewed checkout. No caller path or identifier.
     require(grant == enrollment(cfg))
-    key = secret_key(cfg["name"])
+    return _read_key(cfg, grant, WORKFLOW)
+
+
+def _read_key(cfg, grant, workflow):
+    key = key_name(cfg["name"])
+    require(key == grant["key"] and all(grant[k] == ACCESS[k] for k in ACCESS))
     from urllib.parse import urlsplit
     url = api.required("ACTIONS_ID_TOKEN_REQUEST_URL")
     host = urlsplit(url)
     require(host.scheme == "https" and host.hostname.endswith(".actions.githubusercontent.com"))
     jwt = api.request("GET", url + ("&" if host.query else "?") + urlencode({"audience": api.INFISICAL}),
                       api.required("ACTIONS_ID_TOKEN_REQUEST_TOKEN"))["value"]
-    fleet.claims(dict(cfg, subject=grant["subject"]), jwt, cfg["sha"], cfg["pin"], WORKFLOW, cfg["caller"])
+    fleet.claims(dict(cfg, subject=grant["subject"]), jwt, cfg["sha"], cfg["pin"], workflow, cfg["caller"])
     access = api.request("POST", api.INFISICAL + "/api/v1/auth/oidc-auth/login",
                          payload={"identityId": grant["identity"], "jwt": jwt})["accessToken"]
     query = urlencode(dict(projectId=grant["vault"], environment="prod", secretPath="/", type="shared",
@@ -165,6 +175,11 @@ class Versions:
                 and not runtime.get("migration_tag"))
         actual = {b["name"]: b for b in resources["bindings"]}
         expected = bindings(self.cfg, self.grant)
+        # One reviewed transition. Only the recorded rollback can carry the old pin.
+        if self.cfg["name"] == "nesvibes-site-asset-publisher" and version == "fabe6554-624d-4a61-b486-48cd07750797":
+            require(version == self.grant["previous"] and not annotations)
+            require(self.cfg["revision"] == "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b")
+            expected[1]["text"] = "49a12c42579682db8ed2978388d6a6cb8c3405f5"
         require(len(expected) == len(actual) == len(resources["bindings"]))
         for binding in expected:
             require(all(actual[binding["name"]].get(k) == v for k, v in binding.items()))
@@ -172,15 +187,20 @@ class Versions:
             require(all(record["annotations"].get(k) == v for k, v in annotations.items()))
 
     def stage(self, module, annotations):
-        boundary = secrets.token_hex(32)
-        require(boundary.encode() not in module)
         meta = dict(main_module="index.js", compatibility_date=self.grant["date"],
                     compatibility_flags=self.grant["flags"], bindings=bindings(self.cfg, self.grant),
                     annotations=annotations)
+        return self.upload(meta, {"index.js": module})
+
+    def upload(self, meta, modules):
+        boundary = secrets.token_hex(32)
         part = ("--" + boundary + "\r\nContent-Disposition: form-data; name=").encode()
-        data = (part + b'"metadata"\r\nContent-Type: application/json\r\n\r\n' + json.dumps(meta).encode()
-                + b"\r\n" + part + b'"index.js"; filename="index.js"\r\nContent-Type: application/javascript+module\r\n\r\n'
-                + module + b"\r\n--" + boundary.encode() + b"--\r\n")
+        data = part + b'"metadata"\r\nContent-Type: application/json\r\n\r\n' + json.dumps(meta).encode() + b"\r\n"
+        for name, module in modules.items():
+            require(re.fullmatch(r"[a-z0-9-]+[.]m?js", name) and boundary.encode() not in module)
+            data += part + f'"{name}"; filename="{name}"\r\n'.encode()
+            data += b"Content-Type: application/javascript+module\r\n\r\n" + module + b"\r\n"
+        data += ("--" + boundary + "--\r\n").encode()
         req = urllib.request.Request(self.base + "/versions", data=data, method="POST",
                                      headers={"Authorization": "Bearer " + self.token,
                                               "Content-Type": "multipart/form-data; boundary=" + boundary})
