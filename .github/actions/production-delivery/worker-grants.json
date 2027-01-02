@@ -1,6 +1,6 @@
 {
   "aigrounds-site-asset-publisher": {
-    "previous": "5064d8d1-56d1-4f4b-964b-4a5771c1ed1e",
+    "previous": "ef07a022-aa8b-4163-9a4c-82fe82bf5041",
     "date": "2026-12-16",
     "bucket": "aigrounds-site-assets",
     "flags": [],
@@ -8,7 +8,7 @@
     "subject": "repo:tsilva/aigrounds"
   },
   "aipit-site-asset-publisher": {
-    "previous": "7338e3b4-7e54-450e-b37e-2e8195c97725",
+    "previous": "923c3a23-0ee9-401a-a727-bf9558e2927d",
     "date": "2026-12-19",
     "bucket": "aipit-site-assets",
     "flags": [],
@@ -32,7 +32,7 @@
     "subject": "repo:tsilva@26742/bodybeat@1428799442"
   },
   "chatex-site-asset-publisher": {
-    "previous": "3b0f017e-33f6-45a7-b93d-9d402d854daa",
+    "previous": "6f17d9c1-1080-45aa-a7bb-53771ac13d51",
     "date": "2026-12-19",
     "bucket": "chatex-site-assets",
     "flags": [],
@@ -40,7 +40,7 @@
     "subject": "repo:tsilva@26742/chatex@1399606887"
   },
   "curriculum-vitae-site-asset-publisher": {
-    "previous": "298f7d31-cd2d-4f06-91e7-7920f32fa71b",
+    "previous": "75db5478-7174-4508-870b-67b3474f8e13",
     "date": "2026-12-17",
     "bucket": "curriculum-vitae",
     "flags": [],
@@ -48,7 +48,7 @@
     "subject": "repo:tsilva/curriculum-vitae"
   },
   "dedrive-site-asset-publisher": {
-    "previous": "1ecf6ba1-e0ec-4604-96f0-5350efed96f6",
+    "previous": "38ee73b0-4aeb-4a9a-8ddb-b23f2a2b8d42",
     "date": "2026-12-19",
     "bucket": "dedrive-site-assets",
     "flags": [],
@@ -64,7 +64,7 @@
     "subject": "repo:tsilva@26742/demolab@1497743468"
   },
   "demosim-site-asset-publisher": {
-    "previous": "6293aa07-1e6e-49f7-b52e-930833ed7295",
+    "previous": "d3c3c41e-44f7-49ef-b6b5-fc3ec460114a",
     "date": "2026-12-19",
     "bucket": "demosim-site-assets",
     "flags": [],
@@ -80,7 +80,7 @@
     "subject": "repo:tsilva@26742/dontflinch@1501986294"
   },
   "embeddingviz-site-asset-publisher": {
-    "previous": "9cb4fa72-ccc3-47b0-b484-df56029e1f17",
+    "previous": "3d8bbe6d-1f6e-4dd0-acbc-d574142faa15",
     "date": "2026-12-19",
     "bucket": "embeddingviz-site-assets",
     "flags": [],
@@ -88,7 +88,7 @@
     "subject": "repo:tsilva/embeddingviz"
   },
   "llame-site-asset-publisher": {
-    "previous": "b4d4b82b-1012-4997-b744-924f2106b288",
+    "previous": "5d0e1108-4f20-4a50-9eb6-0338dad3e98a",
     "date": "2026-12-17",
     "bucket": "llame-site-assets",
     "flags": [],
@@ -96,7 +96,7 @@
     "subject": "repo:tsilva/llame"
   },
   "minariviz-site-asset-publisher": {
-    "previous": "4c7fa913-efed-4b9a-b841-5f8890b59d67",
+    "previous": "519cb20f-ae59-4bda-b20e-b135179328b5",
     "date": "2026-12-19",
     "bucket": "minariviz-site-assets",
     "flags": [],
@@ -104,7 +104,7 @@
     "subject": "repo:tsilva/minariviz"
   },
   "modelarchviz-site-asset-publisher": {
-    "previous": "168ca559-00cb-4c8e-a151-92f9f92b3d86",
+    "previous": "50ce71a3-989a-42f4-925e-21ef608f358f",
     "date": "2026-12-16",
     "bucket": "modelarchviz-site-assets",
     "flags": [],
@@ -120,7 +120,7 @@
     "subject": "repo:tsilva/modelviz"
   },
   "nesvibes-edge-monitor": {
-    "previous": "e28705e8-643b-42ae-a384-91469a42f2fc",
+    "previous": "630a3ad3-b87a-4614-8fd0-6f53485dc110",
     "date": "2026-12-18",
     "bucket": null,
     "flags": [],
@@ -128,7 +128,7 @@
     "subject": "repo:tsilva/nesvibes"
   },
   "nesvibes-site-asset-publisher": {
-    "previous": "fabe6554-624d-4a61-b486-48cd07750797",
+    "previous": "a987fc70-9ba3-4025-8ffe-2777b7df2ed1",
     "date": "2026-12-18",
     "bucket": "nesvibes-site-assets",
     "flags": [],
