@@ -10,6 +10,34 @@ For shared modules the registry includes a reviewed SHA-256 of the exact JavaScr
 
 Keep domains, routes, triggers, bindings, compatibility settings and operational checks under version control. The shared workflow only replaces code on a pre-existing, fully enrolled Worker. It cannot create scripts or change routes, schedules, storage, credentials or migrations. Use dedicated delivery for additional bindings, queues, Durable Objects, migrations, multiple modules or traffic splits.
 
+## Application releases
+
+[Application registrations](../.github/actions/production-delivery/application-workers.json)
+bind each exact caller to its repository ID, existing version, module list and
+unique key. Generate callers with `application_worker.caller(name, pin)` using
+the reviewed commit of [the application workflow](../.github/workflows/application-worker.yml).
+Release the rooms service separately before a frontend that needs a new protocol.
+
+Dispatch on main with promotion off. This checks exact CI, builds without
+deployment credentials, verifies the canonical package, inspects the active
+version and bindings, and probes the public service. Review both the module
+digests and package digest. On explicit approval dispatch at the same commit
+with promotion enabled and the 64 hexadecimal digits of the package digest.
+Reject drift and review any non-reproducible build before proceeding.
+
+Code-only releases preserve existing runtime secrets by name from the latest
+version, which must be the active rollback version. They cannot rotate or
+provision secrets. Block releases with pending runtime changes until the
+owning application's approved synchronization has been verified. Preserve
+Durable Object namespaces and migrations. Never give the deployment identity
+access to application projects. Verify health again after promotion, including
+the temporary room test for the companion. Retain the previous version and
+follow the recovery process below. Register the new live version before another release.
+
+The NESVibes migration accepts the predecessor revision only on its recorded
+rollback UUID. Require the registered revision on all candidates and remove the
+transition after verification.
+
 ## Review and enroll
 
 1. Confirm the live account, script, signed request policy, bucket, runtime, route and current version using read-only evidence. Check for dashboard drift. Reproduce the proposed module and compare it with the approved source. Review differences before updating any expected digest. Existing renderer commands are local review tools only.
