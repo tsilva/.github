@@ -552,5 +552,27 @@
       "TURNSTILE_SITE_KEY"
     ],
     "syncOnly": true
+  },
+  "1520966559": {
+    "repository": "tsilva/turbotoot",
+    "githubRepositoryId": 1520966559,
+    "vercelProjectId": "prj_QdE0y4qZ6yw144jX1LeKcA7z1L6S",
+    "vercelProjectName": "turbotoot",
+    "productionDomains": [
+      "turbotoot.tsilva.eu"
+    ],
+    "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
+    "infisicalProjectId": "780552b3-9f12-4438-ac7b-787f06c2a58e",
+    "secretNames": [
+      "PUBLIC_GA_MEASUREMENT_ID",
+      "PUBLIC_SENTRY_DSN"
+    ],
+    "destination": "vercel",
+    "vercelTeamId": "team_eE2Iv7IMqPOx8ZVN2xNfR2f0",
+    "configNames": [
+      "PUBLIC_GA_MEASUREMENT_ID",
+      "PUBLIC_SENTRY_DSN"
+    ],
+    "syncOnly": true
   }
 }

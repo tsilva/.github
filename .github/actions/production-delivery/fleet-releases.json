@@ -524,5 +524,28 @@
     "workflows": {
       "prebuilt-delivery.yml": "c207f633a5fceafa403cd25d1c9d7107edbe4a20f9f5044952316ea921eb17c0"
     }
+  },
+  "1520966559": {
+    "assets": true,
+    "digest": "472cdf521eb61bb679184ced0062ebad555dff0c3672f7e39b27a79c5b630d82",
+    "manualOnly": true,
+    "node": "24",
+    "operations": [
+      "sync",
+      "settings",
+      "stage",
+      "promote"
+    ],
+    "public": [
+      "PUBLIC_GA_MEASUREMENT_ID",
+      "PUBLIC_SENTRY_DSN"
+    ],
+    "root": ".",
+    "sync": [
+      "runtime"
+    ],
+    "workflows": {
+      "prebuilt-delivery.yml": "f97f60c951f74b99fd56c512e2be5ee75bccaac2a3a180ad6de2a98cfec6c9f5"
+    }
   }
 }
