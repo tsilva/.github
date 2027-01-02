@@ -41,6 +41,8 @@ Place the exact output in `.github/workflows/release-<script-name>.yml` in the o
 
 ## Release and recover
 
+The publisher checks the existing public endpoint before downloading the module or requesting Infisical access. Both the initial check and the check after promotion identify the client as `production-delivery`. An unexpected response, including an edge challenge, blocks verification. Inspect the active version and endpoint before retrying.
+
 Dispatch once as the owner on the latest main commit after its push CI passes. The build job checks the exact caller bytes, tests the registry and uploads one raw module without deployment credentials. The Production job resolves its trusted checkout from GitHub OIDC. It checks the source, artifact ID, run, attempt and digest without executing the downloaded module. It validates the active version, bindings and runtime, stages a version, then repeats the checks before moving traffic.
 
 Retain the run, attempt, caller commit, shared revision, artifact ID, module digest, candidate and previous version IDs. A candidate record alone proves no promotion. Check the active version and endpoint probes, then separately verify the owning service's signed access, public URLs, cache policy and rollback assets where applicable. Keep this evidence with the release. Review the new active version as `previous` before the next release.

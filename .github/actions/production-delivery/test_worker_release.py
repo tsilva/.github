@@ -69,17 +69,46 @@ class Delivery(unittest.TestCase):
             with patch.object(w, "GRANTS", {NAME: dict(self.grant, **{key: value})}), self.assertRaises(ValueError):
                 w.enrollment(self.cfg)
 
-    def test_download_preflight_never_reads_deploy_credentials(self):
+    @patch.object(w, "health")
+    def test_download_preflight_never_reads_deploy_credentials(self, health):
         with patch.object(w, "authorize", return_value=self.cfg), patch.object(w, "GRANTS", {NAME:self.grant}), \
                 patch.object(w, "artifact") as metadata, patch.object(w, "credential") as credentials, \
                 patch.dict(os.environ, {"WORKER_NAME": NAME}), patch.object(w.sys, "argv", ["-c"]):
             w.main("check")
             metadata.assert_called_once_with(self.cfg)
+            health.assert_called_once_with(self.cfg)
+            health.side_effect = ValueError()
+            with self.assertRaises(ValueError):
+                w.main("check")
             credentials.assert_not_called()
             metadata.side_effect = ValueError()
             with self.assertRaises(ValueError):
                 w.main()
             credentials.assert_not_called()
+
+    def test_public_probes_identify_delivery_and_reject_challenges(self):
+        with patch.object(w.urllib.request, "build_opener") as build:
+            request = build.return_value.open
+            for status, headers, valid in [
+                (401, {"Cache-Control": "no-store"}, True),
+                (401, {"Cache-Control": "no-store", "cf-mitigated": "challenge"}, False),
+                (401, {}, False), (403, {"Cache-Control": "no-store"}, False),
+            ]:
+                request.side_effect = w.urllib.error.HTTPError("https://example.test", status, "", headers, None)
+                if valid:
+                    w.health(self.cfg)
+                else:
+                    with self.assertRaises(ValueError):
+                        w.health(self.cfg)
+                self.assertEqual(request.call_args.args[0].header_items(), [("User-agent", "production-delivery")])
+            request.side_effect = None
+            response = request.return_value.__enter__.return_value
+            response.status = 200
+            response.headers = {"X-ScummBench-Page": "public-results-v1", "X-ScummBench-Cache": "HIT"}
+            with self.assertRaises(ValueError):
+                w.health(dict(self.cfg, adapter="homepage"))
+            self.assertEqual(request.call_args.args[0].full_url, "https://scummbench.tsilva.eu/replays.html")
+            self.assertEqual(request.call_args.args[0].get_header("User-agent"), "production-delivery")
 
     def test_reviewed_grants_and_adapters(self):
         for name in w.GRANTS:

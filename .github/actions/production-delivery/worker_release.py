@@ -183,9 +183,13 @@ class Versions:
 def health(cfg):
     host = "https://" + cfg["name"] + ".eng-tiago-silva.workers.dev"
     adapter = cfg["adapter"]
+    # Identify this client consistently with the other production delivery probes.
+    headers = {"User-Agent": "production-delivery"}
+    opener = urllib.request.build_opener(api.NoRedirect())
     if adapter == "homepage":
         for path, marker in [("/", "public-results-v1"), ("/replays.html", "public-replays-v1")]:
-            with urllib.request.build_opener(api.NoRedirect()).open("https://scummbench.tsilva.eu" + path, timeout=15) as r:
+            req = urllib.request.Request("https://scummbench.tsilva.eu" + path, headers=headers)
+            with opener.open(req, timeout=15) as r:
                 require(r.status == 200 and r.headers.get("X-ScummBench-Page") == marker
                         and r.headers.get("X-ScummBench-Cache") in ("MISS", "HIT"))
         return
@@ -194,8 +198,8 @@ def health(cfg):
     if adapter == "nesvibes":
         path, method = "/site-assets/" + "0"*64 + "/roms/licensed/nes/catalog.json", "GET"
     try:
-        req = urllib.request.Request(host + path, method=method)
-        with urllib.request.build_opener(api.NoRedirect()).open(req, timeout=15):
+        req = urllib.request.Request(host + path, method=method, headers=headers)
+        with opener.open(req, timeout=15):
             raise ValueError("Unexpected public success")
     except urllib.error.HTTPError as error:
         require(error.code == (405 if method == "GET" else 401)
@@ -243,6 +247,7 @@ def main(mode="publish"):
     grant = enrollment(cfg)
     if mode == "check":
         artifact(cfg)
+        health(cfg)
         return
     data = read_module(cfg)
     publish(cfg, grant, data, Versions(cfg, grant, credential(cfg, grant)))
