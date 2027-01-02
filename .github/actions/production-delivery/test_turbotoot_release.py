@@ -42,3 +42,25 @@ class TurboToot(unittest.TestCase):
                            dict(GITHUB_TRIGGERING_ACTOR="other"), dict(GITHUB_RUN_ATTEMPT="2")):
                 with patch.dict(os.environ, change):
                     self.assertFalse(fleet.api.allowed_event(self.cfg))
+
+    def test_registration_matches_owner_and_public_settings(self):
+        import fleet_delivery
+        import sentry_project
+
+        policy = fleet_delivery.RELEASES["1520966559"]
+        self.assertTrue(policy["assets"] and policy["manualOnly"])
+        self.assertEqual(policy["operations"], ["sync", "settings", "stage", "promote"])
+        self.assertEqual(set(policy["workflows"]), {"prebuilt-delivery.yml"})
+        self.assertEqual(policy["sync"], ["runtime"])
+        self.assertEqual(policy["public"], ["PUBLIC_GA_MEASUREMENT_ID", "PUBLIC_SENTRY_DSN"])
+        with patch.dict(os.environ, GITHUB_REPOSITORY_ID="1520966559", GITHUB_REPOSITORY_OWNER_ID="26742",
+                        GITHUB_REPOSITORY="tsilva/turbotoot", SHARED_DELIVERY_REVISION="a" * 40):
+            app = fleet.api.configuration()
+            maps = sentry_project.configuration()
+            for binding in (app, maps, fleet.registered()):
+                self.assertTrue(fleet.api.turbotoot(binding))
+            self.assertEqual(maps["sentryProject"], "turbotoot")
+            self.assertTrue(app["syncOnly"])
+            self.assertEqual(app["configNames"], policy["public"])
+            self.assertEqual(app["secretNames"], policy["public"])
+            self.assertNotEqual(app["infisicalProjectId"], self.cfg["vault"])
