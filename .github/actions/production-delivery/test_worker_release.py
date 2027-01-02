@@ -20,8 +20,8 @@ class Delivery(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
         self.cfg = dict(w.WORKERS[NAME], name=NAME, pin=PIN, sha=SHA, sha256=w.digest(MODULE))
-        self.grant = dict(previous=PREV, identity=NEXT, vault=PREV, subject="repo:tsilva/turbotoot",
-                          account="b"*32, bucket="fixture", date="2026-01-01", flags=[])
+        self.grant = dict(previous=PREV, key=w.secret_key(NAME), subject="repo:tsilva/turbotoot",
+                          bucket="fixture", date="2026-01-01", flags=[])
         env = dict(GITHUB_REPOSITORY=self.cfg["repository"], GITHUB_REPOSITORY_ID=str(self.cfg["githubRepositoryId"]),
                    GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_RUN_ATTEMPT="1", GITHUB_RUN_ID="123",
                    GITHUB_REF="refs/heads/main", GITHUB_TRIGGERING_ACTOR="tsilva", GITHUB_ACTOR_ID="26742",
@@ -58,15 +58,18 @@ class Delivery(unittest.TestCase):
         with patch.object(w, "GRANTS", {}), self.assertRaises(KeyError):
             w.enrollment(self.cfg)
         with patch.object(w,"GRANTS",{NAME:self.grant}):
-            self.assertEqual(w.enrollment(self.cfg),self.grant)
+            self.assertEqual(w.enrollment(self.cfg),dict(self.grant,**w.ACCESS))
             w.GRANTS["other"] = self.grant
             with self.assertRaises(ValueError):
                 w.enrollment(self.cfg)
 
     def test_cross_project_grants_rejected(self):
-        for key, value in [("subject", "repo:tsilva/other"), ("identity", w.fleet.IDENTITY),
+        for bad in [dict(subject="repo:tsilva/other"),dict(identity=NEXT),dict(vault=NEXT),dict(account="f"*32)]:
+            with patch.object(w,"GRANTS",{NAME:dict(self.grant,**bad)}), self.assertRaises(ValueError):
+                w.enrollment(self.cfg)
+        for key, value in [("identity", w.fleet.IDENTITY),
                            ("vault", next(iter(w.fleet.REGISTRY.values()))["vault"])]:
-            with patch.object(w, "GRANTS", {NAME: dict(self.grant, **{key: value})}), self.assertRaises(ValueError):
+            with patch.object(w, "GRANTS", {NAME:self.grant}), patch.dict(w.ACCESS,{key:value}), self.assertRaises(ValueError):
                 w.enrollment(self.cfg)
 
     @patch.object(w, "health")
@@ -120,6 +123,58 @@ class Delivery(unittest.TestCase):
         with self.assertRaises(KeyError):
             w.caller("unregistered-application", PIN)
 
+    def test_shared_login_reads_only_the_registered_key(self):
+        other = "riftburn-site-asset-publisher"
+        grants = {NAME:self.grant, other:dict(self.grant, bucket="other", key=w.secret_key(other),
+                                               subject="repo:tsilva/riftburn")}
+        env = dict(ACTIONS_ID_TOKEN_REQUEST_URL="https://test.actions.githubusercontent.com/token?x=1",
+                   ACTIONS_ID_TOKEN_REQUEST_TOKEN="fixture")
+        cfg = dict(self.cfg, caller=".github/workflows/release-"+NAME+".yml")
+        with patch.dict(os.environ,env), patch.object(w,"GRANTS",grants), patch.object(w.fleet,"claims"), \
+                patch.object(w.api,"request") as fetch:
+            grant = w.enrollment(cfg)
+            second = w.enrollment(dict(w.WORKERS[other], name=other))
+            self.assertEqual(second["identity"],grant["identity"])
+            self.assertNotEqual(second["key"],grant["key"])
+            with self.assertRaises(ValueError):
+                w.credential(cfg, second)
+            with self.assertRaises(ValueError):
+                w.enrollment(dict(cfg, name=other))
+            with patch.dict(self.grant, key=second["key"]), self.assertRaises(ValueError):
+                w.enrollment(cfg)
+            fetch.assert_not_called()
+            item = dict(workspace=grant["vault"], environment="prod", secretPath="/", type="shared",
+                        secretKey=grant["key"], secretValue="fixture")
+            for change in [{},{"secretKey":second["key"]},{"secretPath":"/other"},{"workspace":PREV},
+                           {"environment":"dev"},{"type":"personal"}]:
+                fetch.reset_mock()
+                fetch.side_effect=[dict(value="jwt"),dict(accessToken="session"),dict(secret=dict(item,**change))]
+                if change:
+                    with self.assertRaises(ValueError):
+                        w.credential(cfg, grant)
+                else:
+                    self.assertEqual(w.credential(cfg, grant),"fixture")
+                self.assertEqual(fetch.call_count,3)
+                url=fetch.call_args.args[1]
+                self.assertTrue(url.startswith(w.SECRETS + "/" + grant["key"] + "?"))
+                self.assertIn("includeImports=false",url)
+                self.assertIn("expandSecretReferences=false",url)
+
+    def test_read_only_dispatch_never_stages_or_promotes(self):
+        with patch.object(w, "authorize", return_value=self.cfg), patch.object(w,"GRANTS",{NAME:self.grant}), \
+                patch.object(w,"read_module",return_value=MODULE), patch.object(w,"credential",return_value="test"), \
+                patch.object(w,"Versions") as versions, patch.object(w,"health"), patch.object(w.sys,"argv",["-c"]), \
+                patch.dict(os.environ,WORKER_NAME=NAME,PROMOTE="false"):
+            cf=versions.return_value
+            cf.active.return_value=PREV
+            w.main()
+            cf.verify.assert_called_once_with(PREV)
+            cf.active.return_value=NEXT
+            with self.assertRaises(ValueError):
+                w.main()
+            cf.stage.assert_not_called()
+            cf.promote.assert_not_called()
+
     def test_artifact_provenance(self):
         rid = self.cfg["githubRepositoryId"]
         row = dict(id=42, name=NAME+".mjs", expired=False, size_in_bytes=len(MODULE),
@@ -139,7 +194,7 @@ class Delivery(unittest.TestCase):
                 w.read_module(self.cfg)
 
     def test_binding_and_runtime_drift(self):
-        client = w.Versions(self.cfg,self.grant,"fake")
+        client = w.Versions(self.cfg,dict(self.grant,**w.ACCESS),"fake")
         runtime = dict(compatibility_date=self.grant["date"],compatibility_flags=[])
         binding = dict(name="SITE_ASSETS",type="r2_bucket",bucket_name="fixture")
         row = dict(id=PREV,resources=dict(script_runtime=runtime,bindings=[binding]))
