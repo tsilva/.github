@@ -205,6 +205,30 @@ class Delivery(unittest.TestCase):
                 with patch.dict(obj,{key:value}), self.assertRaises(ValueError):
                     client.verify(PREV)
 
+    def test_only_newly_staged_version_visibility_is_retried(self):
+        missing = w.api.ProviderHTTPError(404)
+        with patch.object(w, "authorize", return_value=self.cfg), patch.object(w, "health"), \
+                patch.object(w.time, "sleep"), patch("builtins.print"):
+            for failure, calls in [(missing, 4), (w.api.ProviderHTTPError(403), 1), (ValueError(), 1)]:
+                client = Mock()
+                client.active.return_value = PREV
+                client.stage.return_value = NEXT
+                client.verify.side_effect = [None] + [failure] * calls
+                with self.assertRaises(type(failure)):
+                    w.publish(self.cfg, self.grant, MODULE, client)
+                self.assertEqual(client.verify.call_count, calls + 1)
+                client.stage.assert_called_once()
+                client.promote.assert_not_called()
+            client = Mock()
+            client.active.side_effect = [PREV, PREV, NEXT, NEXT]
+            client.stage.return_value = NEXT
+            client.verify.side_effect = [None, missing, None, None, None]
+            w.publish(self.cfg, self.grant, MODULE, client)
+            self.assertEqual([x.args[0] for x in client.verify.call_args_list],
+                             [PREV, NEXT, NEXT, PREV, NEXT])
+            client.stage.assert_called_once()
+            client.promote.assert_called_once_with(NEXT)
+
     def test_rollout_blocks_drift_and_no_false_success(self):
         with patch.object(w,"authorize",return_value=self.cfg), patch.object(w,"health") as health, patch("builtins.print"):
             for versions in [[NEXT], [PREV,NEXT]]:
