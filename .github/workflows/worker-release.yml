@@ -1,0 +1,131 @@
+name: Build and publish a registered Cloudflare Worker
+on:
+  workflow_call:
+    inputs:
+      worker:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
+
+permissions: {}
+jobs:
+  build:
+    if: >-
+      github.repository_owner_id == '26742' && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && github.actor_id == '26742' &&
+      github.run_attempt == '1' && github.triggering_actor == 'tsilva'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact-id }}
+    env:
+      WORKER_NAME: ${{ inputs.worker }}
+      BUILD_REVISION: ${{ inputs.revision }}
+      SHARED_DELIVERY_REVISION: ${{ inputs.revision }}
+    steps:
+      - name: Require an immutable revision and a script name
+        run: |
+          [[ "$BUILD_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$WORKER_NAME" =~ ^[a-z0-9-]{1,63}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tsilva/.github
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - name: Check caller bytes, main head and exact push CI
+        working-directory: .github/actions/production-delivery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B -c "import worker_release as w; w.authorize(w.api.required('WORKER_NAME'))"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Test and render one reviewed module
+        run: |
+          node --test .github/actions/publish-r2-assets/publisher-registry.test.mjs
+          node .github/actions/publish-r2-assets/build-worker.mjs "$WORKER_NAME" "$RUNNER_TEMP"
+          node --check "$RUNNER_TEMP/$WORKER_NAME.mjs"
+      - id: package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          archive: false
+          path: ${{ runner.temp }}/${{ inputs.worker }}.mjs
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    environment:
+      name: Production
+      deployment: false
+    steps:
+      - name: Resolve the trusted workflow revision from GitHub OIDC
+        id: trust
+        shell: python3 {0}
+        run: |
+          import base64, json, os, re, urllib.parse, urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  raise RuntimeError("OIDC redirect rejected")
+          try:
+              url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+              parsed = urllib.parse.urlsplit(url)
+              if parsed.scheme != "https" or not parsed.hostname.endswith(".actions.githubusercontent.com"):
+                  raise ValueError("Invalid issuer endpoint")
+              url += ("&" if parsed.query else "?") + urllib.parse.urlencode({"audience": "https://app.infisical.com"})
+              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
+                  token = json.load(response)["value"]
+              part = token.split(".")[1]
+              claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+              match = re.fullmatch(r"tsilva/\.github/\.github/workflows/worker-release\.yml@([0-9a-f]{40})", claims["job_workflow_ref"])
+              if not match or claims["repository_owner_id"] != "26742" or claims["job_workflow_sha"] != match[1]:
+                  raise ValueError("Unpinned broker")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  output.write("revision=" + match[1] + "\n")
+          except Exception:
+              raise SystemExit("Cannot resolve the pinned trusted workflow; no credentials requested.") from None
+
+      - name: Check out only the trusted delivery implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tsilva/.github
+          ref: ${{ steps.trust.outputs.revision }}
+          path: trusted-delivery
+          persist-credentials: false
+          sparse-checkout: .github/actions/production-delivery
+
+      - name: Verify registration and artifact metadata before download
+        env:
+          WORKER_NAME: ${{ inputs.worker }}
+          BUILD_REVISION: ${{ inputs.revision }}
+          SHARED_DELIVERY_REVISION: ${{ steps.trust.outputs.revision }}
+          PACKAGE_ID: ${{ needs.build.outputs.artifact }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I -B -c "import sys; sys.path.insert(0,'trusted-delivery/.github/actions/production-delivery'); import worker_release; worker_release.main('check')"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/worker-transfer
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Verify the artifact, stage a version, promote and probe
+        env:
+          WORKER_NAME: ${{ inputs.worker }}
+          BUILD_REVISION: ${{ inputs.revision }}
+          SHARED_DELIVERY_REVISION: ${{ steps.trust.outputs.revision }}
+          PACKAGE_ID: ${{ needs.build.outputs.artifact }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I -B -c "import sys; sys.path.insert(0,'trusted-delivery/.github/actions/production-delivery'); import worker_release; worker_release.main()"
