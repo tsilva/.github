@@ -168,3 +168,15 @@ export function projectFor(env) {
     /^[0-9a-f]{40}$/.test(env.GITHUB_SHA), "Unapproved R2 publication context");
   return { ...project, deploymentId: "gha-" + env.GITHUB_RUN_ID + "-" + env.GITHUB_RUN_ATTEMPT };
 }
+
+// Worker generation only. SiteFactory has a separate preview delivery path.
+export function registeredPublisher(name) {
+  const rows = [...projects, ["1501042727", {
+    repository:"tsilva/sitefactory", publisher:"https://sitefactory-preview-publisher.eng-tiago-silva.workers.dev",
+  }]].filter(([,p]) => p.repository === "tsilva/" + name);
+  assert.equal(rows.length, 1, "Unknown or ambiguous publisher");
+  const [[id,project]] = rows;
+  const worker = new URL(project.publisher).hostname.split(".")[0];
+  assert.equal(project.publisher, "https://" + worker + ".eng-tiago-silva.workers.dev");
+  return {id,worker,project};
+}

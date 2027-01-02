@@ -1,0 +1,22 @@
+name: Release WORKER_NAME
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: release-WORKER_NAME
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.repository == 'OWNER_REPO' && github.repository_id == 'REPO_NUMBER' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      github.actor_id == '26742' && github.triggering_actor == 'tsilva'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: tsilva/.github/.github/workflows/worker-release.yml@HUB_PIN
+    with:
+      worker: WORKER_NAME
+      revision: HUB_PIN

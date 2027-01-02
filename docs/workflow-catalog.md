@@ -17,6 +17,7 @@
 | `sync-description.yml` | Validate the marked README tagline and sync the repository description |
 | `production-ci-check.yml` | Verify completed CI for the exact Production commit and run the caller's delivery boundary tests |
 | `sitefactory.yml` | [Deliver public previews](../.github/actions/production-delivery/README.md#sitefactory-previews) with verified assets and separate alias groups |
+| `worker-release.yml` | [Build and release one enrolled Cloudflare Worker](worker-delivery.md) from an exact owner dispatch |
 | `vercel-fleet.yml` | [Broker registered Production deployments](../.github/actions/production-delivery/README.md#registered-production-delivery) with isolated jobs and verified receipts |
 | `vercel-fleet-import.yml` | [Import a registered Vercel binding](../.github/actions/production-delivery/README.md#temporary-vercel-fleet-import) with temporary owner authorization |
 | `embeddingviz-delivery.yml` | [Stage and promote EmbeddingViz](../.github/actions/production-delivery/README.md#embeddingviz-production-broker) through the pinned Infisical broker |
@@ -222,7 +223,7 @@ IDs, manifest, completed staging and upload evidence. Browser preparation
 can overlap promotion. Public navigation waits for alias verification and
 any required purge. Retry an incomplete handoff with a full release.
 
-Render each isolated publisher with `node .github/actions/publish-r2-assets/next-worker.mjs PROJECT REVIEWED_SHA`.
+For local review only, render a compatible publisher with `node .github/actions/publish-r2-assets/next-worker.mjs PROJECT REVIEWED_SHA`.
 For an existing publisher, verify the live Worker, its bucket and the current
 release workflow before changing trust. With the new reviewed broker SHA as
 `REVIEWED_SHA`, append `transition` to the render command to allow the exact
@@ -230,7 +231,7 @@ previous `next-release.yml` revision alongside `broker-next.yml`. The two
 workflow names and their revisions must stay paired. After a successful
 broker promotion and live verification, render with `broker` instead and
 verify the deployed source again. Omitting the mode renders only the legacy
-publisher for the supplied revision.
+publisher for the supplied revision where supported. Broker-only projects require explicit `broker` mode. Release code through [Worker delivery](worker-delivery.md).
 
 Bind only the matching Standard bucket as `SITE_ASSETS`. Keep the Worker
 pin aligned with the caller. Use the site-specific HTTPS asset host, allow

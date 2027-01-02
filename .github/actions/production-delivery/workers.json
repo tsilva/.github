@@ -1,0 +1,230 @@
+{
+  "aigrounds-site-asset-publisher": {
+    "repository": "tsilva/aigrounds",
+    "githubRepositoryId": 1176162073,
+    "adapter": "next",
+    "workflow": "broker-next.yml",
+    "revision": "d2a716e102a5a808fba4b668e515537f44246bc1",
+    "sha256": "23a1bdaaf7ca0cbc656fe1ed4a0cc8bacfa698488987be32b7d7ee4f3c842ba8"
+  },
+  "aipit-site-asset-publisher": {
+    "repository": "tsilva/aipit",
+    "githubRepositoryId": 1176180208,
+    "adapter": "next",
+    "workflow": "broker-next.yml",
+    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "sha256": "489f8d5fb90b9cdafac8fa6f3b3fd91593c5e156fa6c500fdc9d7f5393e799cd"
+  },
+  "biginjapan-site-asset-publisher": {
+    "repository": "tsilva/biginjapan",
+    "githubRepositoryId": 1325113680,
+    "adapter": "protected",
+    "workflow": "broker-sentry.yml",
+    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "sha256": "25de915b7def54b2c4c5743ff3c0feb3ce089dd80df290bbdd8c09e3bcda8949"
+  },
+  "bodybeat-site-asset-publisher": {
+    "repository": "tsilva/bodybeat",
+    "githubRepositoryId": 1428799442,
+    "adapter": "protected",
+    "workflow": "broker-sentry.yml",
+    "revision": "fe69e9edeee85d9fc0e508eb2eb848173a23786d",
+    "sha256": "065530f78763479bc0d7eb9fb786265984de4f83ad7747d397e069f04936134a"
+  },
+  "chatex-site-asset-publisher": {
+    "repository": "tsilva/chatex",
+    "githubRepositoryId": 1399606887,
+    "adapter": "protected",
+    "workflow": "broker-sentry.yml",
+    "revision": "1f0d2cb9dfc3910f73a2607d6ccdfaf5d2f6839a",
+    "sha256": "4cdb9f971ed1f96c41f49688692eb8f958a730cf8e0fcc083a3e799758cd1eae"
+  },
+  "curriculum-vitae-site-asset-publisher": {
+    "repository": "tsilva/curriculum-vitae",
+    "githubRepositoryId": 751968666,
+    "adapter": "next",
+    "workflow": "broker-next.yml",
+    "revision": "d0659520b3a49cd14c52652eb5e9acec8b1e7a2e",
+    "sha256": "ee9060bccb975227e2f647433d51ba12a342f0b98184cd65cbbd64906c079288"
+  },
+  "dedrive-site-asset-publisher": {
+    "repository": "tsilva/dedrive",
+    "githubRepositoryId": 1172540229,
+    "adapter": "next",
+    "workflow": "broker-next.yml",
+    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "sha256": "8225db22a39f664918945dedb6934de0fc57d13f8fa9edbd78c03c28c7c039e1"
+  },
+  "demolab-site-asset-publisher": {
+    "repository": "tsilva/demolab",
+    "githubRepositoryId": 1497743468,
+    "adapter": "demolab",
+    "sha256": "21fb544101bd01490538ca997e933078f36812f05cb80f21404a30859ad1bf31"
+  },
+  "demosim-site-asset-publisher": {
+    "repository": "tsilva/demosim",
+    "githubRepositoryId": 1126848827,
+    "adapter": "next",
+    "workflow": "broker-next.yml",
+    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "sha256": "c27eb281ab465ad6884da0988e7cc8b2b75734003671197e76d12f321e020ee9"
+  },
+  "dontflinch-site-asset-publisher": {
+    "repository": "tsilva/dontflinch",
+    "githubRepositoryId": 1501986294,
+    "adapter": "direct",
+    "sha256": "df42921d1a2396dbb2ad606253a57dc814854e5a784a4af28c42a27cd506a47d"
+  },
+  "embeddingviz-site-asset-publisher": {
+    "repository": "tsilva/embeddingviz",
+    "githubRepositoryId": 1228841811,
+    "adapter": "special",
+    "workflow": "embeddingviz-delivery.yml",
+    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "sha256": "aec6891c432a6a4417752db358147195cda1f5199e67d621fffc8ba16f69ef6e"
+  },
+  "llame-site-asset-publisher": {
+    "repository": "tsilva/llame",
+    "githubRepositoryId": 1174573273,
+    "adapter": "next",
+    "workflow": "broker-next.yml",
+    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "sha256": "dae396a525cf7e30bc1a8fb3258bfcff7e115df812bb5188a543b82c4c535283"
+  },
+  "minariviz-site-asset-publisher": {
+    "repository": "tsilva/minariviz",
+    "githubRepositoryId": 1166859429,
+    "adapter": "next",
+    "workflow": "broker-next.yml",
+    "revision": "d2a716e102a5a808fba4b668e515537f44246bc1",
+    "sha256": "4f27eb3367fc2efaac30da76df1f76b3914a038cb5320c9fc6bade5d8547db70"
+  },
+  "modelarchviz-site-asset-publisher": {
+    "repository": "tsilva/modelarchviz",
+    "githubRepositoryId": 1253290016,
+    "adapter": "next",
+    "workflow": "broker-next.yml",
+    "revision": "d2a716e102a5a808fba4b668e515537f44246bc1",
+    "sha256": "6ad610fd20efc7dd2f68caf54b4f1312a81b9d674565c5bb79627d87780feb8c"
+  },
+  "modelviz-site-asset-publisher": {
+    "repository": "tsilva/modelviz",
+    "githubRepositoryId": 1238743750,
+    "adapter": "special",
+    "workflow": "modelviz.yml",
+    "revision": "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d",
+    "sha256": "a16af261fb213056338c910748c9346e136aab04ee81fa03feec220d669b3bf9"
+  },
+  "nesvibes-edge-monitor": {
+    "repository": "tsilva/nesvibes",
+    "githubRepositoryId": 1185444888,
+    "adapter": "monitor",
+    "workflow": "nesvibes.yml",
+    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "sha256": "f6aabf5f33ec6c734953504c296bafdee8c97fd6f2e81ee0ad70c4414a95b06a"
+  },
+  "nesvibes-site-asset-publisher": {
+    "repository": "tsilva/nesvibes",
+    "githubRepositoryId": 1185444888,
+    "adapter": "nesvibes",
+    "workflow": "nesvibes.yml",
+    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "sha256": "23b3d2429a8b3d236a8d018546d3e7bb7e66047f2be6c00f0538b440c88ec35b"
+  },
+  "onlyfans-site-asset-publisher": {
+    "repository": "tsilva/onlyfans",
+    "githubRepositoryId": 1514899483,
+    "adapter": "protected",
+    "workflow": "onlyfans-assets.yml",
+    "revision": "cbc84570984d3ba3920cc2432f95222eba693910",
+    "sha256": "4d69a8f788a58ae00608909d7b2488dab8406165e03dbd3898604ffa468fd8d3"
+  },
+  "paperclean-site-asset-publisher": {
+    "repository": "tsilva/paperclean-web",
+    "githubRepositoryId": 1334242277,
+    "adapter": "protected",
+    "workflow": "broker-sentry.yml",
+    "revision": "986b93c92b9823679890d671d7d0238d17621b0b",
+    "sha256": "86d64acd6036da128b57dd70c970efc9fa534c17106f5639f3eeddb20e952ebf"
+  },
+  "reshoot-site-asset-publisher": {
+    "repository": "tsilva/reshoot",
+    "githubRepositoryId": 1317499522,
+    "adapter": "protected",
+    "workflow": "broker-next.yml",
+    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "sha256": "1aa0612cabac204257ed197209e9f5e77eff9907d0ef39ea087dbfe359ebe1e5"
+  },
+  "riftburn-site-asset-publisher": {
+    "repository": "tsilva/riftburn",
+    "githubRepositoryId": 1499240245,
+    "adapter": "direct",
+    "sha256": "34ddaa9addee2fabec5254518d001e242bda2ea47b975e0442bc4dac6b14037d"
+  },
+  "scummbench-homepage": {
+    "repository": "tsilva/scummbench",
+    "githubRepositoryId": 1453828526,
+    "adapter": "homepage",
+    "sha256": "68845458f8193697a5f51508106fcaf66c4defa730efdb30cd04badc351c7ebf"
+  },
+  "scummbench-release-observer": {
+    "repository": "tsilva/scummbench",
+    "githubRepositoryId": 1453828526,
+    "adapter": "observer",
+    "workflow": "broker-sentry.yml",
+    "revision": "43ed0335e99a80503f91a1c11c1355dbb6f28a5d",
+    "sha256": "4b3f835684246ffbb31721283fb5832c86abcb9807b38674bb84ac83584dfde7"
+  },
+  "scummbench-site-asset-publisher": {
+    "repository": "tsilva/scummbench",
+    "githubRepositoryId": 1453828526,
+    "adapter": "protected",
+    "workflow": "broker-sentry.yml",
+    "revision": "43ed0335e99a80503f91a1c11c1355dbb6f28a5d",
+    "sha256": "6a2da2e027a4d5d61dbdedd4e72c7a9ff5af952324df2b87c2e2c6f58d996359"
+  },
+  "shelfer-site-asset-publisher": {
+    "repository": "tsilva/shelfer",
+    "githubRepositoryId": 1420482088,
+    "adapter": "protected",
+    "workflow": "broker-sentry.yml",
+    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "sha256": "15a88cc0c7a97efe7ceca9dd41e6fc46f9eb282a32386e42c425059e8c926268"
+  },
+  "sitefactory-preview-publisher": {
+    "repository": "tsilva/sitefactory",
+    "githubRepositoryId": 1501042727,
+    "adapter": "special",
+    "workflow": "sitefactory.yml",
+    "revision": "9d060c03dc869ae7514ccf1e95a6144d605eaff8",
+    "sha256": "271f9ff0add96fb8cf545043e964ae4aa28a9924b272024945eef2c47c860e43"
+  },
+  "turbotoot-site-asset-publisher": {
+    "repository": "tsilva/turbotoot",
+    "githubRepositoryId": 1520966559,
+    "adapter": "direct",
+    "sha256": "ee11597d64eb6e4271fd0e0352ec816211746f50824e2c0bdfb7899cc707ba48"
+  },
+  "waldofinder-site-asset-publisher": {
+    "repository": "tsilva/waldofinder",
+    "githubRepositoryId": 1427252678,
+    "adapter": "protected",
+    "workflow": "broker-sentry.yml",
+    "revision": "0f34af90c8e55422defa7b4a6b8b21e03bd9e914",
+    "sha256": "87ff9c87b771aee42e5d00e26871da2979f13ee314bf3acd63295aca0a2c4312"
+  },
+  "waxon-site-asset-publisher": {
+    "repository": "tsilva/waxon",
+    "githubRepositoryId": 1252573192,
+    "adapter": "next",
+    "workflow": "broker-next.yml",
+    "revision": "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d",
+    "sha256": "0ae9c6a1e222cc06d92bd9829990e002168d0fee6c6423d30fabdab5807d7d6e"
+  },
+  "yomiru-site-asset-publisher": {
+    "repository": "tsilva/yomiru",
+    "githubRepositoryId": 1462854175,
+    "adapter": "direct",
+    "sha256": "9d336e4e7d3f96c07bbc94cca4daaac969c4c07b88f9665527238c5aeb4c2c68"
+  }
+}

@@ -13,6 +13,10 @@ The deployment helper rechecks that commit before writing and verifies the final
 Vercel Production deployment is READY for that exact SHA. The reviewed direct
 callers perform final verification in a separate completion-event job below.
 
+## Shared Workers
+
+Follow the [Worker delivery guide](../../../docs/worker-delivery.md) for registry checks, site isolation, caller generation and recovery. Local render commands below support code review only. Keep application-specific release checks in place.
+
 ## Turbo Toot first release
 
 The owner dispatches Turbo Toot from main. The first release requires the

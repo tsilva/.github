@@ -35,6 +35,8 @@ Open the pull request’s **Checks** tab. The review compares the base and head 
 - [Lighthouse audits](docs/caller-guide.md#lighthouse-ci) and [README descriptions](docs/caller-guide.md#readme-tagline-syncing)
 - [Trusted production delivery](docs/caller-guide.md#trusted-production-delivery) and [release and cache requirements](docs/workflow-catalog.md#release-requirements)
 
+For Cloudflare Workers, follow the [Worker delivery guide](docs/worker-delivery.md) to review the registered `worker`, pin the shared `revision` and verify a release.
+
 For Turbo Toot, see the [first release and asset publisher requirements](.github/actions/production-delivery/README.md#turbo-toot-first-release).
 
 For SiteFactory, follow the [preview release contract](.github/actions/production-delivery/README.md#sitefactory-previews) for verified R2 publication and separate Vercel aliases.
