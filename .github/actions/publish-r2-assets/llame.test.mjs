@@ -58,3 +58,27 @@ test("the exported client, worker and ONNX dependencies must agree", async () =>
     await assert.rejects(checkInference(root,objects),/wasm/);
   } finally { await rm(root,{recursive:true}); }
 });
+
+test("the registered LLAME module checks authorized batches against the destination bucket", async () => {
+  const {build} = await import("./build-worker.mjs");
+  const source = await build("llame-site-asset-publisher");
+  const {serve} = await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
+  const wasm = {key:"site-assets/"+hash+"/onnxruntime/ort-wasm-simd-threaded.asyncify.wasm",
+    contentType:"application/wasm",size:24*1024**2,sha256:hash};
+  const js = {key:"site-assets/next/_next/static/chunks/12345678.js",
+    contentType:"text/javascript",size:7,sha256:hash};
+  const read = [];
+  const verify = (items,stored=null,allow=true) => {
+    const body = JSON.stringify(items);
+    const req = new Request("https://example.org/verify",{method:"POST",body,
+      headers:{"Content-Length":String(Buffer.byteLength(body)),Authorization:"Bearer fixture"}});
+    return serve(req,{head:async key=>{read.push(key);return stored}},async token=>allow && token==="fixture");
+  };
+  assert.equal((await verify([js],null,false)).status,401);
+  assert.equal((await verify([{...js,size:16*1024**2+1}])).status,400);
+  assert.equal((await verify([{...wasm,size:wasm.size+1}])).status,400);
+  assert.deepEqual(read,[]);
+  assert.deepEqual(await (await verify([js,wasm])).json(),{checked:2,missing:[0,1]});
+  assert.deepEqual(read,[js.key,wasm.key]);
+  assert.equal((await verify([js],{size:js.size,httpMetadata:{contentType:"text/plain"}})).status,409);
+});

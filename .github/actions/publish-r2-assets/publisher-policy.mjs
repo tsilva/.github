@@ -86,7 +86,7 @@ function expectedHash(key, contentType) {
       (demo ? "\n  const image = demoImageType(key);\n  if (image) return image;" : "") + body;
     if (name === "curriculum-vitae") result.cvVideo = "video\\/mp4|";
     if (name === "llame") {
-      result.limits = assetLimit.toString();
+      result.limits = [isRecording,assetLimit].join("\n");
       result.itemLimit = 'assetLimit("tsilva/llame", item.key, item.contentType)';
       result.sizeLimit = 'assetLimit("tsilva/llame", key, contentType)';
     }
