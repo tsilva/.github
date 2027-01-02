@@ -67,7 +67,7 @@
     "caller": ".github/workflows/arena-delivery.yml",
     "subject": "repo:tsilva@26742/riftburn@1499240245",
     "date": "2026-10-01",
-    "previous": "f08989e9-4804-409f-a28b-39d00138eacf",
+    "previous": "fb3ea275-954a-4730-a145-0e5a38863975",
     "modules": [
       "arena.mjs"
     ],
@@ -79,7 +79,7 @@
     "caller": ".github/workflows/companion-delivery.yml",
     "subject": "repo:tsilva@26742/dontflinch@1501986294",
     "date": "2025-11-20",
-    "previous": "490f4371-f134-40a6-b6b9-e1e199f8a56b",
+    "previous": "b0326925-db1d-4dd5-b471-280d4ce64b72",
     "modules": [
       "worker.js"
     ],
@@ -91,7 +91,7 @@
     "caller": ".github/workflows/rooms-delivery.yml",
     "subject": "repo:tsilva@26742/chatex@1399606887",
     "date": "2026-09-28",
-    "previous": "2af1f9a7-d906-4d8a-88db-a7b9e0046fb8",
+    "previous": "cbeaf4f6-7c1f-4637-a067-2f9a55272db6",
     "modules": [
       "index.js"
     ],
