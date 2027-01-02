@@ -31,11 +31,6 @@ provider error or a verification mismatch. Check the latest version again
 before promotion. If the list still shows the verified predecessor, repeat
 the read with the same bounded delays. Reject every other unexpected version.
 
-For the pending Chatex and companion releases only, verify each candidate and
-original source against its recorded package digest, annotations, runtime
-and namespaces on both dispatches. Promote only that immutable version,
-without uploading again. Remove these exceptions with the verified receipts.
-
 Code-only releases preserve existing runtime secrets by name from the latest
 version, which must be the active rollback version. They cannot rotate or
 provision secrets. Block releases with pending runtime changes until the

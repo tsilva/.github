@@ -193,36 +193,6 @@ def stage(cf, cfg, modules, annotations):
     return cf.upload(meta, modules)
 
 
-# Remove both reviewed exceptions when recording the active rollback versions.
-RECOVERY = {
-    "chatex-rooms": {
-        "previous": "2af1f9a7-d906-4d8a-88db-a7b9e0046fb8",
-        "version": "cbeaf4f6-7c1f-4637-a067-2f9a55272db6",
-        "source": "680c4577f0d480b57d0bfe9860a70020254e5586",
-        "digest": "sha256:972280bb846b7379d25fbccf11d46b72d5347f8ef5e993454cb959dca2a80ec9",
-    },
-    "dontflinch-companion": {
-        "previous": "490f4371-f134-40a6-b6b9-e1e199f8a56b",
-        "version": "b0326925-db1d-4dd5-b471-280d4ce64b72",
-        "source": "9a81b17ca52a4c53eeeef8e3ff85bdedb8a5b8f0",
-        "digest": "sha256:8f20b264394a49f8bd495637a238fc619317e782693c8cf5215eb6d693ceaf2f",
-    },
-}
-
-
-def recovery(cf, cfg, package, spaces):
-    row = RECOVERY.get(cfg["name"])
-    if row is None:
-        return None
-    require(cfg["previous"] == row["previous"] and package == row["digest"])
-    uid = row["version"]
-    require(cf.request("/versions?per_page=1")["items"][0]["id"] == uid)
-    source = row["source"]
-    annotations = {"workers/tag": source[:12], "workers/message": source + " " + package}
-    require(inspect(cfg, cf.request("/versions/" + uid), uid, annotations) == spaces)
-    return uid, annotations
-
-
 def verify_latest(cf, previous, uid):
     # The version detail can be visible before the list refreshes.
     for delay in (1, 2, 4, None):
@@ -267,20 +237,13 @@ def deliver(cfg, item, modules, promote):
     evidence = dict(worker=name, commit=cfg["sha"], hub=cfg["pin"], run=api.required("GITHUB_RUN_ID"),
                     artifact=item["id"], attempt=1, rollback=previous, package=item["digest"],
                     modules={k: digest(v) for k, v in modules.items()})
-    pending = recovery(cf, cfg, item["digest"], spaces)
-    if pending:
-        evidence["staged_source"] = RECOVERY[name]["source"]
-        evidence["staged_version"] = pending[0]
     if not promote:
         print("Verified application check", json.dumps(evidence))
         return
-    if pending:
-        uid, annotations = pending
-    else:
-        annotations = {"workers/tag": cfg["sha"][:12], "workers/message": cfg["sha"] + " " + item["digest"]}
-        uid = stage(cf, cfg, modules, annotations)
-        require(uid != previous)
-        verify_upload(verify, uid, annotations, spaces)
+    annotations = {"workers/tag": cfg["sha"][:12], "workers/message": cfg["sha"] + " " + item["digest"]}
+    uid = stage(cf, cfg, modules, annotations)
+    require(uid != previous)
+    verify_upload(verify, uid, annotations, spaces)
     verify_latest(cf, previous, uid)
     require(authorize(name) == cfg and cf.active() == previous and verify(previous) == spaces)
     evidence["version"] = uid

@@ -66,8 +66,9 @@ class Applications(unittest.TestCase):
     def test_pending_version_blocks_upload(self):
         cf = Mock()
         cf.request.return_value = {"items": [{"id": "unreviewed"}]}
-        with self.assertRaises(ValueError):
-            w.stage(cf, w.APPS["riftburn-arena"], {}, {})
+        for name, cfg in w.APPS.items():
+            with self.subTest(worker=name), self.assertRaises(ValueError):
+                w.stage(cf, cfg, {}, {})
         cf.upload.assert_not_called()
         cf.promote.assert_not_called()
 
@@ -88,68 +89,6 @@ class Applications(unittest.TestCase):
                 self.assertEqual(cf.request.call_count, attempts)
         cf.upload.assert_not_called()
         cf.promote.assert_not_called()
-
-    def test_only_exact_registered_candidates_can_be_resumed(self):
-        for name in ("chatex-rooms", "dontflinch-companion"):
-            with self.subTest(worker=name):
-                self.check_recovery(name)
-
-    def check_recovery(self, name):
-        row = w.RECOVERY[name]
-        cfg = dict(w.APPS[name], name=name)
-        uid = row["version"]
-        package = row["digest"]
-        spaces = {"ROOMS": "a", "USERS": "b"}
-        record = {"id": uid}
-        listing = {"items": [record]}
-        cf = Mock()
-        with patch.object(w, "inspect", return_value=spaces) as inspect:
-            cf.request.side_effect = [listing, record]
-            annotations = {"workers/tag": row["source"][:12], "workers/message": row["source"] + " " + package}
-            self.assertEqual(w.recovery(cf, cfg, package, spaces), (uid, annotations))
-            inspect.assert_called_once_with(cfg, record, uid, annotations)
-            self.assertIsNone(w.recovery(cf, dict(cfg, name="riftburn-arena"), package, spaces))
-            for modified, digest, latest, ns in (
-                    (cfg, package + "0", uid, spaces), (dict(cfg, previous=uid), package, uid, spaces),
-                    (cfg, package, cfg["previous"], spaces), (cfg, package, uid, {})):
-                cf.request.side_effect = [{"items": [{"id": latest}]}, record]
-                with self.assertRaises(ValueError):
-                    w.recovery(cf, modified, digest, ns)
-        cf.upload.assert_not_called()
-        cf.promote.assert_not_called()
-
-    def test_resume_checks_and_promotes_without_reupload(self):
-        r = w.RECOVERY["chatex-rooms"]
-        name, uid, previous = "chatex-rooms", r["version"], r["previous"]
-        cfg = dict(w.APPS[name], name=name, sha=SHA, pin=PIN)
-        annotations = {"workers/tag": r["source"][:12], "workers/message": r["source"] + " " + r["digest"]}
-        items = w.bindings(name)
-        for binding in items:
-            if binding["type"] == "durable_object_namespace":
-                binding["namespace_id"] = binding["name"].lower()
-        runtime = dict(compatibility_date=cfg["date"], compatibility_flags=["nodejs_compat"], migration_tag="v1")
-        resources = dict(bindings=items, script_runtime=runtime)
-        results = {
-            "/versions/" + previous: dict(id=previous, resources=resources),
-            "/versions/" + uid: dict(id=uid, resources=resources, annotations=annotations),
-            "/versions?per_page=1": {"items": [{"id": uid}]},
-        }
-        cf = Mock()
-        cf.active.return_value = previous
-        cf.request.side_effect = results.__getitem__
-        cf.promote.side_effect = lambda value: setattr(cf.active, "return_value", value)
-        with patch.object(w, "authorize", return_value=cfg), patch.object(w, "health"), \
-                patch.object(w.rooms, "check_secret"), patch.object(w.shared, "_read_key", return_value="fixture"), \
-                patch.object(w.shared, "Versions", return_value=cf), patch("builtins.print"):
-            args = cfg, dict(digest=r["digest"], id=42), {"index.js": b"export default {}"}
-            w.deliver(*args, False)
-            for change in ({"workers/message": "other"}, {"workers/tag": "other"}):
-                with patch.dict(annotations, change), self.assertRaises(ValueError):
-                    w.deliver(*args, True)
-            cf.promote.assert_not_called()
-            w.deliver(*args, True)
-            cf.promote.assert_called_once_with(uid)
-            cf.upload.assert_not_called()
 
     def test_package(self):
         for row in w.APPS.values():
