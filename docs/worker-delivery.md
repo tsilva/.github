@@ -25,6 +25,16 @@ digests and package digest. On explicit approval dispatch at the same commit
 with promotion enabled and the 64 hexadecimal digits of the package digest.
 Reject drift and review any non-reproducible build before proceeding.
 
+After an upload, retry only a missing new version for up to three additional
+reads, waiting one, two and four seconds. Never retry a write, a different
+provider error or a verification mismatch. Check the latest version again
+before promotion and stop if a different upload intervened.
+
+For the pending Chatex release only, verify the registered candidate and
+original source against its recorded package digest, annotations, runtime
+and namespaces on both dispatches. Promote only that immutable version,
+without uploading again. Remove this exception with the verified receipt.
+
 Code-only releases preserve existing runtime secrets by name from the latest
 version, which must be the active rollback version. They cannot rotate or
 provision secrets. Block releases with pending runtime changes until the
