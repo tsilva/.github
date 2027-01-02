@@ -71,9 +71,32 @@ class Applications(unittest.TestCase):
         cf.upload.assert_not_called()
         cf.promote.assert_not_called()
 
-    def test_only_exact_chatex_candidate_can_be_resumed(self):
-        row = w.RECOVERY
-        cfg = dict(w.APPS[row["name"]], name=row["name"])
+    def test_listing_retries_only_the_known_predecessor(self):
+        cf = Mock()
+        def page(uid):
+            return {"items": [{"id": uid}]}
+        with patch.object(w.time, "sleep") as sleep:
+            cf.request.side_effect = [page("old"), page("new")]
+            w.verify_latest(cf, "old", "new")
+            sleep.assert_called_once_with(1)
+            for effect, attempts in (([page("other")], 1), ([page("old")] * 4, 4),
+                                     (w.api.ProviderHTTPError(404), 1)):
+                cf.request.reset_mock()
+                cf.request.side_effect = effect
+                with self.assertRaises((ValueError, w.api.ProviderHTTPError)):
+                    w.verify_latest(cf, "old", "new")
+                self.assertEqual(cf.request.call_count, attempts)
+        cf.upload.assert_not_called()
+        cf.promote.assert_not_called()
+
+    def test_only_exact_registered_candidates_can_be_resumed(self):
+        for name in ("chatex-rooms", "dontflinch-companion"):
+            with self.subTest(worker=name):
+                self.check_recovery(name)
+
+    def check_recovery(self, name):
+        row = w.RECOVERY[name]
+        cfg = dict(w.APPS[name], name=name)
         uid = row["version"]
         package = row["digest"]
         spaces = {"ROOMS": "a", "USERS": "b"}
@@ -96,8 +119,8 @@ class Applications(unittest.TestCase):
         cf.promote.assert_not_called()
 
     def test_resume_checks_and_promotes_without_reupload(self):
-        r = w.RECOVERY
-        name, uid, previous = r["name"], r["version"], r["previous"]
+        r = w.RECOVERY["chatex-rooms"]
+        name, uid, previous = "chatex-rooms", r["version"], r["previous"]
         cfg = dict(w.APPS[name], name=name, sha=SHA, pin=PIN)
         annotations = {"workers/tag": r["source"][:12], "workers/message": r["source"] + " " + r["digest"]}
         items = w.bindings(name)
