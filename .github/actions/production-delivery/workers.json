@@ -4,16 +4,16 @@
     "githubRepositoryId": 1176162073,
     "adapter": "next",
     "workflow": "broker-next.yml",
-    "revision": "d2a716e102a5a808fba4b668e515537f44246bc1",
-    "sha256": "23a1bdaaf7ca0cbc656fe1ed4a0cc8bacfa698488987be32b7d7ee4f3c842ba8"
+    "revision": "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d",
+    "sha256": "de2f5e63cc2cfd8bf1e4bbedd740f86c0ac741095efa72e922954d12b9b4c86f"
   },
   "aipit-site-asset-publisher": {
     "repository": "tsilva/aipit",
     "githubRepositoryId": 1176180208,
     "adapter": "next",
     "workflow": "broker-next.yml",
-    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
-    "sha256": "489f8d5fb90b9cdafac8fa6f3b3fd91593c5e156fa6c500fdc9d7f5393e799cd"
+    "revision": "99027c574767b91b170511a877d4c929bf955a9f",
+    "sha256": "94db8219bccbbd6dea0d0b4aded473df346d01f953e9cf6326521ef496cfe26d"
   },
   "biginjapan-site-asset-publisher": {
     "repository": "tsilva/biginjapan",
@@ -36,24 +36,24 @@
     "githubRepositoryId": 1399606887,
     "adapter": "protected",
     "workflow": "broker-sentry.yml",
-    "revision": "1f0d2cb9dfc3910f73a2607d6ccdfaf5d2f6839a",
-    "sha256": "4cdb9f971ed1f96c41f49688692eb8f958a730cf8e0fcc083a3e799758cd1eae"
+    "revision": "99027c574767b91b170511a877d4c929bf955a9f",
+    "sha256": "cf7a9ee3f6f0a57c2ec98bbb3700792a450123ffb19c23f6e8f3984618e9fe6c"
   },
   "curriculum-vitae-site-asset-publisher": {
     "repository": "tsilva/curriculum-vitae",
     "githubRepositoryId": 751968666,
     "adapter": "next",
     "workflow": "broker-next.yml",
-    "revision": "d0659520b3a49cd14c52652eb5e9acec8b1e7a2e",
-    "sha256": "ee9060bccb975227e2f647433d51ba12a342f0b98184cd65cbbd64906c079288"
+    "revision": "99027c574767b91b170511a877d4c929bf955a9f",
+    "sha256": "2850a8008c13120ee073992b82204987a66bac8151c02bbe80239990b079b52a"
   },
   "dedrive-site-asset-publisher": {
     "repository": "tsilva/dedrive",
     "githubRepositoryId": 1172540229,
     "adapter": "next",
     "workflow": "broker-next.yml",
-    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
-    "sha256": "8225db22a39f664918945dedb6934de0fc57d13f8fa9edbd78c03c28c7c039e1"
+    "revision": "99027c574767b91b170511a877d4c929bf955a9f",
+    "sha256": "0e0ffbe1bb93d53013d7d0bc5376adc1731568c677b40b3fb675744166d2e263"
   },
   "demolab-site-asset-publisher": {
     "repository": "tsilva/demolab",
@@ -66,8 +66,8 @@
     "githubRepositoryId": 1126848827,
     "adapter": "next",
     "workflow": "broker-next.yml",
-    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
-    "sha256": "c27eb281ab465ad6884da0988e7cc8b2b75734003671197e76d12f321e020ee9"
+    "revision": "99027c574767b91b170511a877d4c929bf955a9f",
+    "sha256": "d15f162d270dcb4e594b04b31cef6d195ac163078e43bd1e18411fdb5a122cdf"
   },
   "dontflinch-site-asset-publisher": {
     "repository": "tsilva/dontflinch",
@@ -80,32 +80,32 @@
     "githubRepositoryId": 1228841811,
     "adapter": "special",
     "workflow": "embeddingviz-delivery.yml",
-    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
-    "sha256": "aec6891c432a6a4417752db358147195cda1f5199e67d621fffc8ba16f69ef6e"
+    "revision": "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d",
+    "sha256": "64178ead197f22f712b7085f2096e21d022b03a89b2788f2b6b72c52f85082f7"
   },
   "llame-site-asset-publisher": {
     "repository": "tsilva/llame",
     "githubRepositoryId": 1174573273,
     "adapter": "next",
     "workflow": "broker-next.yml",
-    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
-    "sha256": "dae396a525cf7e30bc1a8fb3258bfcff7e115df812bb5188a543b82c4c535283"
+    "revision": "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d",
+    "sha256": "6d91f5a474b0c3365dcfbb904445128fda03eaf9538e77e9a66884c22f57f6e1"
   },
   "minariviz-site-asset-publisher": {
     "repository": "tsilva/minariviz",
     "githubRepositoryId": 1166859429,
     "adapter": "next",
     "workflow": "broker-next.yml",
-    "revision": "d2a716e102a5a808fba4b668e515537f44246bc1",
-    "sha256": "4f27eb3367fc2efaac30da76df1f76b3914a038cb5320c9fc6bade5d8547db70"
+    "revision": "99027c574767b91b170511a877d4c929bf955a9f",
+    "sha256": "9254cb9c8322f85e3e78d692a1d30f9eab444e0e822f84d3c95634c84a6c1a77"
   },
   "modelarchviz-site-asset-publisher": {
     "repository": "tsilva/modelarchviz",
     "githubRepositoryId": 1253290016,
     "adapter": "next",
     "workflow": "broker-next.yml",
-    "revision": "d2a716e102a5a808fba4b668e515537f44246bc1",
-    "sha256": "6ad610fd20efc7dd2f68caf54b4f1312a81b9d674565c5bb79627d87780feb8c"
+    "revision": "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d",
+    "sha256": "92e684da66a7c5451c7ebc75118f8641b8e033934e0e8b4dccc4e8139afd56c5"
   },
   "modelviz-site-asset-publisher": {
     "repository": "tsilva/modelviz",
@@ -120,15 +120,15 @@
     "githubRepositoryId": 1185444888,
     "adapter": "monitor",
     "workflow": "nesvibes.yml",
-    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
-    "sha256": "f6aabf5f33ec6c734953504c296bafdee8c97fd6f2e81ee0ad70c4414a95b06a"
+    "revision": "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d",
+    "sha256": "53f6dfa70c626e8d1090a5d6e367a4d9bcaf887a2135895bc35991ff025fac8d"
   },
   "nesvibes-site-asset-publisher": {
     "repository": "tsilva/nesvibes",
     "githubRepositoryId": 1185444888,
     "adapter": "nesvibes",
     "workflow": "nesvibes.yml",
-    "revision": "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b",
+    "revision": "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d",
     "sha256": "23b3d2429a8b3d236a8d018546d3e7bb7e66047f2be6c00f0538b440c88ec35b"
   },
   "onlyfans-site-asset-publisher": {

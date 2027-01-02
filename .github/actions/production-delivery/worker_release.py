@@ -178,7 +178,7 @@ class Versions:
         # One reviewed transition. Only the recorded rollback can carry the old pin.
         if self.cfg["name"] == "nesvibes-site-asset-publisher" and version == "fabe6554-624d-4a61-b486-48cd07750797":
             require(version == self.grant["previous"] and not annotations)
-            require(self.cfg["revision"] == "e7832a2bc5ea79017e7bd51fa776a5fdfdc9ac7b")
+            require(self.cfg["revision"] == "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d")
             expected[1]["text"] = "49a12c42579682db8ed2978388d6a6cb8c3405f5"
         require(len(expected) == len(actual) == len(resources["bindings"]))
         for binding in expected:
