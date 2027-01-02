@@ -34,9 +34,8 @@ access to application projects. Verify health again after promotion, including
 the temporary room test for the companion. Retain the previous version and
 follow the recovery process below. Register the new live version before another release.
 
-The NESVibes migration accepts the predecessor revision only on its recorded
-rollback UUID. Require the registered revision on all candidates and remove the
-transition after verification.
+The NESVibes asset publisher requires the registered `REVISION` binding on
+the active version and every candidate, including versions used for recovery.
 
 ## Review and enroll
 
