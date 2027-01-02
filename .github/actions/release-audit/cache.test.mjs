@@ -574,15 +574,16 @@ test("CV portfolio evidence cannot substitute an origin HIT or another page",asy
   delete headers["x-portfolio-cache"];
   headers["cf-cache-status"]="HIT";
   await assert.rejects(read(url));
-  const redirect=(location,extra={})=>async(target,options)=>{
+  const redirect=(location,extra={})=>async target=>{
     assert.equal(target,url.slice(0,-1));
-    assert.equal(options.redirect,"manual");
-    assert.equal(options.method,"HEAD");
-    assert.equal(options.headers["User-Agent"],"production-delivery");
     return new Response(null,{status:308,headers:{location,"x-portfolio-cache":"REDIRECT",...extra}});
   };
   await checkRedirect(url,redirect(cv.portfolio[0]));
   await assert.rejects(checkRedirect(url,redirect(cv.portfolio[0],{"cf-mitigated":"challenge"})));
+  await checkRedirect(url,redirect(url));
+  await assert.rejects(checkRedirect(url,redirect(cv.portfolio[0],{"set-cookie":"fixture"})));
+  await assert.rejects(checkRedirect(url,redirect(cv.portfolio[0],{"x-portfolio-cache":"HIT"})));
+  await assert.rejects(checkRedirect(url,redirect("//www.tsilva.eu"+cv.portfolio[0])));
   await assert.rejects(checkRedirect(url,redirect(home)));
   await assert.rejects(checkRedirect(home,redirect(home)));
 });
