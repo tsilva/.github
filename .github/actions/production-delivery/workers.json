@@ -89,7 +89,7 @@
     "adapter": "next",
     "workflow": "broker-next.yml",
     "revision": "5f2a5338a36d1bbe3b7f60af10b939336aa99f0d",
-    "sha256": "6d91f5a474b0c3365dcfbb904445128fda03eaf9538e77e9a66884c22f57f6e1"
+    "sha256": "5925c4ba4c3949e055c3dc1488deb63254435b66744f807b5d49d160c7779013"
   },
   "minariviz-site-asset-publisher": {
     "repository": "tsilva/minariviz",
