@@ -248,7 +248,16 @@ def publish(cfg, grant, module, cf):
     require(authorize(cfg["name"]) == cfg)
     version = cf.stage(module, annotations)
     require(version != previous)
-    cf.verify(version, annotations)
+    # The uploaded version may not be visible on the first read. Do not retry
+    # the write, verification mismatches, or reads of the active deployment.
+    for delay in (1, 2, 4, None):
+        try:
+            cf.verify(version, annotations)
+            break
+        except api.ProviderHTTPError as error:
+            if error.status != 404 or delay is None:
+                raise
+            time.sleep(delay)
     require(authorize(cfg["name"]) == cfg and cf.active() == previous)
     cf.verify(previous)
     evidence = dict(worker=cfg["name"], repository=cfg["repository"], commit=cfg["sha"], hub=cfg["pin"],

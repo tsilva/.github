@@ -44,8 +44,8 @@
     "githubRepositoryId": 751968666,
     "adapter": "next",
     "workflow": "broker-next.yml",
-    "revision": "99027c574767b91b170511a877d4c929bf955a9f",
-    "sha256": "2850a8008c13120ee073992b82204987a66bac8151c02bbe80239990b079b52a"
+    "revision": "6c7c6cb3511a8d0893a3fc80a093a873efc4fed0",
+    "sha256": "da8b929bf35545885b732cf80acd5d2b55b0b912165dfb905a345bc3836fe9e2"
   },
   "dedrive-site-asset-publisher": {
     "repository": "tsilva/dedrive",
