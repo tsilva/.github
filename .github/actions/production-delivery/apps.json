@@ -379,6 +379,7 @@
     "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
     "infisicalProjectId": "bccfcd77-bd81-4911-a049-ff348f04396f",
     "secretNames": [
+      "EXPERIENCE_DATABASE_URL",
       "VITE_GOOGLE_MAPS_API_KEY",
       "VITE_GOOGLE_MAPS_MAP_ID",
       "VITE_GA_MEASUREMENT_ID"
