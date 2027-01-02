@@ -193,6 +193,41 @@ def stage(cf, cfg, modules, annotations):
     return cf.upload(meta, modules)
 
 
+# This version was staged by the legacy pin before its first metadata read failed.
+# Remove the exception when the new rollback versions are recorded.
+RECOVERY = {
+    "name": "chatex-rooms",
+    "previous": "2af1f9a7-d906-4d8a-88db-a7b9e0046fb8",
+    "version": "cbeaf4f6-7c1f-4637-a067-2f9a55272db6",
+    "source": "680c4577f0d480b57d0bfe9860a70020254e5586",
+    "digest": "sha256:972280bb846b7379d25fbccf11d46b72d5347f8ef5e993454cb959dca2a80ec9",
+}
+
+
+def recovery(cf, cfg, package, spaces):
+    if cfg["name"] != RECOVERY["name"]:
+        return None
+    require(cfg["previous"] == RECOVERY["previous"] and package == RECOVERY["digest"])
+    uid = RECOVERY["version"]
+    require(cf.request("/versions?per_page=1")["items"][0]["id"] == uid)
+    source = RECOVERY["source"]
+    annotations = {"workers/tag": source[:12], "workers/message": source + " " + package}
+    require(inspect(cfg, cf.request("/versions/" + uid), uid, annotations) == spaces)
+    return uid, annotations
+
+
+def verify_upload(verify, uid, annotations, spaces):
+    # Retry only propagation of the new version, never a write or a mismatch.
+    for delay in (1, 2, 4, None):
+        try:
+            require(verify(uid, annotations) == spaces)
+            return
+        except api.ProviderHTTPError as error:
+            if error.status != 404 or delay is None:
+                raise
+            time.sleep(delay)
+
+
 def deliver(cfg, item, modules, promote):
     name = cfg["name"]
     require(authorize(name) == cfg)
@@ -215,12 +250,21 @@ def deliver(cfg, item, modules, promote):
     evidence = dict(worker=name, commit=cfg["sha"], hub=cfg["pin"], run=api.required("GITHUB_RUN_ID"),
                     artifact=item["id"], attempt=1, rollback=previous, package=item["digest"],
                     modules={k: digest(v) for k, v in modules.items()})
+    pending = recovery(cf, cfg, item["digest"], spaces)
+    if pending:
+        evidence["staged_source"] = RECOVERY["source"]
+        evidence["staged_version"] = pending[0]
     if not promote:
         print("Verified application check", json.dumps(evidence))
         return
-    annotations = {"workers/tag": cfg["sha"][:12], "workers/message": cfg["sha"] + " " + item["digest"]}
-    uid = stage(cf, cfg, modules, annotations)
-    require(uid != previous and verify(uid, annotations) == spaces)
+    if pending:
+        uid, annotations = pending
+    else:
+        annotations = {"workers/tag": cfg["sha"][:12], "workers/message": cfg["sha"] + " " + item["digest"]}
+        uid = stage(cf, cfg, modules, annotations)
+        require(uid != previous)
+        verify_upload(verify, uid, annotations, spaces)
+    require(cf.request("/versions?per_page=1")["items"][0]["id"] == uid)
     require(authorize(name) == cfg and cf.active() == previous and verify(previous) == spaces)
     evidence["version"] = uid
     print("Verified candidate", json.dumps(evidence), flush=True)
